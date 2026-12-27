@@ -895,7 +895,7 @@ def fit_haida_variant(rows: list[dict], weather_map: dict[datetime, dict[str, fl
         }
     return {
         "trendForm": trend_form, "years": years, "hours": hourly_models,
-        "trainedHours": len(hourly_models), "minimumSamplesPerHour": 90,
+        "trainedHours": len(hourly_models), "minimumSamplesPerHour": 120,
     }
 
 
