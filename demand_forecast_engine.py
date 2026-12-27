@@ -32,7 +32,8 @@ ROOT = Path(__file__).resolve().parent
 AREAS = ("北海道", "東北", "東京", "中部", "北陸", "関西", "中国", "四国", "九州")
 FORECAST_HOURS = 72
 DEMAND_RETENTION_DAYS = 4500
-WEATHER_DELAY_DAYS = 5
+# ERA5-Seamless recent days can be incomplete at the five-day edge; keep a six-day safety margin.
+WEATHER_DELAY_DAYS = 6
 WEATHER_REFRESH_HOURS = 20
 WEATHER_REFRESH_TAIL_DAYS = 14
 WEATHER_CHUNK_DAYS = 90
@@ -2274,6 +2275,7 @@ def self_test() -> None:
     # OCCTO fills the long-history gap, while the recent detailed TSO archive
     # must win for overlapping hours.
     assert TARGET_WEATHER_HISTORY_MODEL == "era5_seamless"
+    assert WEATHER_DELAY_DAYS >= 6
     assert WEATHER_MAX_CHUNKS_PER_RUN >= 1
     original_root = ROOT
     try:
