@@ -1,0 +1,79 @@
+name: Benchmark Chronos-3 for 9-area demand forecasting
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 16 * * 0" # Monday 01:17 JST
+
+permissions:
+  contents: write
+
+concurrency:
+  group: chronos3-demand-benchmark
+  cancel-in-progress: false
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    env:
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      TOKENIZERS_PARALLELISM: "false"
+      OMP_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+      CHRONOS_NUM_THREADS: "2"
+    steps:
+      - name: Checkout latest main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Cache Chronos-3 model weights
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface/hub
+          key: \${{ runner.os }}-chronos3-mini-46m-v1
+
+      - name: Install CPU PyTorch
+        run: python -m pip install --disable-pip-version-check --index-url https://download.pytorch.org/whl/cpu "torch==2.6.0"
+
+      - name: Install Chronos-3 and benchmark dependencies
+        run: python -m pip install --disable-pip-version-check "chronos-forecasting==3.0.0" pandas
+
+      - name: Run benchmark helper self-tests
+        run: python benchmark_chronos3_demand.py --self-test
+
+      - name: Compare Chronos-3 with the deployed ensemble
+        run: python benchmark_chronos3_demand.py
+
+      - name: Upload benchmark report
+        if: always() && hashFiles('demand_model_benchmark_chronos3.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: chronos3-demand-benchmark
+          path: demand_model_benchmark_chronos3.json
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Commit benchmark results
+        if: success()
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add demand_model_benchmark_chronos3.json
+          if git diff --cached --quiet; then
+            echo "Chronos-3 benchmark result is unchanged."
+            exit 0
+          fi
+          git commit -m "data: update Chronos-3 demand benchmark"
+          git fetch origin main
+          git rebase origin/main
+          git push origin HEAD:main
