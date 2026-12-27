@@ -321,7 +321,7 @@ def parse_met_no(payload) -> dict:
     if not points:
         raise ValueError("MET Norway予報データが空です")
     hourly = []
-    for point in points[:12]:
+    for point in points[:80]:
         data = point.get("data", {})
         instant = ((data.get("instant") or {}).get("details") or {})
         next_hour = data.get("next_1_hours") or data.get("next_6_hours") or {}
