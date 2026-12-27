@@ -34,8 +34,6 @@ on:
       - "fetch_weather.py"
       - "fetch_demand_forecast.py"
       - "analyze_occto_plan_demand.py"
-      - "backfill_official_demand_history.py"
-      - "official_demand_history/**"
       - "demand_forecast_engine.py"
       - "fetch_demand_history.py"
       - "fetch_occto_demand_history.py"
@@ -107,7 +105,6 @@ jobs:
           python fetch_weather.py --self-test
           python fetch_demand_forecast.py --self-test
           python analyze_occto_plan_demand.py --self-test
-          python backfill_official_demand_history.py --self-test
 
       - name: Check dashboard JavaScript syntax
         run: |
