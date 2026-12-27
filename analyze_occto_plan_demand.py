@@ -186,6 +186,7 @@ def load_actual_samples(root: Path, plan_dates: set[str]) -> tuple[dict, dict]:
     candidates: dict[tuple[str, datetime, str], dict] = {}
     input_files = 0
     input_rows = 0
+    unsupported_one_hour = 0
     for path in sorted((root / "power_history").glob("*.json")):
         payload = load_json(path, {})
         rows = payload.get("records", []) if isinstance(payload, dict) else []
@@ -193,6 +194,7 @@ def load_actual_samples(root: Path, plan_dates: set[str]) -> tuple[dict, dict]:
             continue
         input_files += 1
         for row in rows:
+            input_rows += 1
             if not isinstance(row, dict) or row.get("area") not in AREAS:
                 continue
             if row.get("recordKind") not in (None, "actual"):
@@ -200,6 +202,9 @@ def load_actual_samples(root: Path, plan_dates: set[str]) -> tuple[dict, dict]:
             stamp = parse_stamp(row.get("ts"))
             demand = finite(row.get("demand"))
             kind = interval_kind(row.get("measurementInterval"))
+            if kind == "60min":
+                unsupported_one_hour += 1
+                continue
             if stamp is None or demand is None or demand <= 0 or kind not in {"5min", "30min"}:
                 continue
             if stamp.date().isoformat() not in plan_dates and (stamp - timedelta(days=1)).date().isoformat() not in plan_dates:
@@ -213,13 +218,13 @@ def load_actual_samples(root: Path, plan_dates: set[str]) -> tuple[dict, dict]:
                     "kind": kind, "fetchedAt": fetched,
                     "sourceName": str(row.get("sourceName") or ""),
                 }
-            input_rows += 1
 
     # The current official snapshot may contain fresher samples than the
     # monthly history file. Merge by area/time/native interval, newest wins.
     current = load_json(root / "data.json", {})
     current_rows = current.get("records", []) if isinstance(current, dict) else []
     for row in current_rows if isinstance(current_rows, list) else []:
+        input_rows += 1
         if not isinstance(row, dict) or row.get("area") not in AREAS:
             continue
         if row.get("recordKind") not in (None, "actual"):
@@ -227,6 +232,9 @@ def load_actual_samples(root: Path, plan_dates: set[str]) -> tuple[dict, dict]:
         stamp = parse_stamp(row.get("ts"))
         demand = finite(row.get("demand"))
         kind = interval_kind(row.get("measurementInterval"))
+        if kind == "60min":
+            unsupported_one_hour += 1
+            continue
         if stamp is None or demand is None or demand <= 0 or kind not in {"5min", "30min"}:
             continue
         if stamp.date().isoformat() not in plan_dates and (stamp - timedelta(days=1)).date().isoformat() not in plan_dates:
@@ -266,7 +274,7 @@ def load_actual_samples(root: Path, plan_dates: set[str]) -> tuple[dict, dict]:
         "sourceRowsExamined": input_rows,
         "matchedNativeIntervals": sum(1 for row in samples.values() if row.get("kind") == "30min"),
         "matchedFiveMinuteBuckets": sum(1 for row in samples.values() if row.get("kind") == "5min-mean"),
-        "unsupportedOneHourRows": 0,
+        "unsupportedOneHourRows": unsupported_one_hour,
         "intervalConvention": "OCCTO time label is the interval end; official TSO actual uses interval start",
     }
     return samples, stats
@@ -356,6 +364,7 @@ def analyze(root: Path) -> dict:
     by_month_area: dict[tuple[str, str], list[tuple[float, float]]] = defaultdict(list)
     total_pairs: list[tuple[float, float]] = []
     source_counts: dict[str, int] = defaultdict(int)
+    source_counts_by_area: dict[str, dict[str, int]] = {area: defaultdict(int) for area in AREAS}
     for key, planned in plan.items():
         area, interval_start = key
         observed = actual.get(key)
@@ -375,7 +384,9 @@ def analyze(root: Path) -> dict:
         pair = (plan_value, actual_value)
         total_pairs.append(pair)
         by_month_area[(area, interval_start.strftime("%Y-%m"))].append(pair)
-        source_counts[observed.get("kind", "unknown")] += 1
+        kind = observed.get("kind", "unknown")
+        source_counts[kind] += 1
+        source_counts_by_area[area][kind] += 1
 
     area_metrics = []
     calibration = {}
@@ -387,7 +398,7 @@ def analyze(root: Path) -> dict:
             "matchedDays": len({row["date"] for row in rows}),
             "firstMatchedDate": rows[0]["date"] if rows else None,
             "lastMatchedDate": rows[-1]["date"] if rows else None,
-            "actualSourceIntervals": dict(source_counts),
+            "actualSourceIntervals": dict(source_counts_by_area[area]),
         })
         area_metrics.append(result)
         calibration[area] = evaluate_candidate(rows)
