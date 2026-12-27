@@ -152,13 +152,17 @@ def page_links(area: str) -> list[tuple[str, str]]:
     found: list[tuple[str, str]] = []
     anchors = re.findall(r"<a\b([^>]*)>(.*?)</a\s*>", html, re.I | re.S)
     for attrs, inner in anchors:
-        match = re.search(r"""(?:href|data-href|data-url)\s*=\s*["']([^"']+)["']""", attrs, re.I)
+        match = re.search(
+            r"""(?:href|data-href|data-url|data-file|data-download|data-link|onclick)\s*=\s*["']([^"']+)["']""",
+            attrs, re.I
+        )
         if not match:
             continue
         label = re.sub(r"<[^>]+>", " ", inner)
         label = re.sub(r"\s+", " ", label).strip()
         href = urljoin(page, match.group(1).replace("&amp;", "&"))
-        if ".csv" in href.lower() or ".zip" in href.lower() or "download" in href.lower():
+        has_archive_label = bool(re.search(r"(?:20\d{2}年度|20\d{2}年|ZIP|CSV|エリア需給実績)", label, re.I))
+        if ".csv" in href.lower() or ".zip" in href.lower() or "download" in href.lower() or has_archive_label:
             found.append((href, label))
     # Some providers keep links inside JavaScript strings rather than anchors.
     for raw in re.findall(r"""["']([^"']+\.(?:csv|zip)(?:\?[^"']*)?)["']""", html, re.I):
@@ -219,9 +223,13 @@ def native_rows_from_csv(area: str, body: str, source_url: str, start: date, end
         if not (start <= stamp.date() <= end):
             continue
         interval = int(row.pop("_intervalMinutes", cfg.get("interval", 60)))
-        if area == "九州" and "/kouhyo/imbalance/22110_TSO9_0_" in source_url:
-            # Kyuden's historical actuals page explicitly specifies 30-minute
-            # average values; the live endpoint's default interval is hourly.
+        if (
+            (area == "九州" and "/kouhyo/imbalance/22110_TSO9_0_" in source_url)
+            or (area == "四国" and "/supply_demand/csv/eria_jukyu_" in source_url)
+            or (area == "北陸" and "/csv/eria_jukyu_" in source_url)
+        ):
+            # These providers document their historical series as 30-minute
+            # average kW values; some downloadable CSV headers omit the interval.
             interval = 30
         if interval not in (5, 30, 60):
             continue
@@ -230,7 +238,11 @@ def native_rows_from_csv(area: str, body: str, source_url: str, start: date, end
             "area": area,
             "demand": round(float(row["demand"]), 3),
             "measurementInterval": (
-                f"{interval}分値" if area == "九州" and "/kouhyo/imbalance/22110_TSO9_0_" in source_url
+                f"{interval}分値" if interval in (5, 30) and (
+                    (area == "九州" and "/kouhyo/imbalance/22110_TSO9_0_" in source_url)
+                    or (area == "四国" and "/supply_demand/csv/eria_jukyu_" in source_url)
+                    or (area == "北陸" and "/csv/eria_jukyu_" in source_url)
+                )
                 else row.get("measurementInterval") or ("1時間値" if interval == 60 else f"{interval}分値")
             ),
             "nativeIntervalMinutes": interval,
@@ -377,7 +389,7 @@ def find_chubu_annual_link(year: int, links: list[tuple[str, str]]) -> str | Non
         text = href + " " + label
         if str(year) not in text:
             continue
-        if ".zip" in href.lower() or "zip" in label.lower():
+        if ".zip" in href.lower() or "zip" in label.lower() or "年度" in label:
             candidates.append(href)
     if not candidates:
         # Links with year text but no visible extension may still be ZIP endpoints.
@@ -428,11 +440,12 @@ def download_chubu_archives(months: list[str], index: dict, month_cache: dict[st
             failures += 1
     return success, failures
 
-def fetch_one_day(area: str, day: date, fetched_at: str) -> tuple[str, list[dict], str | None]:
+def fetch_one_day(area: str, day: date, fetched_at: str,
+                  url_override: str | None = None) -> tuple[str, list[dict], str | None]:
     template = DAILY_TEMPLATES.get(area) or DAILY_FALLBACKS.get(area)
-    if not template:
+    if not template and not url_override:
         return "unsupported", [], None
-    url = template.format(date=day.strftime("%Y%m%d"))
+    url = url_override or template.format(date=day.strftime("%Y%m%d"))
     referer = official.OFFICIAL_SOURCES[area]["page"]
     if area == "九州":
         referer = f"https://www.kyuden.co.jp/td_power_usages/jukyuHistory_{day:%Y%m}.html"
@@ -448,23 +461,63 @@ def fetch_one_day(area: str, day: date, fetched_at: str) -> tuple[str, list[dict
         print(f"[DAY-ERROR] {area} {day}: {type(exc).__name__}: {exc}")
         return "error", [], url
 
+def discover_kyushu_daily_urls(days: list[date]) -> dict[str, str]:
+    """Read the official month pages so the date-specific CSV token is retained."""
+    base = "https://www.kyuden.co.jp/td_power_usages/"
+    months = sorted({day.strftime("%Y%m") for day in days})
+    urls: dict[str, str] = {}
+    for month in months:
+        page = f"{base}jukyuHistory_{month}.html"
+        try:
+            html = official.download_page(page)
+        except Exception as exc:
+            print(f"[WARN] 九州 {month}: history page discovery failed: {exc}")
+            continue
+        anchors = re.findall(r"<a\b([^>]*)>(.*?)</a\s*>", html, re.I | re.S)
+        for attrs, _inner in anchors:
+            match = re.search(
+                r"""(?:href|data-href|data-url|data-file|onclick)\s*=\s*["']([^"']+)["']""",
+                attrs, re.I
+            )
+            if not match:
+                continue
+            href = urljoin(page, match.group(1).replace("&amp;", "&"))
+            if "/kouhyo/imbalance/22110_TSO9_0_" not in href:
+                continue
+            found = re.search(r"22110_TSO9_0_(\d{8})\.csv", href)
+            if found:
+                urls[found.group(1)] = href
+        count = sum(1 for key in urls if key.startswith(month))
+        print(f"[DISCOVER] 九州 {month}: {count} official actual daily links")
+    return urls
+
+
 def backfill_daily_areas(days: list[date], index: dict, month_cache: dict[str, dict],
                          fetched_at: str, force: bool, max_days: int) -> tuple[int, int]:
     successes = failures = 0
     daily_areas = list(DAILY_TEMPLATES) + list(DAILY_FALLBACKS)
+    kyushu_urls = discover_kyushu_daily_urls(days) if "九州" in daily_areas else {}
     for area in daily_areas:
         # Prioritize the most recent observations first so each area can
         # satisfy the rolling backtest's recent-14-day coverage gate early.
         # The persisted day-level index then continues backward on later runs.
         needed = [
             day for day in reversed(days)
-            if force or index["dailyStatus"][area].get(day.isoformat(), {}).get("status") not in ("ok", "not-found", "empty")
+            if force or index["dailyStatus"][area].get(day.isoformat(), {}).get("status") not in (
+                ("ok", "not-found", "empty") if area != "九州" else ("ok", "empty")
+            )
         ][:max_days]
         if not needed:
             continue
         print(f"[DAILY] {area}: {len(needed)} days queued")
         with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
-            futures = {pool.submit(fetch_one_day, area, day, fetched_at): day for day in needed}
+            futures = {
+                pool.submit(
+                    fetch_one_day, area, day, fetched_at,
+                    kyushu_urls.get(day.strftime("%Y%m%d")) if area == "九州" else None
+                ): day
+                for day in needed
+            }
             for future in concurrent.futures.as_completed(futures):
                 day = futures[future]
                 try:
@@ -719,6 +772,8 @@ def self_test() -> None:
     )
     assert len(parsed) == 2 and parsed[0]["nativeIntervalMinutes"] == 30
     assert parsed[0]["demand"] == 100.0
+    with_newlines = "DATE,TIME,当日実績\\r\\n2025/04/01,00:00,100\\r\\n2025/04/01,00:30,110\\r\\n"
+    assert len(official.parse_official_csv(with_newlines, "東京", now=as_of_for(date(2025, 4, 1)))) == 2
     legacy_kyushu = {
         "area": "九州", "source": "https://www.kyuden.co.jp/td_power_usages/csv/kouhyo/imbalance/22110_TSO9_0_20250401.csv",
         "nativeIntervalMinutes": 60, "measurementInterval": "1時間値",
