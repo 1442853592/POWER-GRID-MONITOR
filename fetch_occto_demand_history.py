@@ -199,8 +199,9 @@ class OcctoDemandClient:
         # Capture only the relevant selector logic to make future public-form
         # changes diagnosable without dumping unrelated page source.
         script_urls = re.findall(
-            r"""<script\\b[^>]*\\bsrc\\s*=\\s*["']([^"']+)["']""", screen.text, re.I
+            r"""<script\b[^>]*\bsrc\s*=\s*["']([^"']+)["']""", screen.text, re.I
         )
+        print("[INFO] OCCTO script assets: " + json.dumps(script_urls[:40], ensure_ascii=False))
         inspected = 0
         for script_url in script_urls:
             absolute = urljoin(SCREEN_URL, script_url)
@@ -220,18 +221,18 @@ class OcctoDemandClient:
             if positions:
                 excerpts = []
                 for position in positions[:8]:
-                    excerpt = re.sub(r"\\s+", " ", script_text[max(0, position - 260):position + 620])
+                    excerpt = re.sub(r"\s+", " ", script_text[max(0, position - 260):position + 620])
                     excerpts.append(excerpt[:900])
                 print("[INFO] OCCTO selector JS " + absolute + ": " + json.dumps(excerpts, ensure_ascii=False))
                 inspected += 1
             if inspected >= 4:
                 break
-        inline_scripts = re.findall(r"<script\\b[^>]*>(.*?)</script\\s*>", screen.text, re.I | re.S)
+        inline_scripts = re.findall(r"<script\b[^>]*>(.*?)</script\s*>", screen.text, re.I | re.S)
         for inline in inline_scripts:
             if re.search(r"areaNndHdn|areaNnd|areaSum|areaDataKnd", inline):
                 snippets = []
                 for match in list(re.finditer(r"areaNndHdn|areaNnd|areaSum|areaDataKnd", inline))[:8]:
-                    snippets.append(re.sub(r"\\s+", " ", inline[max(0, match.start()-240):match.start()+620])[:900])
+                    snippets.append(re.sub(r"\s+", " ", inline[max(0, match.start()-240):match.start()+620])[:900])
                 print("[INFO] OCCTO selector inline JS: " + json.dumps(snippets, ensure_ascii=False))
         focus = [(name, value) for name, value in parser.fields
                  if any(token in name.lower() for token in ("jyyu", "area", "ajax", "request", "download", "transition", "tab"))]
