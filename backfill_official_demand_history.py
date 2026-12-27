@@ -1185,6 +1185,18 @@ def self_test() -> None:
         date(2025, 4, 1), date(2025, 4, 1), "2025-04-02T00:00+09:00"
     )
     assert all(row["nativeIntervalMinutes"] == 30 for row in hokuriku_archive)
+    # Hokkaido's official archive is published as quarter ZIP files.
+    hokkaido_periods = list(hokkaido_quarter_periods(
+        date(2025, 4, 1), date(2026, 12, 27)
+    ))
+    assert hokkaido_periods[0] == (date(2025, 4, 1), date(2025, 6, 30), "202504-06")
+    assert hokkaido_periods[1] == (date(2025, 7, 1), date(2025, 9, 30), "202507-09")
+    assert hokkaido_periods[-1] == (date(2026, 10, 1), date(2026, 12, 31), "202610-12")
+    assert find_hokkaido_quarter_link(
+        2025, 4, 6,
+        [("https://denkiyoho.hepco.co.jp/area/data/zip/202504-06_hokkaido_jukyu.zip",
+          "2025年4月～6月")]
+    ) == "https://denkiyoho.hepco.co.jp/area/data/zip/202504-06_hokkaido_jukyu.zip"
     # Daily backfill must prioritize newest records to unlock recent-window validation.
     ordered_days = date_range(date(2025, 4, 1), date(2025, 4, 3))
     assert list(reversed(ordered_days))[0] == date(2025, 4, 3)
