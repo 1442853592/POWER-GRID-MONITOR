@@ -41,7 +41,7 @@ USER_AGENT = official.USER_AGENT
 MONTHLY_PAGES = {
     "東京": "https://www4.tepco.co.jp/forecast/html/area_jukyu-j.html",
     "中部": "https://powergrid.chuden.co.jp/denkiyoho/",
-    "北陸": "https://www.rikuden.co.jp/nw_jyukyudata/area_jisseki.html",
+    "北陸": "https://www.rikuden.co.jp/nw/denki-yoho/results_jyukyu.html",
     "関西": "https://www.kansai-td.co.jp/denkiyoho/area-performance/past.html",
     "中国": "https://www.energia.co.jp/nw/jukyuu/eria_jukyu.html",
     "四国": "https://www.yonden.co.jp/nw/supply_demand/data_download.html",
