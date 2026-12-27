@@ -793,7 +793,11 @@ def self_test() -> None:
     )
     assert len(parsed) == 2 and parsed[0]["nativeIntervalMinutes"] == 30
     assert parsed[0]["demand"] == 100.0
-    with_newlines = "DATE,TIME,当日実績\r\n2025/04/01,00:00,100\r\n2025/04/01,00:30,110\r\n"
+    with_newlines = "\r\n".join([
+        "DATE,TIME,当日実績(30分値)(万kW)",
+        "2025/04/01,00:00,100",
+        "2025/04/01,00:30,110",
+    ])
     assert len(official.parse_official_csv(with_newlines, "東京", now=as_of_for(date(2025, 4, 1)))) == 2
     legacy_kyushu = {
         "area": "九州", "source": "https://www.kyuden.co.jp/td_power_usages/csv/kouhyo/imbalance/22110_TSO9_0_20250401.csv",
