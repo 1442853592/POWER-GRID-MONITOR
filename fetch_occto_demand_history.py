@@ -678,15 +678,17 @@ def backfill(
             if sleep_seconds > 0:
                 time.sleep(sleep_seconds)
 
-    total_requests = (end_date.year - 2016 + 1) * len(AREA_NAMES)
+    total_requests = (end_date.year - start_year + 1) * len(AREA_NAMES)
     is_complete = sum(
-        1 for year in range(2016, end_date.year + 1)
+        1 for year in range(start_year, end_date.year + 1)
         for area in AREA_NAMES
         if request_key(year, area) in completed
     ) >= total_requests
     previous_complete = state.get("complete")
     state["completedRequests"] = completed
     state["lastErrors"] = errors
+    state["requestedStartYear"] = start_year
+    state["requestedEndDate"] = end_date.isoformat()
     state["complete"] = is_complete
     if attempted or previous_complete != is_complete:
         state["updatedAt"] = datetime.now(JST).isoformat(timespec="seconds")
@@ -751,7 +753,7 @@ def main() -> int:
     parser.add_argument("--self-test", action="store_true")
     parser.add_argument("--max-requests", type=int, default=18,
                         help="最大取得リクエスト数（1リクエスト＝全9エリア×1年、既定18）")
-    parser.add_argument("--start-year", type=int, default=2016)
+    parser.add_argument("--start-year", type=int, default=2025, help="取得開始年（直近実績から確認するため既定2025）")
     parser.add_argument("--force", action="store_true",
                         help="取得済みのエリア・年も再取得してOCCTOの訂正値を反映")
     parser.add_argument("--no-wait", action="store_true",
