@@ -387,7 +387,7 @@ def is_header_row(row: list[str]) -> bool:
 def parse_official_csv(text: str, area: str, now: datetime | None = None) -> list[tuple[datetime, dict[str, Any]]]:
     now = now or datetime.now(JST).replace(tzinfo=None)
     cfg = OFFICIAL_SOURCES[area]
-    rows = list(csv.reader(io.StringIO(text)))
+    rows = list(csv.reader(io.StringIO(text, newline="")))
     candidates: dict[str, tuple[int, tuple[datetime, dict[str, Any]]]] = {}
     current_date: datetime | None = None
     parsed_headers = 0
