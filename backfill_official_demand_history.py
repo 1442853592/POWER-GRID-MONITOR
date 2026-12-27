@@ -42,7 +42,7 @@ USER_AGENT = official.USER_AGENT
 MONTHLY_PAGES = {
     "北海道": "https://denkiyoho.hepco.co.jp/area_jukyu_download.html",
     "東京": "https://www4.tepco.co.jp/forecast/html/area_jukyu-j.html",
-    "中部": "https://powergrid.chuden.co.jp/denkiyoho/?newwindow=true",
+    "中部": "https://powergrid.chuden.co.jp/denkiyoho/?cid=t_ma2",
     "北陸": "https://www.rikuden.co.jp/nw/denki-yoho/results_jyukyu.html",
     "関西": "https://www.kansai-td.co.jp/denkiyoho/area-performance/past.html",
     "中国": "https://www.energia.co.jp/nw/jukyuu/eria_jukyu.html",
@@ -609,15 +609,19 @@ def download_monthly_area(area: str, months: list[str], index: dict,
     return successes, failures
 
 def find_chubu_annual_link(year: int, links: list[tuple[str, str]]) -> str | None:
+    """Select the fiscal-year area-demand actual archive, not monthly system-plan ZIPs."""
     candidates = []
+    year_token = f"{year}年度"
     for href, label in links:
         text = href + " " + label
-        if str(year) not in text:
+        if year_token not in text:
             continue
         path = href.split("?", 1)[0].lower()
         if path.endswith(".zip") or re.search(r"\bzip\b", label, re.I):
-            candidates.append(href)
-    return candidates[0] if candidates else None
+            candidates.append((0 if year_token in label else 1, href))
+    candidates.sort(key=lambda item: item[0])
+    return candidates[0][1] if candidates else None
+
 
 def download_chubu_archives(months: list[str], index: dict, month_cache: dict[str, dict],
                             start: date, end: date, fetched_at: str, force: bool) -> tuple[int, int]:
@@ -1202,6 +1206,13 @@ def self_test() -> None:
     assert list(reversed(ordered_days))[0] == date(2025, 4, 3)
     assert MONTHLY_TEMPLATES["北海道"].format(month="202504") == (
         "https://www.hepco.co.jp/network/con_service/public_document/supply_demand_results/csv/eria_jukyu_202504_01.csv"
+    )
+    chubu_archive_links = [
+        ("https://example.invalid/2025-04_system_supply.zip", "2025年4月 ZIP"),
+        ("https://example.invalid/2025-area-demand.zip", "2025年度 ZIP"),
+    ]
+    assert find_chubu_annual_link(2025, chubu_archive_links) == (
+        "https://example.invalid/2025-area-demand.zip"
     )
     assert DAILY_TEMPLATES.get("北海道") is None
     assert DAILY_TEMPLATES["九州"].format(date="20250401") == (
