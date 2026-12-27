@@ -367,6 +367,33 @@ def evaluate_candidate(rows: list[dict]) -> dict:
     }
 
 
+def load_official_history_coverage(root: Path) -> dict:
+    index = load_json(root / "official_demand_history" / "index.json", {})
+    if not isinstance(index, dict):
+        return {"updatedAt": None, "period": {}, "areas": {}}
+    raw_areas = index.get("areas", {})
+    areas = {}
+    if isinstance(raw_areas, dict):
+        for area in AREAS:
+            item = raw_areas.get(area, {})
+            if not isinstance(item, dict):
+                item = {}
+            areas[area] = {
+                "daysWithActuals": int(item.get("daysWithActuals") or 0),
+                "rows": int(item.get("rows") or 0),
+                "firstDate": item.get("firstDate"),
+                "lastDate": item.get("lastDate"),
+                "targetDays": int(item.get("targetDays") or 0),
+                "coveragePercent": finite(item.get("coveragePercent")),
+                "intervals": item.get("intervals") if isinstance(item.get("intervals"), dict) else {},
+            }
+    return {
+        "updatedAt": index.get("updatedAt"),
+        "period": index.get("period") if isinstance(index.get("period"), dict) else {},
+        "areas": areas,
+    }
+
+
 def analyze(root: Path) -> dict:
     plan, coverage = load_plan_history(root)
     plan_dates = {row["date"] for row in plan.values()}
@@ -449,6 +476,9 @@ def analyze(root: Path) -> dict:
     data_payload = load_json(root / "data.json", {})
     if isinstance(data_payload, dict) and data_payload.get("updated"):
         latest_inputs.append(str(data_payload["updated"]))
+    official_history_coverage = load_official_history_coverage(root)
+    if official_history_coverage.get("updatedAt"):
+        latest_inputs.append(str(official_history_coverage["updatedAt"]))
     generated = max(latest_inputs) if latest_inputs else coverage.get("sourceUpdateLatest")
     return {
         "schemaVersion": 1,
@@ -466,6 +496,7 @@ def analyze(root: Path) -> dict:
             "matchCoveragePercent": round(matched_samples / max(1, len(plan)) * 100, 4),
             "nativeIntervalCounts": dict(source_counts),
         },
+        "officialHistoryCoverage": official_history_coverage,
         "overallMetrics": metrics(total_pairs),
         "areaMetrics": area_metrics,
         "monthlyMetrics": monthly,
