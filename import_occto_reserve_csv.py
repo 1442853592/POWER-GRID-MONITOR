@@ -191,10 +191,7 @@ def import_one_csv(
         return result
 
     data_type_name = next(
-        label for label, (code, _name) in {
-            "next": ("02", DATA_TYPES["next"][1]),
-            "day-after": ("05", DATA_TYPES["day-after"][1]),
-        }.items() if code == data_type
+        name for code, name in DATA_TYPES.values() if code == data_type
     )
     now = datetime.now(JST).isoformat(timespec="seconds")
     min_day, max_day = min(str(row["targetDate"]) for row in accepted_rows), max(
