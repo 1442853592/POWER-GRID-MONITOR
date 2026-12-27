@@ -2125,7 +2125,7 @@ def self_test() -> None:
     holidays = holiday_calendar(start.date(), now.date() + timedelta(days=5))
     cal, ridge, haida, lightgbm, demand_map = fit_candidates(samples, weather, holidays)
     assert len(cal["hour"]) == 24 and ridge is not None
-    if LGBMRegressor is None:
+    if lgb is None:
         raise AssertionError("LightGBM must be installed for the production forecast validation")
     assert lightgbm is not None and lightgbm["trainingSamples"] >= lightgbm["minimumSamples"]
     assert ridge["featureCount"] > 60 and ridge["trainingSamples"] >= ridge["minimumSamples"]
