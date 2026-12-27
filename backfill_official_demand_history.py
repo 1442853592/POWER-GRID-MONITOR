@@ -34,13 +34,14 @@ JST = timezone(timedelta(hours=9))
 ROOT = Path(__file__).resolve().parent
 AREAS = tuple(area for area, _, _ in official.AREAS)
 START_DATE = date(2025, 4, 1)
+HOKKAIDO_QUARTER_PAGE = "https://denkiyoho.hepco.co.jp/area_jukyu_download.html"
 NATIVE_DIR = ROOT / "official_demand_history"
 MODEL_DIR = ROOT / "demand_history"
 INDEX_PATH = NATIVE_DIR / "index.json"
 USER_AGENT = official.USER_AGENT
 
 MONTHLY_PAGES = {
-    "北海道": "https://denkiyoho.hepco.co.jp/area_jukyu_download.html",
+    "北海道": "https://www.hepco.co.jp/network/con_service/public_document/supply_demand_results/index.html",
     "東京": "https://www4.tepco.co.jp/forecast/html/area_jukyu-j.html",
     "中部": "https://powergrid.chuden.co.jp/denkiyoho/?cid=t_ma2",
     "北陸": "https://www.rikuden.co.jp/nw/denki-yoho/results_jyukyu.html",
@@ -159,8 +160,8 @@ def month_token_matches(value: str, month: str) -> bool:
     )
     return any(re.search(pattern, value) for pattern in patterns)
 
-def page_links(area: str) -> list[tuple[str, str]]:
-    page = MONTHLY_PAGES.get(area)
+def page_links(area: str, page_override: str | None = None) -> list[tuple[str, str]]:
+    page = page_override or MONTHLY_PAGES.get(area)
     if not page:
         return []
     html = official.download_page(page)
@@ -742,7 +743,7 @@ def download_hokkaido_archives(start: date, end: date, index: dict,
                                 force: bool) -> tuple[int, int]:
     """Import Hokkaido's quarter ZIPs; keep missing quarters explicitly missing."""
     try:
-        links = page_links("北海道")
+        links = page_links("北海道", HOKKAIDO_QUARTER_PAGE)
     except Exception as exc:
         print(f"[WARN] 北海道: archive page inspection failed: {exc}")
         links = []
@@ -761,7 +762,7 @@ def download_hokkaido_archives(start: date, end: date, index: dict,
             failures += 1
             continue
         try:
-            body = download_bytes(url, MONTHLY_PAGES["北海道"])
+            body = download_bytes(url, HOKKAIDO_QUARTER_PAGE)
             rows = parse_zip_archive("北海道", body, url, max(start, first), min(end, last), fetched_at)
             merge_native_rows(rows, month_cache)
             month_counts: dict[str, int] = {}
