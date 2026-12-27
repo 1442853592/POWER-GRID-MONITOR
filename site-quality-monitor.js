@@ -67,11 +67,36 @@
 
     const reserve = data.occto || null;
     const reserveRows = safeArray(reserve?.records);
-    const todayReserve = reserveRows.filter((row) => String(row?.targetDate || '') === today);
-    const reserveAreas = new Set(todayReserve.map((row) => row.area));
-    const reserveTimes = todayReserve.map((row) => String(row.time || '')).filter(Boolean).sort();
+    const reserveSummaryRows = safeArray(reserve?.areaSummary);
+    const reserveCheckRows = reserveSummaryRows.length ? reserveSummaryRows : reserveRows;
+    const reserveSlotGroups = new Map();
+    reserveCheckRows.forEach((row) => {
+      const date = String(row?.targetDate || row?.ts || '').slice(0, 10);
+      const time = String(row?.time || row?.ts || '').slice(11, 16);
+      if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || !/^\\d{2}:\\d{2}$/.test(time)) return;
+      const key = date + ' ' + time;
+      if (!reserveSlotGroups.has(key)) reserveSlotGroups.set(key, []);
+      reserveSlotGroups.get(key).push(row);
+    });
+    const selectedReserveSlot = String(reserve?.selectedAt || '').slice(0, 16);
+    const reserveSlotKeys = [...reserveSlotGroups.keys()].sort();
+    const reserveSlotKey = reserveSlotGroups.has(selectedReserveSlot)
+      ? selectedReserveSlot
+      : reserveSlotKeys.filter((key) => key.startsWith(today)).at(-1) || reserveSlotKeys.at(-1) || '';
+    const reserveLatestRows = reserveSlotGroups.get(reserveSlotKey) || [];
+    const expectedReserveAreas = new Set([
+      '北海道', '東北', '東京', '中部', '北陸', '関西', '中国', '四国', '九州'
+    ]);
+    const reserveAreas = new Set(reserveLatestRows
+      .map((row) => String(row?.area || '').trim())
+      .filter((area) => expectedReserveAreas.has(area)));
+    const reserveLatestTime = reserveSlotKey ? reserveSlotKey.slice(11) : '';
+    const reserveIsToday = reserveSlotKey.startsWith(today);
+    const reserveLatestComplete = reserveIsToday &&
+      reserveLatestRows.length === expectedReserveAreas.size &&
+      reserveAreas.size === expectedReserveAreas.size;
     const reserveState = !reserve ? 'idle' : !reserveRows.length ? 'warn'
-      : reserveAreas.size < 9 ? 'warn' : 'good';
+      : reserveLatestComplete ? 'good' : 'warn';
 
     const mix = data.generationMix || null;
     const mixAreas = safeArray(mix?.areaStatus);
@@ -116,14 +141,21 @@
 
     const weather = window.PGM_WEATHER_DATA || null;
     const weatherProviders = Object.entries(weather?.providers || {});
-    const weatherActive = weatherProviders.filter(([, item]) =>
-      ['ok', 'partial', 'stale'].includes(String(item?.status || '').toLowerCase()));
+    const weatherOk = weatherProviders.filter(([, item]) =>
+      String(item?.status || '').toLowerCase() === 'ok');
+    const weatherPartial = weatherProviders.filter(([, item]) =>
+      String(item?.status || '').toLowerCase() === 'partial');
+    const weatherStale = weatherProviders.filter(([, item]) =>
+      String(item?.status || '').toLowerCase() === 'stale');
     const weatherErrors = weatherProviders.filter(([, item]) =>
       String(item?.status || '').toLowerCase() === 'error');
     const weatherUnconfigured = weatherProviders.filter(([, item]) =>
       ['not_configured', 'contract_required'].includes(String(item?.status || '').toLowerCase()));
+    const weatherActive = weatherOk.length + weatherPartial.length + weatherStale.length;
+    const weatherNeedsReview = weatherPartial.length > 0 || weatherStale.length > 0 ||
+      weatherUnconfigured.length > 0 || weatherOk.length === 0;
     const weatherState = !weather ? 'idle' : weatherErrors.length ? 'bad'
-      : weatherUnconfigured.length ? 'warn' : weatherActive.length ? 'good' : 'warn';
+      : weatherNeedsReview ? 'warn' : 'good';
     const weatherPendingNames = weatherUnconfigured.map(([id, item]) => item?.name || id);
 
 
@@ -137,12 +169,15 @@
         power?.updated, power?.source || '一般送配電事業者の公開実績'),
 
       feed('OCCTO広域予備率', reserveState,
-        reserve ? (reserveRows.length ? '取得済み' : 'データなし') : '未読込',
-        reserve ? (reserveRows.length.toLocaleString('ja-JP') + '件 ・当日 ' +
+        !reserve ? '未読込' : !reserveRows.length ? 'データなし'
+          : reserveLatestComplete ? '最新コマ9エリア完備' : '最新コマ欠損・要確認',
+        reserve ? (reserveRows.length.toLocaleString('ja-JP') + '件 ・最新対象 ' +
+          (reserveSlotKey || '時刻不明') + ' ・同一コマ ' +
           reserveAreas.size + ' / 9 エリア' +
-          (reserveTimes.length ? ' ・最新コマ ' + reserveTimes[reserveTimes.length - 1] : '')) :
+          (reserveLatestRows.length !== reserveAreas.size ? ' ・重複／対象外行あり' : '') +
+          (!reserveIsToday ? ' ・当日データ未確認' : '')) :
           '広域予備率データを読み込み中',
-        reserve?.updated, '対象日・対象コマを分けて確認'),
+        reserve?.updated, '最新対象コマを基準に9エリアの完全性を照合'),
 
       feed('電源構成・発電内訳', mixState,
         mix ? (mixErrors.length ? '取得エラー' : mixCaution.length || mixReview ? '一部要確認' : '取得正常') : '未読込',
@@ -185,14 +220,16 @@
 
       feed('気象データ・外部API', weatherState,
         !weather ? '未読込' : weatherErrors.length ? '取得エラー'
-          : weatherUnconfigured.length ? '一部未接続' : '取得正常',
-        weather ? ('有効な情報源 ' + weatherActive.length + ' / ' + weatherProviders.length +
-          (weatherErrors.length ? ' ・エラー ' + weatherErrors.length : '') +
-          (weatherUnconfigured.length ? ' ・未設定／契約待ち ' + weatherUnconfigured.length : '')) :
+          : weatherPartial.length || weatherStale.length ? '一部欠損・更新遅延'
+          : weatherUnconfigured.length ? '未接続あり'
+          : weatherOk.length ? '取得正常' : '有効な情報源なし',
+        weather ? ('正常 ' + weatherOk.length + ' / 一部欠損 ' + weatherPartial.length +
+          ' / 更新遅延 ' + weatherStale.length + ' / エラー ' + weatherErrors.length +
+          ' / 未接続 ' + weatherUnconfigured.length + '（全 ' + weatherProviders.length + ' 情報源）') :
           'weather.json と気象データ取得処理を確認中',
         weather?.updatedAt,
         weatherPendingNames.length ? ('接続待ち：' + weatherPendingNames.join('・')) :
-          '気象庁・数値予報モデル・外部APIの状態を横断確認'),
+          'partial／staleは正常扱いせず、取得状態を分離'),
       feed('ブラウザ実行診断', runtimeErrors.length ? 'bad' : 'good',
         runtimeErrors.length ? '例外 ' + runtimeErrors.length + '件' : '検出なし',
         runtimeErrors.length ? runtimeErrors[0].message : 'このページを開いてからのJavaScript例外・未処理Promise拒否',
