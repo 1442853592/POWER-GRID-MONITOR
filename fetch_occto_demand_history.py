@@ -183,6 +183,7 @@ class OcctoDemandClient:
         self.timeout = timeout
         self.session = requests.Session()
         self.form_fields: list[tuple[str, str]] | None = None
+        self.form_controls: list[dict[str, Any]] = []
 
     def open_download_screen(self) -> None:
         # Match the public service's browser/session sequence.
@@ -195,6 +196,7 @@ class OcctoDemandClient:
         if not parser.fields:
             raise RuntimeError("OCCTOの需要実績ダウンロード画面からフォーム項目を取得できません")
         self.form_fields = parser.fields
+        self.form_controls = parser.controls
         print("[INFO] OCCTO download form fields: " + ", ".join(name for name, _value in parser.fields))
 
         # The area selector is dynamically populated by first-party JavaScript.
@@ -341,7 +343,7 @@ class OcctoDemandClient:
             ensure_ascii=False
         ))
         region_ids = {"hkd", "thk", "tko", "chb", "hkr", "kns", "cgk", "skk", "kys", "oki"}
-        region_controls = [item for item in parser.controls
+        region_controls = [item for item in self.form_controls
                            if item.get("id") in region_ids or item.get("name") in region_ids]
         print("[INFO] OCCTO region checkbox definitions: " + json.dumps(
             region_controls, ensure_ascii=False
