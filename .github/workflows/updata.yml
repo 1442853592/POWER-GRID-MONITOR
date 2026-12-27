@@ -375,7 +375,7 @@ jobs:
           for required in ("--pgm-polish-ready:1", "body[data-pgm-theme] #mainTabs.tabs", "@media(max-width:700px)", "prefers-reduced-motion"):
               if required not in polish:
                   raise SystemExit(f"サイト全体の仕上げCSSに必要なルールがありません: {required}")
-          if 'site-polish.css?v=20261227-control-room1' not in html or 'site-polish.css?v=20261227-control-room1' not in sw:
+          if 'site-polish.css?v=20261227-control-room2' not in html or 'site-polish.css?v=20261227-control-room1' not in sw:
               raise SystemExit("仕上げCSSがHTML／Service Workerの双方で同じ版になっていません")
           if html.index("site-polish.css") < html.index("site-control-bars.css"):
               raise SystemExit("仕上げCSSが最終スタイルレイヤーとして読み込まれていません")
