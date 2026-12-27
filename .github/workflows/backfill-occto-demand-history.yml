@@ -13,6 +13,11 @@ on:
         required: false
         default: "9"
         type: string
+      start_year:
+        description: "取得開始年（直近の2025年以降を先行）"
+        required: false
+        default: "2025"
+        type: string
   schedule:
     - cron: "17 * * * *"
 
@@ -31,6 +36,7 @@ jobs:
     env:
       TZ: Asia/Tokyo
       MAX_REQUESTS: ${{ github.event.inputs.max_requests || '9' }}
+      START_YEAR: ${{ github.event.inputs.start_year || '2025' }}
 
     steps:
       - name: Checkout latest branch
@@ -57,7 +63,7 @@ jobs:
 
       - name: Fetch historical OCCTO demand
         run: |
-          python fetch_occto_demand_history.py --max-requests "$MAX_REQUESTS"
+          python fetch_occto_demand_history.py --start-year "$START_YEAR" --max-requests "$MAX_REQUESTS"
 
       - name: Commit imported monthly history and resume index
         shell: bash
