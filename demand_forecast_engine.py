@@ -256,7 +256,7 @@ def persist_weather_maps(maps: dict[str, dict[datetime, dict[str, float]]],
                                     **{key: round(value, 3) for key, value in values.items()}})
         records.sort(key=lambda row: (row["time"], row["area"]))
         write_gzip_json(ROOT / "weather_history_archive" / f"{month}.json.gz", {
-            "schemaVersion": 1, "month": month, "unit": "weather", "records": records,
+            "schemaVersion": 2, "month": month, "unit": "weather", "model": TARGET_WEATHER_HISTORY_MODEL, "records": records,
             "updatedAt": updated_at.isoformat(timespec="seconds"),
         })
         count += len(records)
@@ -348,8 +348,31 @@ def refresh_weather_history(weather_payload: dict, demand_series: dict[str, list
             for (area, _region), response in zip(available, responses):
                 hourly = response.get("hourly", {})
                 times = hourly.get("time", []) if isinstance(hourly, dict) else []
+                if not isinstance(times, list) or len(times) < expected_hours - 3:
+                    errors.append(
+                        f"{area} {chunk_from.isoformat()}〜{chunk_to.isoformat()}: "
+                        f"時刻数不足（{len(times) if isinstance(times, list) else 0}/{expected_hours}）"
+                    )
+                    continue
                 arrays = {field: hourly.get(field, []) for field in WEATHER_FIELDS} if isinstance(hourly, dict) else {}
-                for index, moment in enumerate(times if isinstance(times, list) else []):
+                required_counts = {
+                    field: sum(
+                        1 for value in arrays.get(field, [])
+                        if finite(value) is not None
+                    ) if isinstance(arrays.get(field), list) else 0
+                    for field in WEATHER_REQUIRED_HISTORY_FIELDS
+                }
+                missing_fields = [
+                    field for field, count in required_counts.items()
+                    if count < int(expected_hours * 0.80)
+                ]
+                if missing_fields:
+                    errors.append(
+                        f"{area} {chunk_from.isoformat()}〜{chunk_to.isoformat()}: "
+                        f"必須気象変数不足（{', '.join(missing_fields)}）"
+                    )
+                    continue
+                for index, moment in enumerate(times):
                     stamp = parse_dt(moment)
                     if not stamp:
                         continue
