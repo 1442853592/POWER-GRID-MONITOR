@@ -100,6 +100,14 @@ class DashboardBrowserSmoke(unittest.TestCase):
         self.assertIn("採用", self.page.locator("#dfModelSummary").text_content())
         self.assertIn("被覆率", self.page.locator("#dfAccuracyNote").text_content())
         self.assertEqual(self.page.locator("#demand-forecast .df-table thead th").count(), 7)
+        self.assertTrue(self.page.locator("#dfPlanAuditStatus").is_visible())
+        self.page.wait_for_function(
+            "() => document.querySelector('#dfPlanAuditSummary')?.textContent && !document.querySelector('#dfPlanAuditSummary').textContent.includes('読み込んでいます')",
+            timeout=30000,
+        )
+        self.assertTrue(self.page.locator("#dfPlanAuditAreas").is_visible())
+        self.assertIn("02", self.page.locator("#dfPlanAuditNote").text_content())
+        self.assertNotIn("NaN", self.page.locator("#dfPlanAuditSummary").text_content())
 
     def test_keyboard_navigation_moves_between_main_tabs(self) -> None:
         # The dashboard preserves the user's saved tab order. Keyboard
