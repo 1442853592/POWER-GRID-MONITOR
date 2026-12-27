@@ -39,7 +39,7 @@ permissions:
 
 concurrency:
   group: backfill-official-demand-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   backfill-and-refit:
