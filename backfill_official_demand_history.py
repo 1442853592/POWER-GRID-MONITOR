@@ -776,7 +776,7 @@ def discover_kyushu_daily_urls(days: list[date]) -> dict[str, str]:
             urls[found.group(1)] = href
 
     for month in months:
-        page = f"{base}jukyuHistory_{month}.html"
+        page = f"{base}jukyuHistory_{month}.html?a=" + datetime.now(JST).strftime("%Y%m%d%H%M%S")
         try:
             html = official.download_page(page)
         except Exception as exc:
