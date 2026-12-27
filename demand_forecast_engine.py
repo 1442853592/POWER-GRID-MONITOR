@@ -809,10 +809,10 @@ def fit_haida_variant(rows: list[dict], weather_map: dict[datetime, dict[str, fl
     hourly_models = {}
     for hour, observations in by_hour.items():
         observations.sort(key=lambda item: item[0])
-        # There are 19 weather regressors. Require at least 90 observations
-        # per clock hour so a short recent archive cannot produce an apparently
-        # trained but statistically fragile hourly model.
-        minimum_observations = max(90, len(observations[0][2]) * 4)
+        # The expanded weather response has many correlated terms. Ridge
+        # regularization stabilizes the fit; require at least two observations
+        # per feature (and never fewer than 120) for each clock hour.
+        minimum_observations = max(120, len(observations[0][2]) * 2)
         if len(observations) < minimum_observations:
             continue
         weather_model = standardized_ridge(
