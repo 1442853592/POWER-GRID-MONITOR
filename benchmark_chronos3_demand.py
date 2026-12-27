@@ -249,14 +249,18 @@ def run_benchmark() -> dict:
             upper_col = quantile_column(prediction_df, 0.9)
             prediction_df = prediction_df.sort_values("timestamp").reset_index(drop=True)
             fold_actuals_list, fold_medians, fold_lowers, fold_uppers = [], [], [], []
-            for offset, actual_stamp in enumerate(stamp for stamp, _ in actual_rows):
+            for actual_stamp, actual_value in actual_rows:
+                offset = int((actual_stamp - origin).total_seconds() // 3600)
+                if not 0 <= offset < HORIZON_HOURS:
+                    raise RuntimeError(
+                        f"{area} {origin.isoformat()}: actual timestamp is outside the 72-hour horizon"
+                    )
                 predicted_stamp = local_naive(prediction_df.iloc[offset]["timestamp"])
                 expected_stamp = origin + timedelta(hours=offset)
                 if predicted_stamp != expected_stamp:
                     raise RuntimeError(
                         f"{area} {origin.isoformat()}: prediction timestamps are not aligned at {expected_stamp}"
                     )
-                actual_value = values[actual_stamp]
                 fold_actuals_list.append(actual_value)
                 fold_medians.append(float(prediction_df.iloc[offset][median_col]))
                 fold_lowers.append(float(prediction_df.iloc[offset][lower_col]))
@@ -283,6 +287,16 @@ def run_benchmark() -> dict:
             continue
 
         chronos_metrics = score(actuals_all, medians_all, lowers_all, uppers_all)
+        expected_samples = int(validation.get("samples") or 0)
+        if len(actuals_all) != expected_samples:
+            area_status[area] = {
+                "status": "sample-count-mismatch",
+                "reason": (
+                    f"基準モデルの検証サンプル{expected_samples}件とChronos-3の同一期間評価"
+                    f"{len(actuals_all)}件が一致しません"
+                ),
+            }
+            continue
         baseline_metrics = {
             "mae": validation.get("mae"),
             "mape": validation.get("mape"),
