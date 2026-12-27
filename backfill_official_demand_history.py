@@ -793,7 +793,7 @@ def self_test() -> None:
     )
     assert len(parsed) == 2 and parsed[0]["nativeIntervalMinutes"] == 30
     assert parsed[0]["demand"] == 100.0
-    with_newlines = "DATE,TIME,当日実績\\r\\n2025/04/01,00:00,100\\r\\n2025/04/01,00:30,110\\r\\n"
+    with_newlines = "DATE,TIME,当日実績\r\n2025/04/01,00:00,100\r\n2025/04/01,00:30,110\r\n"
     assert len(official.parse_official_csv(with_newlines, "東京", now=as_of_for(date(2025, 4, 1)))) == 2
     legacy_kyushu = {
         "area": "九州", "source": "https://www.kyuden.co.jp/td_power_usages/csv/kouhyo/imbalance/22110_TSO9_0_20250401.csv",
@@ -815,6 +815,18 @@ def self_test() -> None:
     assert len(kyushu_archive) == 2
     assert all(row["nativeIntervalMinutes"] == 30 for row in kyushu_archive)
     assert all(row["sourceName"].endswith("過去30分値）") for row in kyushu_archive)
+    shikoku_archive = native_rows_from_csv(
+        "四国", kyushu_archive_csv,
+        "https://www.yonden.co.jp/nw/supply_demand/csv/eria_jukyu_202504_08.csv",
+        date(2025, 4, 1), date(2025, 4, 1), "2025-04-02T00:00+09:00"
+    )
+    assert all(row["nativeIntervalMinutes"] == 30 for row in shikoku_archive)
+    hokuriku_archive = native_rows_from_csv(
+        "北陸", kyushu_archive_csv,
+        "https://www.rikuden.co.jp/nw/denki-yoho/csv/juyo_05_20250401.csv",
+        date(2025, 4, 1), date(2025, 4, 1), "2025-04-02T00:00+09:00"
+    )
+    assert all(row["nativeIntervalMinutes"] == 30 for row in hokuriku_archive)
     # Daily backfill must prioritize newest records to unlock recent-window validation.
     ordered_days = date_range(date(2025, 4, 1), date(2025, 4, 3))
     assert list(reversed(ordered_days))[0] == date(2025, 4, 3)
