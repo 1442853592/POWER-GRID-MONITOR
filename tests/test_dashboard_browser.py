@@ -309,8 +309,8 @@ class DashboardBrowserSmoke(unittest.TestCase):
             const today = new Intl.DateTimeFormat("en-CA", {
                 timeZone: "Asia/Tokyo", year: "numeric", month: "2-digit", day: "2-digit"
             }).format(new Date());
-            const olderRows = areas.map(area => ({targetDate: today, time: "09:30", area}));
-            const latestRows = areas.map(area => ({targetDate: today, time: "10:00", area}));
+            const olderRows = areas.map(area => ({targetDate: today, time: "09:30", ts: today + " 09:30", area}));
+            const latestRows = areas.map(area => ({targetDate: today, time: "10:00", ts: today + " 10:00", area}));
             window.PGM_DATA = {
                 occto: {
                     records: olderRows,
