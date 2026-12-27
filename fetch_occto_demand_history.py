@@ -104,6 +104,7 @@ class FormFields(HTMLParser):
             item = {
                 "tag": "input", "name": name, "type": kind,
                 "value": values.get("value", ""), "checked": "checked" in values,
+                "disabled": "disabled" in values,
                 "id": values.get("id", ""),
             }
             self.controls.append(item)
@@ -335,9 +336,30 @@ class OcctoDemandClient:
             "areaNngpTo": end.strftime("%Y/%m/%d"),
         })
         print("[INFO] OCCTO area selection payload: " + json.dumps(
-            [(name, value) for name, value in selected if "area" in name.lower()],
+            [(name, value) for name, value in selected
+             if "area" in name.lower() or name in {"hkd", "thk", "tko", "chb", "hkr", "kns", "cgk", "skk", "kys", "oki"}],
             ensure_ascii=False
         ))
+        region_ids = {"hkd", "thk", "tko", "chb", "hkr", "kns", "cgk", "skk", "kys", "oki"}
+        region_controls = [item for item in parser.controls
+                           if item.get("id") in region_ids or item.get("name") in region_ids]
+        print("[INFO] OCCTO region checkbox definitions: " + json.dumps(
+            region_controls, ensure_ascii=False
+        ))
+        region_definition = next(
+            (item for item in region_controls
+             if item.get("id") == area_checkbox or item.get("name") == area_checkbox),
+            None,
+        )
+        if region_definition is None:
+            raise RuntimeError(
+                f"OCCTOフォームにエリア選択チェックボックスがありません: {area_checkbox}"
+            )
+        if region_definition.get("value") and region_definition["value"] != area_code:
+            raise RuntimeError(
+                f"OCCTOエリア選択値が公式フォームと一致しません: "
+                f"{area_checkbox} expected={area_code!r} actual={region_definition['value']!r}"
+            )
         print_body, _print_headers = self._post_action(selected, "print")
         try:
             print_payload = decode_json(print_body)
@@ -696,6 +718,7 @@ def run_self_test() -> None:
          "areaNngpFrom": "2016/04/01", "areaNngpTo": "2016/12/31"},
     )
     assert ("hkd", "01") in occto_area_fields
+    assert any(item.get("id") == "hkd" for item in form.controls)
     assert ("areaNnd", "01") not in occto_area_fields
     assert parse_attempt_datetime("2026-12-27T18:54:22+09:00") == datetime(2026, 12, 27, 18, 54, 22, tzinfo=JST)
     assert parse_attempt_datetime("2026-12-27T09:54:22Z") == datetime(2026, 12, 27, 18, 54, 22, tzinfo=JST)
