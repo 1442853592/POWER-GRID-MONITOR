@@ -1,0 +1,132 @@
+name: Import external OCCTO reserve-block CSVs
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "occto_reserve_import/*.csv"
+      - "import_occto_reserve_csv.py"
+      - "fetch_occto_reserve.py"
+      - "rebuild_occto_reserve_history_index.py"
+      - ".github/workflows/import-occto-reserve-csv.yml"
+  workflow_dispatch:
+    inputs:
+      data_type:
+        description: "02=翌日・当日 / 05=翌々日"
+        required: true
+        default: "02"
+        type: choice
+        options:
+          - "02"
+          - "05"
+      remove_imported_csvs:
+        description: "取込後に元CSVを削除（正規化済みの日別JSONは保持）"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: import-occto-reserve-csv-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  import:
+    name: Validate and import OCCTO reserve CSV files
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TZ: Asia/Tokyo
+      DATA_TYPE: ${{ github.event.inputs.data_type || '02' }}
+      REMOVE_IMPORTED_CSVS: ${{ github.event.inputs.remove_imported_csvs || 'true' }}
+
+    steps:
+      - name: Checkout latest branch
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          persist-credentials: true
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Test OCCTO CSV importer and archive safety
+        run: |
+          python fetch_occto_reserve.py --self-test
+          python import_occto_reserve_csv.py --self-test
+          python rebuild_occto_reserve_history_index.py --self-test
+
+      - name: Import validated CSV files
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          shopt -s nullglob
+          files=(occto_reserve_import/*.csv)
+          if (( ${#files[@]} == 0 )); then
+            echo "取込待ちCSVはありません。"
+            exit 0
+          fi
+          python import_occto_reserve_csv.py --data-type "$DATA_TYPE" --directory occto_reserve_import
+
+      - name: Remove imported source CSVs
+        if: ${{ env.REMOVE_IMPORTED_CSVS == 'true' }}
+        shell: bash
+        run: |
+          shopt -s nullglob
+          files=(occto_reserve_import/*.csv)
+          if (( ${#files[@]} > 0 )); then
+            rm -- "${files[@]}"
+            echo "元CSVを削除しました。日別JSONと履歴索引は保持します。"
+          fi
+
+      - name: Commit imported daily history and resume safely
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add occto_reserve_history/ occto_reserve_import/
+          if git diff --cached --quiet; then
+            echo "OCCTO履歴に新しい変更はありません。"
+            exit 0
+          fi
+          git commit -m "Import external OCCTO reserve-block CSV history"
+          pushed=0
+          for attempt in 1 2 3; do
+            git fetch origin main
+            if git rebase origin/main; then
+              :
+            else
+              conflict_files="$(git diff --name-only --diff-filter=U || true)"
+              other_conflicts="$(printf '%s\\n' "$conflict_files" | grep -vx 'occto_reserve_history/index.json' || true)"
+              if [[ -n "$conflict_files" && -z "$other_conflicts" ]]; then
+                git checkout --ours -- occto_reserve_history/index.json
+                python rebuild_occto_reserve_history_index.py
+                git add occto_reserve_history/index.json
+                if ! GIT_EDITOR=true git rebase --continue; then
+                  git rebase --abort || true
+                  sleep $((attempt * 5))
+                  continue
+                fi
+              else
+                echo "索引以外の競合があるためpushを再試行します: $conflict_files"
+                git rebase --abort || true
+                sleep $((attempt * 5))
+                continue
+              fi
+            fi
+            if git push origin HEAD:main; then
+              pushed=1
+              break
+            fi
+            echo "Push競合（試行 $attempt/3）"
+            sleep $((attempt * 5))
+          done
+          if [[ "$pushed" -ne 1 ]]; then
+            echo "OCCTO履歴のpushに失敗しました。CSVは次回再取込できます。"
+            exit 1
+          fi
