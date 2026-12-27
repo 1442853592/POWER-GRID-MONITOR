@@ -269,6 +269,46 @@ class DashboardBrowserSmoke(unittest.TestCase):
         self.assertEqual(wind.get_attribute("aria-pressed"), "true")
         self.assertEqual(self.radar_requests, [], "weather forecasts must not call JMA radar tile-time APIs")
 
+    def test_quality_monitor_checks_same_occto_slot_and_weather_states(self) -> None:
+        self.page.wait_for_selector("#qualityFeedGrid", timeout=20000)
+        result = self.page.evaluate("""() => {
+            const originalData = window.PGM_DATA;
+            const originalWeather = window.PGM_WEATHER_DATA;
+            const areas = ["北海道", "東北", "東京", "中部", "北陸", "関西", "中国", "四国", "九州"];
+            const today = new Intl.DateTimeFormat("en-CA", {
+                timeZone: "Asia/Tokyo", year: "numeric", month: "2-digit", day: "2-digit"
+            }).format(new Date());
+            const olderRows = areas.map(area => ({targetDate: today, time: "09:30", area}));
+            const latestRows = areas.map(area => ({targetDate: today, time: "10:00", area}));
+            window.PGM_DATA = {
+                occto: {
+                    records: olderRows,
+                    areaSummary: latestRows,
+                    selectedAt: today + " 10:00",
+                    updated: today + "T10:01:00+09:00"
+                }
+            };
+            window.PGM_WEATHER_DATA = {providers: {
+                jma: {status: "partial"},
+                open_meteo: {status: "ok"},
+                met_no: {status: "stale"}
+            }};
+            window.dispatchEvent(new Event("pgm:data-updated"));
+            const complete = document.getElementById("qualityFeedGrid").innerText;
+            window.PGM_DATA.occto.areaSummary = latestRows.slice(0, 8);
+            window.dispatchEvent(new Event("pgm:data-updated"));
+            const incomplete = document.getElementById("qualityFeedGrid").innerText;
+            window.PGM_DATA = originalData;
+            window.PGM_WEATHER_DATA = originalWeather;
+            window.dispatchEvent(new Event("pgm:data-updated"));
+            return {complete, incomplete};
+        }""")
+        self.assertIn("最新コマ9エリア完備", result["complete"])
+        self.assertIn("最新コマ欠損・要確認", result["incomplete"])
+        self.assertIn("同一コマ 8 / 9 エリア", result["incomplete"])
+        self.assertIn("一部欠損・更新遅延", result["complete"])
+        self.assertIn("正常 1 / 一部欠損 1 / 更新遅延 1", result["complete"])
+
     def test_weather_visual_refresh_layout_and_readability(self) -> None:
         self.page.locator('#mainTabs .tab[data-view="weather"]').click()
         self.page.wait_for_selector("#weatherGoogleCard", timeout=20000)
