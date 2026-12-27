@@ -1044,7 +1044,7 @@ def self_test() -> None:
         "2025/04/01,00:30,110",
     ])
     assert len(official.parse_official_csv(with_newlines, "東京", now=as_of_for(date(2025, 4, 1)))) == 2
-    kyushu_csv = "\\r\\n".join([
+    kyushu_csv = "\r\n".join([
         "ファイル更新日,ファイル更新時間,対象年月日",
         "20250402,0:20:00,20250401",
         "DATE,時間コマ,時間帯_自,時間帯_至,エリア総需要量(kW),エリア総発電量(kW)",
