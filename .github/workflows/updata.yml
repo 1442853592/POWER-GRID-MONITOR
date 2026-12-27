@@ -52,8 +52,9 @@ on:
       - "worker/manual-update.js"
       - ".github/workflows/updata.yml"
   schedule:
-    # 5分ごとに実行（GitHub Actionsのschedule最短間隔）
-    - cron: "*/5 * * * *"
+    # 毎時0分台の混雑を避け、JSTで5分ごとに取得・検証する。
+    # 実際の値の更新は各公表元の公開間隔・更新有無に従う。
+    - cron: "2-57/5 * * * *"
       timezone: "Asia/Tokyo"
   workflow_dispatch:
 
@@ -671,7 +672,8 @@ jobs:
 
       - name: Fetch and validate OCCTO unit-level generation history
         run: |
-          python fetch_occto_generation.py --days 14 --force
+          # OCCTOユニット別実績は公表サイクルに合わせ、取得済み日の無用な再取得を避ける。
+          python fetch_occto_generation.py --days 14
           python - <<'PY'
           import json
           import math
