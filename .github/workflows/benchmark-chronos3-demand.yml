@@ -38,7 +38,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/huggingface/hub
-          key: \${{ runner.os }}-chronos3-mini-46m-v1
+          key: ${{ runner.os }}-chronos3-mini-46m-v1
 
       - name: Install CPU PyTorch
         run: python -m pip install --disable-pip-version-check --index-url https://download.pytorch.org/whl/cpu "torch==2.6.0"
