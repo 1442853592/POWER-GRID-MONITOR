@@ -40,9 +40,9 @@ INDEX_PATH = NATIVE_DIR / "index.json"
 USER_AGENT = official.USER_AGENT
 
 MONTHLY_PAGES = {
-    "北海道": "https://www.hepco.co.jp/network/con_service/public_document/supply_demand_results/index.html",
+    "北海道": "https://denkiyoho.hepco.co.jp/area_jukyu_download.html",
     "東京": "https://www4.tepco.co.jp/forecast/html/area_jukyu-j.html",
-    "中部": "https://powergrid.chuden.co.jp/denkiyoho/",
+    "中部": "https://powergrid.chuden.co.jp/denkiyoho/?cid=t_ma2",
     "北陸": "https://www.rikuden.co.jp/nw/denki-yoho/results_jyukyu.html",
     "関西": "https://www.kansai-td.co.jp/denkiyoho/area-performance/past.html",
     "中国": "https://www.energia.co.jp/nw/jukyuu/eria_jukyu.html",
@@ -688,6 +688,14 @@ def download_chubu_archives(months: list[str], index: dict, month_cache: dict[st
             fy_end = date(year + 1, 3, 31)
             rows = parse_zip_archive("中部", body, url, max(start, fy_start), min(end, fy_end), fetched_at)
             merge_native_rows(rows, month_cache)
+            month_counts: dict[str, int] = {}
+            for row in rows:
+                month_key = str(row["ts"][:7]).replace("-", "")
+                month_counts[month_key] = month_counts.get(month_key, 0) + 1
+            for month_key, row_count in month_counts.items():
+                index["monthlyStatus"]["中部"][month_key] = {
+                    "status": "ok", "rows": row_count, "source": url, "fetchedAt": fetched_at,
+                }
             index["monthlyStatus"]["中部"][key] = {
                 "status": "ok", "rows": len(rows), "source": url, "fetchedAt": fetched_at,
             }
@@ -756,6 +764,14 @@ def download_hokkaido_archives(start: date, end: date, index: dict,
             body = download_bytes(url, MONTHLY_PAGES["北海道"])
             rows = parse_zip_archive("北海道", body, url, max(start, first), min(end, last), fetched_at)
             merge_native_rows(rows, month_cache)
+            month_counts: dict[str, int] = {}
+            for row in rows:
+                month_key = str(row["ts"][:7]).replace("-", "")
+                month_counts[month_key] = month_counts.get(month_key, 0) + 1
+            for month_key, row_count in month_counts.items():
+                index["monthlyStatus"]["北海道"][month_key] = {
+                    "status": "ok", "rows": row_count, "source": url, "fetchedAt": fetched_at,
+                }
             index["monthlyStatus"]["北海道"][key] = {
                 "status": "ok", "rows": len(rows), "source": url, "fetchedAt": fetched_at,
             }
@@ -1091,11 +1107,23 @@ def run_backfill(args: argparse.Namespace) -> int:
     days = date_range(start, end)
     force = bool(args.force_refresh)
 
-    # Monthly archives are preferred where official area actuals are published.
-    # Hokkaido provides monthly CSVs; Chubu provides monthly ZIPs. The shared
-    # importer detects CSV vs ZIP from downloaded bytes and validates actual
-    # rows/units/intervals using the same provider-specific parser.
+    # Prefer the providers' bulk archives for Hokkaido and Chubu. These
+    # dedicated ZIP importers must run before the monthly CSV fallback; the
+    # month-level success markers below prevent duplicate downloads.
     monthly_success = monthly_failures = 0
+    success, failures = download_hokkaido_archives(
+        start, end, index, month_cache, fetched_at, force
+    )
+    monthly_success += success
+    monthly_failures += failures
+    success, failures = download_chubu_archives(
+        months, index, month_cache, start, end, fetched_at, force
+    )
+    monthly_success += success
+    monthly_failures += failures
+
+    # Keep monthly CSV sources for Tokyo, Kansai, Chugoku, Shikoku, and use
+    # them as a gap-filling fallback for months missing from Hokkaido/Chubu ZIPs.
     for area in ("北海道", "東京", "中部", "関西", "中国", "四国"):
         success, failures = download_monthly_area(
             area, months, index, month_cache, start, end, fetched_at, force
