@@ -324,11 +324,13 @@ class OcctoDemandClient:
         area_config = next((item for item in AREAS if item[0] == area), None)
         if area_config is None:
             raise ValueError(f"未対応のOCCTOエリアです: {area}")
-        _area_name, _legacy_checkbox, area_code = area_config
+        _area_name, area_checkbox, area_code = area_config
+        # For daily demand (areaDataKnd=12), OCCTO enables the area checkboxes
+        # (hkd/thk/...); areaNnd is a disabled dropdown and must stay blank.
+        # Posting areaNnd caused YA000020SE: "対象エリアが入力されていません".
         selected = replace_fields(self.form_fields or [], {
             "areaDataKnd": DAILY_DEMAND_DATA_KIND,
-            "areaNnd": area_code,
-            "areaNndHdn": area_code,
+            area_checkbox: area_code,
             "areaNngpFrom": start.strftime("%Y/%m/%d"),
             "areaNngpTo": end.strftime("%Y/%m/%d"),
         })
@@ -580,6 +582,14 @@ def backfill(
             if not force and isinstance(previous, dict):
                 if year == end_date.year or str(previous.get("dateTo", "")) >= range_end.isoformat():
                     continue
+            previous_error = errors.get(key)
+            if not force and isinstance(previous_error, dict):
+                last_attempt = parse_dt(previous_error.get("at"))
+                # A single unavailable/invalid area-year must not block the
+                # remaining 9-area backfill queue. Retry failed slots after
+                # 24 hours, while continuing with the next area immediately.
+                if last_attempt and datetime.now(JST) - last_attempt < timedelta(hours=24):
+                    continue
             if attempted >= max_requests:
                 state["completedRequests"] = completed
                 state["lastErrors"] = errors
@@ -666,6 +676,14 @@ def run_self_test() -> None:
     assert ("hkd", "01") not in form.fields
     updated = replace_fields(form.fields, {"kind": "12", "hkd": "01"})
     assert ("kind", "12") in updated and ("hkd", "01") in updated
+    # Daily actuals use region checkboxes; areaNnd is disabled for this data kind.
+    occto_area_fields = replace_fields(
+        [("areaDataKnd", "11"), ("areaNnd", ""), ("areaNndHdn", "")],
+        {"areaDataKnd": DAILY_DEMAND_DATA_KIND, "hkd": "01",
+         "areaNngpFrom": "2016/04/01", "areaNngpTo": "2016/12/31"},
+    )
+    assert ("hkd", "01") in occto_area_fields
+    assert ("areaNnd", "01") not in occto_area_fields
 
     sample = (
         "年月日,時間帯,北海道,東北,東京,中部,北陸,関西,中国,四国,九州\n"
