@@ -5,6 +5,10 @@ on:
     branches: [main]
     paths:
       - "benchmark_chronos3_demand.py"
+      - "demand_forecast.json"
+      - "occto_demand_history/index.json"
+      - "official_demand_history/index.json"
+      - "weather_history.json"
       - ".github/workflows/benchmark-chronos3-demand.yml"
   workflow_dispatch:
   schedule:
@@ -57,7 +61,11 @@ jobs:
           forecast = json.loads(Path("demand_forecast.json").read_text(encoding="utf-8"))
           generated = stamp(forecast.get("generatedAt"))
           source_updates = []
-          for name in ("occto_demand_history/index.json", "official_demand_history/index.json"):
+          for name in (
+              "occto_demand_history/index.json",
+              "official_demand_history/index.json",
+              "weather_history.json",
+          ):
               path = Path(name)
               if path.exists():
                   data = json.loads(path.read_text(encoding="utf-8"))
