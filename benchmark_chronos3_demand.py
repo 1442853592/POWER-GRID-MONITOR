@@ -195,6 +195,14 @@ def run_cross_area_chronos(
     lowers_by_area = {area: [] for area in ordered_areas}
     uppers_by_area = {area: [] for area in ordered_areas}
     fold_results_by_area = {area: [] for area in ordered_areas}
+    context_dates = [
+        stamp.date()
+        for area in ordered_areas
+        for stamp in values_by_area[area]
+    ]
+    calendar_start = min(context_dates)
+    calendar_end = max(common_origins) + timedelta(hours=HORIZON_HOURS - 1)
+    holidays = holiday_calendar(calendar_start, calendar_end.date())
 
     for origin in sorted(common_origins):
         context_rows = []
