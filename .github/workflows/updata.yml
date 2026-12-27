@@ -117,7 +117,13 @@ jobs:
 
           html = Path("index.html").read_text(encoding="utf-8")
           workflow_text = Path(".github/workflows/updata.yml").read_text(encoding="utf-8")
-          if not re.search(r'- cron:\\s*["\\']\\*/5 \\* \\* \\* \\*["\\']\\s*\\n\\s*timezone:\\s*["\\']Asia/Tokyo["\\']', workflow_text):
+          schedule_lines = workflow_text.splitlines()
+          schedule_pairs = [
+              (line.strip(), schedule_lines[index + 1].strip())
+              for index, line in enumerate(schedule_lines[:-1])
+              if line.strip().startswith("- cron:")
+          ]
+          if ('- cron: "*/5 * * * *"', 'timezone: "Asia/Tokyo"') not in schedule_pairs:
               raise SystemExit("自動更新スケジュールがJSTの00・05・10分…55分になっていません")
           scripts = re.findall(r"<script[^>]*>(.*?)</script>", html, flags=re.S | re.I)
           if not scripts:
