@@ -269,9 +269,13 @@
     setText('dfHistoryDays', (area.historyDays || 0) + '日 / ' + (area.historyHours || 0) + '時間');
     setText('dfTrend', number(area.trendAdjustmentPercent || 0, 1) + '%');
     const horizonText = Object.entries(validation.byHorizon || {}).map(([key, value]) => key + ' MAPE ' + (value.mape == null ? '—' : number(value.mape, 1) + '%')).join(' / ');
+    const weatherValidation = validation.weatherValidation || {};
+    const weatherValidationText = validation.status === 'validated'
+      ? ' 気象入力検証：過去予報履歴 ' + (weatherValidation.forecastVintageFolds || 0) + '回 / 因果的な過去気象推定 ' + (weatherValidation.causalClimatologyFolds || 0) + '回。将来の実測気象は参照していません。'
+      : ' 気象入力のバックテストも、需要履歴不足のため未確定です。';
     setText('dfValidation', validation.status === 'validated'
-      ? '時系列順の72時間ローリング検証。' + (validation.folds || 0) + '回 / ' + (validation.samples || 0) + '時間。MAE ' + number(mae, 1) + ' 万kW / RMSE ' + number(rmse, 1) + ' 万kW / MAPE ' + number(mape, 1) + '% / sMAPE ' + (Number.isFinite(smape) ? number(smape, 2) + '%' : '—') + ' / WAPE ' + (Number.isFinite(wape) ? number(wape, 2) + '%' : '—') + '。暦基準モデル比MAE ' + (Number.isFinite(baselineSkill) ? (baselineSkill >= 0 ? '改善 ' : '悪化 ') + number(Math.abs(baselineSkill), 1) + '%' : '比較不能') + ' / 平均偏差 ' + (Number.isFinite(bias) ? (bias > 0 ? '+' : '') + number(bias, 1) + ' 万kW' : '—') + '。過去foldだけで作った90%目標区間の被覆率 ' + (Number.isFinite(observedCoverage) ? number(observedCoverage, 0) + '%' : '検証サンプル不足') + '。90%は目標であり保証値ではありません。' + (validation.distributionShiftDetected ? ' 直近の誤差増加を検知し、短期データの比重を引き上げています。' : '') + (horizonText ? ' 予測先別：' + horizonText + '。' : '')
-      : 'バックテスト未確定：' + validationReason + '。実績が蓄積し、全72時間帯の欠損条件を満たすまでは予測値・予測幅を参考値として扱います。');
+      ? '時系列順の72時間ローリング検証。' + (validation.folds || 0) + '回 / ' + (validation.samples || 0) + '時間。MAE ' + number(mae, 1) + ' 万kW / RMSE ' + number(rmse, 1) + ' 万kW / MAPE ' + number(mape, 1) + '% / sMAPE ' + (Number.isFinite(smape) ? number(smape, 2) + '%' : '—') + ' / WAPE ' + (Number.isFinite(wape) ? number(wape, 2) + '%' : '—') + '。暦基準モデル比MAE ' + (Number.isFinite(baselineSkill) ? (baselineSkill >= 0 ? '改善 ' : '悪化 ') + number(Math.abs(baselineSkill), 1) + '%' : '比較不能') + ' / 平均偏差 ' + (Number.isFinite(bias) ? (bias > 0 ? '+' : '') + number(bias, 1) + ' 万kW' : '—') + '。過去foldだけで作った90%目標区間の被覆率 ' + (Number.isFinite(observedCoverage) ? number(observedCoverage, 0) + '%' : '検証サンプル不足') + '。90%は目標であり保証値ではありません。' + (validation.distributionShiftDetected ? ' 直近の誤差増加を検知し、短期データの比重を引き上げています。' : '') + (horizonText ? ' 予測先別：' + horizonText + '。' : '') + weatherValidationText
+      : 'バックテスト未確定：' + validationReason + '。実績が蓄積し、全72時間帯の欠損条件を満たすまでは予測値・予測幅を参考値として扱います。' + weatherValidationText);
     const summary = $('dfModelSummary');
     if (summary) {
       const names = {calendar:'日種別・暦', lag:'前日・前週ラグ', ridge:'気象・需要回帰', haida:'灰田式24時刻回帰'};
@@ -293,7 +297,7 @@
       const regimeNote = activeRegime ? '先頭予測の状態区分：' + (regimeLabels[activeRegime] || activeRegime) + '。' : '';
       const trendForm = area.haidaTrendForm === 'multiplicative' ? '乗法トレンド型' : (area.haidaTrendForm === 'additive' ? '加法トレンド型' : '未学習（実績不足）');
       const haidaMetrics = area.haidaSelectionMetrics || {};
-      const haidaSelection = '灰田式の内側時系列検証：加法 ' + (haidaMetrics.additive == null ? '—' : number(haidaMetrics.additive, 1) + ' MAE') + ' / 乗法 ' + (haidaMetrics.multiplicative == null ? '—' : number(haidaMetrics.multiplicative, 1) + ' MAE') + '。採用 ' + trendForm + '。時刻別最低学習90件。';
+      const haidaSelection = '灰田式の内側時系列検証：加法 ' + (haidaMetrics.additive == null ? '—' : number(haidaMetrics.additive, 1) + ' MAE') + ' / 乗法 ' + (haidaMetrics.multiplicative == null ? '—' : number(haidaMetrics.multiplicative, 1) + ' MAE') + '。採用 ' + trendForm + '。時刻別最低学習120件。';
       const ridgeInfo = area.ridgeTrainingSamples ? 'リッジ回帰学習 ' + number(area.ridgeTrainingSamples, 0) + '件 / 特徴量 ' + number(area.ridgeFeatureCount || 0, 0) + '個。' : 'リッジ回帰は実績蓄積中。';
       summary.textContent = '採用配分：' + mix + '。候補別精度：' + candidateText + '。予測先別：' + (horizonMix || '検証待ち') + '。' + ridgeInfo + regimeNote + haidaSelection + '灰田式は P=(WE+DTW+TR)×DTH または P=(WE+DTW)×TR×DTH を時刻別に比較し、気温・湿度・日射・先行72時間の平均気温・曜日成分を分離します。通常・寒冷・高温・祝日で十分な検証サンプルがある区分は配分を条件別に調整します。';
     }
