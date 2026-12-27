@@ -1761,7 +1761,12 @@ def forecast_area(area: str, samples: list[dict], weather_history: dict[datetime
             error = max(error * (1.0 + step / 360.0), prediction * 0.015)
         weather_ranges = weather.get("weatherRanges", {}) if weather else {}
         weather_margin = 0.0
-        for weather_field in ("temperature_2m", "relative_humidity_2m", "shortwave_radiation", "apparent_temperature"):
+        for weather_field in (
+            "temperature_2m", "relative_humidity_2m", "dew_point_2m",
+            "apparent_temperature", "precipitation", "wind_speed_10m",
+            "wind_gusts_10m", "cloud_cover", "cloud_cover_low",
+            "shortwave_radiation", "direct_radiation", "diffuse_radiation",
+        ):
             limits = weather_ranges.get(weather_field)
             if not isinstance(limits, dict):
                 continue
@@ -1782,14 +1787,35 @@ def forecast_area(area: str, samples: list[dict], weather_history: dict[datetime
             "lowerBound": round(max(0.0, prediction - error), 2), "upperBound": round(prediction + error, 2),
             "temperature": round(weather["temperature_2m"], 1) if weather and finite(weather.get("temperature_2m")) is not None else None,
             "relativeHumidity": round(weather["relative_humidity_2m"], 1) if weather and finite(weather.get("relative_humidity_2m")) is not None else None,
+            "dewPoint": finite(weather.get("dew_point_2m")) if weather else None,
             "apparentTemperature": round(weather["apparent_temperature"], 1) if weather and finite(weather.get("apparent_temperature")) is not None else None,
+            "vapourPressureDeficit": finite(weather.get("vapour_pressure_deficit")) if weather else None,
+            "pressureMsl": finite(weather.get("pressure_msl")) if weather else None,
             "precipitationProbability": finite(weather.get("precipitation_probability")) if weather else None,
             "precipitation": finite(weather.get("precipitation")) if weather else None,
+            "rain": finite(weather.get("rain")) if weather else None,
+            "snowfall": finite(weather.get("snowfall")) if weather else None,
             "windSpeed": finite(weather.get("wind_speed_10m")) if weather else None,
+            "windDirection": finite(weather.get("wind_direction_10m")) if weather else None,
+            "windGusts": finite(weather.get("wind_gusts_10m")) if weather else None,
             "cloudCover": finite(weather.get("cloud_cover")) if weather else None,
+            "cloudCoverLow": finite(weather.get("cloud_cover_low")) if weather else None,
+            "cloudCoverMid": finite(weather.get("cloud_cover_mid")) if weather else None,
+            "cloudCoverHigh": finite(weather.get("cloud_cover_high")) if weather else None,
             "shortwaveRadiation": finite(weather.get("shortwave_radiation")) if weather else None,
+            "directRadiation": finite(weather.get("direct_radiation")) if weather else None,
+            "diffuseRadiation": finite(weather.get("diffuse_radiation")) if weather else None,
+            "directNormalIrradiance": finite(weather.get("direct_normal_irradiance")) if weather else None,
+            "sunshineDuration": finite(weather.get("sunshine_duration")) if weather else None,
+            "referenceEvapotranspiration": finite(weather.get("et0_fao_evapotranspiration")) if weather else None,
             "weatherModels": int(weather.get("weatherModels", 0)) if weather else 0,
             "weatherDisagreementC": round(float(weather_ranges.get("temperature_2m", {}).get("spread", 0.0)), 2),
+            "weatherDisagreement": {
+                "humidityPercentagePoints": round(float(weather_ranges.get("relative_humidity_2m", {}).get("spread", 0.0)), 2),
+                "precipitationMm": round(float(weather_ranges.get("precipitation", {}).get("spread", 0.0)), 2),
+                "shortwaveRadiationWm2": round(float(weather_ranges.get("shortwave_radiation", {}).get("spread", 0.0)), 2),
+                "windSpeedKmh": round(float(weather_ranges.get("wind_speed_10m", {}).get("spread", 0.0)), 2),
+            },
             "conformalError90": round(error, 2),
             "modelCandidates": {name: round(value, 2) for name, value in candidates.items()},
             "modelWeights": step_weights,
