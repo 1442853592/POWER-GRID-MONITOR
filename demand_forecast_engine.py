@@ -1895,7 +1895,7 @@ def build_forecast(demand: dict[str, list[dict]], weather_maps: dict[str, dict[d
             "haidaWeatherFeatures": ["hourly temperature polynomial/Gaussian response", "relative humidity", "insolation polynomial/Gaussian response", "preceding 72-hour mean temperature"],
             "weatherVariables": list(WEATHER_FIELDS),
             "historicalWeatherSource": "Open-Meteo Historical Weather API · ERA5 hourly reanalysis",
-            "forecastWeatherSource": "Open-Meteo hourly model median per available model",
+            "forecastWeatherSource": "Open-Meteo numerical-model median plus MET Norway exact-time forecast points",
             "validation": "rolling-origin 72h with strictly forward meta-weight cross-fitting, horizon-specific adaptive weights and 90% finite-sample conformal residual intervals",
             "validationWeather": "Archived forecast vintages available at each historical origin; causal train-only hourly climatology fills earlier periods. Future realized ERA5 weather is never used as a backtest input.",
             "limits": [
@@ -2019,6 +2019,28 @@ def self_test() -> None:
     polluted_weather = dict(past_weather)
     polluted_weather[causal_origin] = {"temperature_2m": 999.0}
     assert causal_climatology_forecast(polluted_weather, causal_origin, 72) == causal
+
+    # MET Norway contributes independent exact-time observations to the forecast ensemble.
+    met_issue = datetime(2026, 12, 26, 12, 5)
+    met_payload = {"regions": [{
+        "area": "東京",
+        "sources": {
+            "open_meteo": {"models": {}},
+            "met_no": {
+                "status": "ok", "checkedAt": met_issue.isoformat(),
+                "hourly": [{
+                    "time": stamp_text(met_issue.replace(minute=0) + timedelta(hours=1)),
+                    "temperature_2m": 19.0, "relative_humidity_2m": 62.0,
+                    "wind_speed_10m": 3.0, "wind_direction_10m": 240.0,
+                    "precipitation": 0.1, "precipitation_probability": 30.0,
+                }],
+            },
+        },
+    }]}
+    met_forecast = future_weather_by_area(met_payload, "東京", met_issue + timedelta(minutes=10))
+    met_stamp = met_issue.replace(minute=0) + timedelta(hours=1)
+    assert met_forecast[met_stamp]["temperature_2m"] == 19.0
+    assert met_forecast[met_stamp]["weatherModels"] == 1
 
     # The archived forecast vintage can only be selected after its actual issue time.
     original_root = ROOT
