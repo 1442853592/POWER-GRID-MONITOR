@@ -33,6 +33,8 @@ on:
       - "tepcon-widget.css"
       - "fetch_weather.py"
       - "fetch_demand_forecast.py"
+      - "analyze_occto_plan_demand.py"
+      - "occto_plan_demand_analysis.json"
       - "demand_forecast_engine.py"
       - "fetch_demand_history.py"
       - "fetch_occto_demand_history.py"
@@ -103,6 +105,7 @@ jobs:
           python build_runtime_data.py --self-test
           python fetch_weather.py --self-test
           python fetch_demand_forecast.py --self-test
+          python analyze_occto_plan_demand.py --self-test
 
       - name: Check dashboard JavaScript syntax
         run: |
@@ -1004,6 +1007,33 @@ jobs:
           if aligned != len(gen_rows):
               raise SystemExit(f"発電実績の時刻整列件数が一致しません: {aligned}/{len(gen_rows)}")
           print(f"フライトレコーダーOCCTO時刻整合OK: {aligned}件 / 完全合計 {complete}件 / 日別履歴{len(required_days)}日 / 30分平均万kW")
+          PY
+
+
+      - name: Analyze OCCTO 02 plan demand against official actuals
+        run: |
+          python analyze_occto_plan_demand.py
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          report = json.loads(Path("occto_plan_demand_analysis.json").read_text(encoding="utf-8"))
+          expected = {"北海道", "東北", "東京", "中部", "北陸", "関西", "中国", "四国", "九州"}
+          if report.get("schemaVersion") != 1 or report.get("unit") != "万kW":
+              raise SystemExit("OCCTO 02需要照合レポートのスキーマまたは単位が不正です")
+          coverage = report.get("planCoverage", {})
+          if coverage.get("dates", 0) < 1 or coverage.get("validNineAreaIntervals", 0) < 1:
+              raise SystemExit("OCCTO 02需要履歴に有効なデータがありません")
+          areas = report.get("areaMetrics", [])
+          if {row.get("area") for row in areas} != expected:
+              raise SystemExit("OCCTO 02需要照合レポートの9エリアが揃っていません")
+          if report.get("candidateSummary", {}).get("forecastIntegration") != "disabled":
+              raise SystemExit("検証前の02補正候補が実運用予測へ誤投入されています")
+          print(
+              "OCCTO 02需要照合OK: "
+              f"{coverage.get('dates')}日 / {coverage.get('validNineAreaIntervals')}区間 / "
+              f"実績照合 {report.get('actualCoverage', {}).get('matchedSamples')}件"
+          )
           PY
 
       - name: Publish current power and wide-area reserve data early
