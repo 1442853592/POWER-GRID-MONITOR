@@ -715,6 +715,14 @@ class DashboardBrowserSmoke(unittest.TestCase):
             }""")
             self.fail(f"OCCTO rows were not rendered: {diagnostic}; wait error: {error}")
 
+        self.page.wait_for_function(
+            """() => document.querySelector('#occtoArchiveRange')?.textContent.includes('30分データ整合')""",
+            timeout=30000,
+        )
+        archive_range = self.page.locator("#occtoArchiveRange").text_content() or ""
+        self.assertIn("2025/04/01", archive_range)
+        self.assertIn("30分データ整合", archive_range)
+
         reserve_styles = self.page.evaluate("""() => {
           const areaBody = document.querySelector('#occtoAreaRows');
           const blockBody = document.querySelector('#occtoWideRows');
