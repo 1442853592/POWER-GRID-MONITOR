@@ -47,6 +47,7 @@ WEATHER_REQUIRED_HISTORY_FIELDS = (
     "shortwave_radiation", "direct_radiation", "diffuse_radiation",
 )
 WEATHER_VINTAGE_RETENTION_DAYS = 120
+TARGET_WEATHER_HISTORY_MODEL = "era5_seamless"
 WEATHER_VINTAGE_MAX_AGE_HOURS = 9
 WEATHER_VINTAGE_INTERVAL_HOURS = 6
 UA = "POWER-GRID-MONITOR/2.0 (+https://github.com/1442853592/POWER-GRID-MONITOR)"
@@ -265,7 +266,7 @@ def persist_weather_maps(maps: dict[str, dict[datetime, dict[str, float]]],
 def refresh_weather_history(weather_payload: dict, demand_series: dict[str, list[dict]],
                             maps: dict[str, dict[datetime, dict[str, float]]],
                             now: datetime) -> tuple[dict, str | None]:
-    """Backfill missing demand/weather overlap and refresh the recent ERA5 tail."""
+    """Backfill missing demand/weather overlap and refresh the recent ERA5-Seamless tail."""
     meta_path = ROOT / "weather_history.json"
     old_meta = safe_json(meta_path, {})
     old_meta = old_meta if isinstance(old_meta, dict) else {}
@@ -275,7 +276,7 @@ def refresh_weather_history(weather_payload: dict, demand_series: dict[str, list
     start_date = min(date.fromisoformat(value) for value in demand_dates)
     end_date = now.date() - timedelta(days=WEATHER_DELAY_DAYS)
     if end_date < start_date:
-        return old_meta, "需要実績とERA5確定値の対象期間がまだ重なっていません"
+        return old_meta, "需要実績とERA5-Seamless確定値の対象期間がまだ重なっていません"
 
     cached_updated = parse_dt(old_meta.get("updatedAt"))
     cached_start = old_meta.get("historyCompleteFrom") or old_meta.get("rangeStart")
@@ -285,8 +286,14 @@ def refresh_weather_history(weather_payload: dict, demand_series: dict[str, list
     # Old schemaVersion=1 cache is temperature-only and is not a complete ERA5 archive.
     cached_variables = set(old_meta.get("variables", [])) if isinstance(old_meta.get("variables"), list) else set()
     variables_complete = set(WEATHER_FIELDS).issubset(cached_variables)
-    complete = bool(has_monthly_archive and variables_complete and cached_start and cached_end
+    model_matches = old_meta.get("model") == TARGET_WEATHER_HISTORY_MODEL
+    # A previous ERA5-only archive cannot satisfy ERA5-Seamless even when its
+    # calendar coverage and variable list look complete: apparent temperature
+    # and ET0 are model-dependent. Force a full model-consistent replacement.
+    complete = bool(has_monthly_archive and variables_complete and model_matches
+                    and cached_start and cached_end
                     and cached_start <= start_date.isoformat() and cached_end >= end_date.isoformat())
+    force_model_refresh = not model_matches
     if complete and cached_updated and now.replace(tzinfo=None) - cached_updated < timedelta(hours=WEATHER_REFRESH_HOURS):
         return old_meta, None
 
@@ -322,7 +329,7 @@ def refresh_weather_history(weather_payload: dict, demand_series: dict[str, list
                 for field in WEATHER_REQUIRED_HISTORY_FIELDS
             )
 
-        chunk_already_archived = all(area_chunk_complete(area) for area in AREAS)
+        chunk_already_archived = (not force_model_refresh) and all(area_chunk_complete(area) for area in AREAS)
         if chunk_already_archived:
             chunk_from = chunk_to + timedelta(days=1)
             continue
@@ -331,7 +338,7 @@ def refresh_weather_history(weather_payload: dict, demand_series: dict[str, list
             "start_date": chunk_from.isoformat(), "end_date": chunk_to.isoformat(),
             "hourly": ",".join(WEATHER_FIELDS), "timezone": "Asia/Tokyo",
             "temperature_unit": "celsius", "wind_speed_unit": "ms",
-            "precipitation_unit": "mm", "models": "era5", "cell_selection": "land",
+            "precipitation_unit": "mm", "models": TARGET_WEATHER_HISTORY_MODEL, "cell_selection": "land",
         }
         url = "https://archive-api.open-meteo.com/v1/archive?" + urllib.parse.urlencode(params)
         try:
@@ -363,13 +370,16 @@ def refresh_weather_history(weather_payload: dict, demand_series: dict[str, list
         persist_weather_maps(maps, changed_months, now)
     successful = not errors
     new_meta = {
-        "schemaVersion": 2, "source": "Open-Meteo Historical Weather API · ERA5 hourly reanalysis",
+        "schemaVersion": 3,
+        "source": "Open-Meteo Historical Weather API · ERA5-Seamless hourly reanalysis",
         "updatedAt": now.isoformat(timespec="seconds"),
         "historyCompleteFrom": start_date.isoformat() if successful else cached_start,
         "historyCompleteTo": end_date.isoformat() if successful else cached_end,
         "rangeStart": min((stamp.date() for area in AREAS for stamp in maps[area]), default=start_date).isoformat(),
         "rangeEnd": max((stamp.date() for area in AREAS for stamp in maps[area]), default=end_date).isoformat(),
-        "timezone": "Asia/Tokyo", "model": "era5", "variables": list(WEATHER_FIELDS),
+        "timezone": "Asia/Tokyo",
+        "model": TARGET_WEATHER_HISTORY_MODEL if successful else old_meta.get("model", TARGET_WEATHER_HISTORY_MODEL),
+        "variables": list(WEATHER_FIELDS),
         "archiveMonths": len(list(archive_dir.glob("*.json.gz"))),
         "warning": " / ".join(errors) if errors else None,
     }
@@ -1921,7 +1931,7 @@ def build_forecast(demand: dict[str, list[dict]], weather_maps: dict[str, dict[d
             },
             "haidaWeatherFeatures": ["hourly temperature polynomial/Gaussian response", "relative humidity", "insolation polynomial/Gaussian response", "preceding 72-hour mean temperature"],
             "weatherVariables": list(WEATHER_FIELDS),
-            "historicalWeatherSource": "Open-Meteo Historical Weather API · ERA5 hourly reanalysis",
+            "historicalWeatherSource": "Open-Meteo Historical Weather API · ERA5-Seamless hourly reanalysis",
             "forecastWeatherSource": "Open-Meteo numerical-model median plus MET Norway exact-time forecast points",
             "validation": "rolling-origin 72h with strictly forward meta-weight cross-fitting, horizon-specific adaptive weights and 90% finite-sample conformal residual intervals",
             "validationWeather": "Archived forecast vintages available at each historical origin; causal train-only hourly climatology fills earlier periods. Future realized ERA5 weather is never used as a backtest input.",
@@ -1929,7 +1939,7 @@ def build_forecast(demand: dict[str, list[dict]], weather_maps: dict[str, dict[d
                 "独自の参考予測であり、一般送配電事業者・OCCTOの公式需要予測ではありません。",
                 "OCCTOの2016年4月以降の1時間需要実績を長期履歴として利用し、最近の公式エリア実績アーカイブと重なる時間は後者を優先します。",
                 "OCCTOの過去データ取得が未完了・失敗した期間は欠損のまま扱い、需要値を推定して実績へ混ぜません。",
-                "過去の気象はOpen-Meteo ERA5の取得可能な期間に依存し、需要と気象の両方が揃った時間だけが気象回帰の学習に有効です。",
+                "過去の気象はOpen-Meteo ERA5-Seamlessの取得可能な期間に依存し、需要と気象の両方が揃った時間だけが気象回帰の学習に有効です。",
                 "降水・風・湿度・日射は候補特徴量として検証し、改善しない変数があればモデルの有効性が指標に反映されます。",
                 "供給力・予備率・発電量の予測には使用しません。",
             ],
@@ -2104,6 +2114,7 @@ def self_test() -> None:
 
     # OCCTO fills the long-history gap, while the recent detailed TSO archive
     # must win for overlapping hours.
+    assert TARGET_WEATHER_HISTORY_MODEL == "era5_seamless"
     original_root = ROOT
     try:
         with tempfile.TemporaryDirectory() as temp:
