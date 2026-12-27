@@ -269,6 +269,37 @@ class DashboardBrowserSmoke(unittest.TestCase):
         self.assertEqual(wind.get_attribute("aria-pressed"), "true")
         self.assertEqual(self.radar_requests, [], "weather forecasts must not call JMA radar tile-time APIs")
 
+    def test_control_room_polish_layer_is_loaded_across_devices(self) -> None:
+        for viewport in (
+            {"width": 390, "height": 844},
+            {"width": 820, "height": 1180},
+            {"width": 1440, "height": 900},
+        ):
+            self.page.set_viewport_size(viewport)
+            self.page.wait_for_timeout(80)
+            result = self.page.evaluate("""() => {
+                const body = getComputedStyle(document.body);
+                const panel = document.querySelector("#overview .panel");
+                const heading = panel?.querySelector("h2");
+                const tab = document.querySelector("#mainTabs .tab");
+                return {
+                    ready: body.getPropertyValue("--pgm-polish-ready").trim(),
+                    lineHeight: parseFloat(body.lineHeight),
+                    panelRadius: panel ? getComputedStyle(panel).borderRadius : "",
+                    headingBorder: heading ? getComputedStyle(heading).borderBottomStyle : "",
+                    tabMinHeight: tab ? parseFloat(getComputedStyle(tab).minHeight) : 0,
+                    viewportWidth: window.innerWidth,
+                    documentWidth: document.documentElement.clientWidth
+                };
+            }""")
+            self.assertEqual(result["ready"], "1", f"polish stylesheet missing at {viewport}")
+            self.assertGreater(result["lineHeight"], 1.4, f"body line-height too tight at {viewport}")
+            self.assertNotIn(result["panelRadius"], ("", "0px"), f"panel finish missing at {viewport}")
+            self.assertEqual(result["headingBorder"], "solid", f"panel heading hierarchy missing at {viewport}")
+            self.assertGreaterEqual(result["tabMinHeight"], 44, f"tab tap target too small at {viewport}")
+            self.assertLessEqual(result["documentWidth"], result["viewportWidth"] + 1,
+                                 f"document viewport overflow at {viewport}")
+
     def test_quality_monitor_checks_same_occto_slot_and_weather_states(self) -> None:
         self.page.wait_for_selector("#qualityFeedGrid", timeout=20000)
         result = self.page.evaluate("""() => {
