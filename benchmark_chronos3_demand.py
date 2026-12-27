@@ -28,7 +28,15 @@ MIN_ACTUALS_PER_HORIZON = 18
 
 
 def local_naive(value: Any) -> datetime | None:
-    stamp = parse_dt(value)
+    # Chronos-3's DataFrame returns pandas.Timestamp objects, while the common
+    # engine parser deliberately accepts only strings. Normalize both Python
+    # and pandas datetime values explicitly before falling back to ISO text.
+    if isinstance(value, datetime):
+        stamp = value.to_pydatetime() if hasattr(value, "to_pydatetime") else value
+    elif hasattr(value, "to_pydatetime"):
+        stamp = value.to_pydatetime()
+    else:
+        stamp = parse_dt(value)
     if stamp is None:
         return None
     if stamp.tzinfo is not None:
@@ -128,6 +136,8 @@ def quantile_column(frame, level: float):
 
 def self_test() -> None:
     origin = datetime(2026, 12, 20, 0, 0)
+    assert local_naive(origin) == origin
+    assert local_naive(origin.replace(tzinfo=JST)) == origin
     values = {origin - timedelta(hours=n): float(n + 1) for n in range(400, 0, -1)}
     values.pop(origin - timedelta(hours=100))
     context = trailing_contiguous_context(values, origin, 500)
