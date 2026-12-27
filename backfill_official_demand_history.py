@@ -72,8 +72,9 @@ def finite(value: Any) -> float | None:
     return number if math.isfinite(number) else None
 
 def normalize_native_row(row: dict) -> bool:
-    """Correct legacy Kyushu archive rows to the provider's documented 30m grain."""
+    """Normalize provider-specific legacy interval and unit metadata."""
     source = str(row.get("source") or "")
+    changed = False
     if (
         row.get("area") == "九州"
         and "/kouhyo/imbalance/22110_TSO9_0_" in source
@@ -82,8 +83,21 @@ def normalize_native_row(row: dict) -> bool:
         row["nativeIntervalMinutes"] = 30
         row["measurementInterval"] = "30分値"
         row["sourceName"] = "九州電力送配電・エリア需給実績（過去30分値）"
-        return True
-    return False
+        changed = True
+    if row.get("area") == "四国" and "/supply_demand/csv/eria_jukyu_" in source:
+        demand = finite(row.get("demand"))
+        # Earlier imports treated unit-less values around 2,000-4,000 MW as
+        # 万kW. Convert only that clearly out-of-range archived scale.
+        if demand is not None and 1000 < demand <= 10000:
+            row["demand"] = round(demand * 0.1, 3)
+            row["defaultSourceUnit"] = "MW (header unit omitted; normalized to 万kW)"
+            row["unitNormalization"] = "MW_to_万kW_x0.1"
+            changed = True
+        if int(row.get("nativeIntervalMinutes") or 0) == 5:
+            row["nativeIntervalMinutes"] = 30
+            row["measurementInterval"] = "30分値"
+            changed = True
+    return changed
 
 def load_json(path: Path, default: Any = None) -> Any:
     try:
@@ -234,7 +248,18 @@ def download_bytes(url: str, referer: str) -> bytes:
 
 def native_rows_from_csv(area: str, body: str, source_url: str, start: date, end: date,
                          fetched_at: str) -> list[dict]:
-    parsed = official.parse_official_csv(body, area, now=as_of_for(end))
+    is_shikoku_monthly = (
+        area == "四国" and "/supply_demand/csv/eria_jukyu_" in source_url
+    )
+    # Some Shikoku monthly archive revisions omit the unit token in the header.
+    # Explicit CSV units still take precedence inside unit_factor().
+    prior_unit = official.OFFICIAL_SOURCES[area]["unit"]
+    if is_shikoku_monthly:
+        official.OFFICIAL_SOURCES[area]["unit"] = "MW"
+    try:
+        parsed = official.parse_official_csv(body, area, now=as_of_for(end))
+    finally:
+        official.OFFICIAL_SOURCES[area]["unit"] = prior_unit
     updated = official.extract_source_updated(body)
     result = []
     cfg = official.OFFICIAL_SOURCES[area]
@@ -274,7 +299,7 @@ def native_rows_from_csv(area: str, body: str, source_url: str, start: date, end
             ),
             "sourceDataUpdated": updated,
             "fetchedAt": fetched_at,
-            "defaultSourceUnit": cfg["unit"],
+            "defaultSourceUnit": "MW (Shikoku monthly archive only)" if is_shikoku_monthly else cfg["unit"],
         })
     return result
 
@@ -662,7 +687,7 @@ def rebuild_model_history(now_text: str) -> tuple[int, int]:
 
 def refresh_coverage(index: dict, start: date, end: date, updated_at: str) -> None:
     by_area: dict[str, dict] = {
-        area: {"dates": set(), "intervals": defaultdict(int), "rows": 0, "first": None, "last": None}
+        area: {"dates": set(), "intervals": defaultdict(int), "rows": 0, "first": None, "last": None, "values": []}
         for area in AREAS
     }
     for path in sorted(NATIVE_DIR.glob("*.json.gz")):
@@ -679,6 +704,9 @@ def refresh_coverage(index: dict, start: date, end: date, updated_at: str) -> No
                 continue
             item = by_area[row["area"]]
             item["rows"] += 1
+            demand_value = finite(row.get("demand"))
+            if demand_value is not None:
+                item["values"].append(demand_value)
             item["dates"].add(stamp.date().isoformat())
             interval = str(row.get("measurementInterval") or "unknown")
             item["intervals"][interval] += 1
@@ -689,6 +717,9 @@ def refresh_coverage(index: dict, start: date, end: date, updated_at: str) -> No
             "daysWithActuals": len(item["dates"]), "rows": item["rows"],
             "firstDate": item["first"], "lastDate": item["last"],
             "intervals": dict(item["intervals"]),
+            "valueMin": round(min(item["values"]), 3) if item["values"] else None,
+            "valueMedian": round(statistics.median(item["values"]), 3) if item["values"] else None,
+            "valueMax": round(max(item["values"]), 3) if item["values"] else None,
             "targetDays": (end - start).days + 1,
             "coveragePercent": round(len(item["dates"]) / max(1, (end - start).days + 1) * 100, 2),
         }
@@ -825,7 +856,13 @@ def self_test() -> None:
         "https://www.yonden.co.jp/nw/supply_demand/csv/eria_jukyu_202504_08.csv",
         date(2025, 4, 1), date(2025, 4, 1), "2025-04-02T00:00+09:00"
     )
+    shikoku_archive = native_rows_from_csv(
+        "四国", "DATE,TIME,エリア需要\\n2025/04/01,00:00,2500\\n2025/04/01,00:30,2600\\n",
+        "https://www.yonden.co.jp/nw/supply_demand/csv/eria_jukyu_202504_08.csv",
+        date(2025, 4, 1), date(2025, 4, 1), "2025-04-02T00:00+09:00"
+    )
     assert all(row["nativeIntervalMinutes"] == 30 for row in shikoku_archive)
+    assert shikoku_archive[0]["demand"] == 250.0
     hokuriku_archive = native_rows_from_csv(
         "北陸", kyushu_archive_csv,
         "https://www.rikuden.co.jp/nw/denki-yoho/csv/juyo_05_20250401.csv",
