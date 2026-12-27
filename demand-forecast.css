@@ -72,3 +72,21 @@
  .df-table th,.df-table td{padding:8px 8px;font-size:11px}
 }
 .df-model-summary{margin-top:8px;background:#12253a;border:1px solid var(--line);color:#dce8f3;font-size:11px;line-height:1.65}
+
+.df-plan-audit-panel{min-width:0;padding:15px}
+.df-plan-audit-status{color:var(--muted);font-size:11px}
+.df-plan-audit-summary{margin:2px 0 12px;color:#d6e2ef;font-size:12px;line-height:1.6;font-variant-numeric:tabular-nums}
+.df-plan-audit-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.df-plan-audit-area{display:grid;gap:4px;min-width:0;padding:10px 11px;border:1px solid var(--line);border-radius:8px;background:#0b1a2a66}
+.df-plan-audit-area strong{font-size:12px;color:#dce8f3}
+.df-plan-audit-area b{font-size:14px;color:#e6f4ff;font-variant-numeric:tabular-nums}
+.df-plan-audit-area small{font-size:10px;color:var(--muted);line-height:1.45}
+.df-plan-audit-area .df-plan-audit-candidate{color:#a9bdd0}
+.df-plan-audit-empty{grid-column:1/-1;padding:12px;border:1px dashed var(--line);border-radius:8px;color:var(--muted);font-size:11px}
+.df-plan-audit-note{margin:11px 0 0;color:var(--muted);font-size:10px;line-height:1.6}
+@media(max-width:680px){
+ .df-plan-audit-panel{padding:11px}
+ .df-plan-audit-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ .df-plan-audit-area{padding:9px}
+ .df-plan-audit-area b{font-size:13px}
+}
