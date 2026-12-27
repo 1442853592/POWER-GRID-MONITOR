@@ -175,10 +175,20 @@ def page_links(area: str) -> list[tuple[str, str]]:
             if all(existing[0] != href for existing in found):
                 found.append((href, label))
 
-    anchors = re.findall(r"<a\b([^>]*)>(.*?)</a\s*>", html, re.I | re.S)
-    for attrs, inner in anchors:
+    anchor_pattern = re.compile(r"<a\b([^>]*)>(.*?)</a\s*>", re.I | re.S)
+    for anchor_match in anchor_pattern.finditer(html):
+        attrs, inner = anchor_match.groups()
         label = re.sub(r"<[^>]+>", " ", inner)
         label = re.sub(r"\s+", " ", label).strip()
+        # Preserve the nearest section heading. Chubu publishes area-load
+        # archives beside separate system-plan/forecast/BG ZIPs for the same
+        # month; the heading is needed to select the actual-demand dataset.
+        prefix = html[max(0, anchor_match.start() - 12000):anchor_match.start()]
+        headings = re.findall(r"<h[1-6]\b[^>]*>(.*?)</h[1-6]\s*>", prefix, re.I | re.S)
+        if headings:
+            section = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", headings[-1])).strip()
+            if section:
+                label = f"{section} {label}".strip()
         values = re.findall(
             r"""(?:href|data-href|data-url|data-file|data-download|data-link)\s*=\s*["']([^"']+)["']""",
             attrs, re.I
@@ -234,11 +244,30 @@ def page_links(area: str) -> list[tuple[str, str]]:
 
 
 def monthly_url_candidates(area: str, month: str, links: list[tuple[str, str]]) -> list[str]:
+    matching = [
+        (href, label) for href, label in links
+        if month_token_matches(href, month) or month_token_matches(label, month)
+    ]
+    if area == "中部":
+        # The public page has two monthly ZIP families for the same month.
+        # Only 電力使用状況データ is the load actual series; do not ingest
+        # 系統の需給に関する情報 (forecast/actual/BG-plan) by loose date match.
+        area_load = [
+            (href, label) for href, label in matching
+            if "電力使用状況データ" in label
+            and "系統の需給に関する情報" not in label
+        ]
+        if area_load:
+            matching = area_load
+        else:
+            # HTML/JS revisions without heading labels preserve document order;
+            # Chubu's area-load ZIP section is published before the system-plan
+            # ZIP section. Keep only the first matching file as a cautious fallback.
+            matching = matching[:1]
     selected = []
-    for href, label in links:
-        if month_token_matches(href, month) or month_token_matches(label, month):
-            if href not in selected:
-                selected.append(href)
+    for href, _label in matching:
+        if href not in selected:
+            selected.append(href)
     template = MONTHLY_TEMPLATES.get(area)
     if template:
         fallback = template.format(month=month)
@@ -1240,6 +1269,11 @@ def self_test() -> None:
     )
     assert month_token_matches("2026年1月 ZIP：72KB", "202601")
     assert MONTHLY_PAGES["中部"] == "https://powergrid.chuden.co.jp/denkiyoho/"
+    chubu_monthly_candidates = monthly_url_candidates("中部", "202504", [
+        ("https://example.invalid/load_202504.zip", "電力使用状況データ 毎日更新 2025年4月 ZIP"),
+        ("https://example.invalid/system_202504.zip", "系統の需給に関する情報 毎日更新 2025年4月 ZIP"),
+    ])
+    assert chubu_monthly_candidates == ["https://example.invalid/load_202504.zip"]
     chubu_archive_links = [
         ("https://example.invalid/2025-04_system_supply.zip", "2025年4月 ZIP"),
         ("https://example.invalid/2025-area-demand.zip", "2025年度 ZIP"),
