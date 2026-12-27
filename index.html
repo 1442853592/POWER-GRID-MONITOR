@@ -2397,6 +2397,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{
     <div class="occto-date-control"><label for="occtoHistoryDate">表示対象日</label><input type="date" id="occtoHistoryDate"></div>
     <div class="occto-date-buttons"><button class="btn" id="occtoPrevDate" type="button">← 前日</button><button class="btn" id="occtoToday" type="button">当日</button><button class="btn" id="occtoNextDate" type="button">翌日 →</button></div>
     <span class="status good occto-target-status" id="occtoWideCurrentSlot">対象日：---</span>
+    <div class="small" id="occtoArchiveRange" role="status" aria-live="polite" style="flex:1 1 100%;line-height:1.45">OCCTO保存履歴を確認中...</div>
    </div>
    <div class="occto-table-guide"><span class="occto-guide-current">■ ハイライト：1時間先の対象コマ</span><span>初期表示ではエリア名の右隣に表示</span><span>横スクロールすると他の時間を確認できます</span></div>
    <div class="small occto-table-summary" id="occtoWideHistorySummary">取得した時間断面の公表日別データを確認できます。</div>
@@ -2914,6 +2915,23 @@ function applyOcctoArchiveDateBounds(){
  const input=$('occtoHistoryDate');
  const dates=occtoArchiveIndex?.dates||[];
  if(input&&dates.length){input.min=dates[0];input.max=dates[dates.length-1];}
+ const status=$('occtoArchiveRange');
+ if(status){
+  if(!dates.length){
+   status.textContent='OCCTO 02保存履歴はありません。';
+   return;
+  }
+  const completeDays=dates.filter(day=>{
+   const source=occtoArchiveIndex?.days?.[day]?.sources?.['02']||{};
+   return Number(source.records)===480&&Number(source.intervals)===48&&
+    Array.isArray(source.areas)&&source.areas.length===10;
+  }).length;
+  const format=day=>String(day).replace(/-/g,'/');
+  status.textContent='02保存履歴：'+format(dates[0])+'〜'+format(dates[dates.length-1])+
+   '（'+dates.length.toLocaleString('ja-JP')+'日） · 30分データ整合 '+
+   completeDays.toLocaleString('ja-JP')+'/'+dates.length.toLocaleString('ja-JP')+'日';
+  status.dataset.state=completeDays===dates.length?'complete':'partial';
+ }
 }
 async function loadOcctoArchiveIndex(){
  if(occtoArchiveIndex)return occtoArchiveIndex;
@@ -2931,6 +2949,8 @@ async function loadOcctoArchiveIndex(){
   return occtoArchiveIndex;
  })().catch(error=>{
   console.warn('[PGM] OCCTO historical index unavailable:',error);
+  const status=$('occtoArchiveRange');
+  if(status)status.textContent='OCCTO履歴索引を読み込めません：'+error.message;
   return null;
  }).finally(()=>{occtoArchiveIndexPromise=null;});
  return occtoArchiveIndexPromise;
@@ -4252,6 +4272,7 @@ function bindOcctoHistoryDate(){
   const target=data?.defaultTargetDate||new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
   changeOcctoHistoryDate(target);
  });
+ loadOcctoArchiveIndex().then(()=>applyOcctoArchiveDateBounds());
 }
 function shiftIsoDate(value,days){
  const [y,m,d]=value.split('-').map(Number);
