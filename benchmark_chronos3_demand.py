@@ -15,7 +15,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from demand_forecast_engine import AREAS, JST, load_demand_series, parse_dt
+from demand_forecast_engine import AREAS, JST, holiday_calendar, load_demand_series, parse_dt
 
 ROOT = Path(__file__).resolve().parent
 FORECAST_PATH = ROOT / "demand_forecast.json"
@@ -134,6 +134,280 @@ def quantile_column(frame, level: float):
     raise ValueError(f"Chronos-3 output is missing quantile column {wanted}")
 
 
+def calendar_features(stamp: datetime, holidays: set) -> dict[str, float]:
+    """Known-at-origin Japanese calendar features for Chronos-3 covariate forecasts."""
+    hour_angle = 2.0 * math.pi * stamp.hour / 24.0
+    weekday_angle = 2.0 * math.pi * stamp.weekday() / 7.0
+    year_angle = 2.0 * math.pi * (stamp.timetuple().tm_yday - 1) / 365.2425
+    return {
+        "hour_sin": math.sin(hour_angle),
+        "hour_cos": math.cos(hour_angle),
+        "weekday_sin": math.sin(weekday_angle),
+        "weekday_cos": math.cos(weekday_angle),
+        "year_sin": math.sin(year_angle),
+        "year_cos": math.cos(year_angle),
+        "is_weekend": float(stamp.weekday() >= 5),
+        "is_japanese_holiday": float(stamp.date() in holidays),
+    }
+
+
+def run_cross_area_chronos(
+    pipeline,
+    eligible: list[tuple[str, dict, list[datetime]]],
+    values_by_area: dict[str, dict[datetime, float]],
+    forecast_areas: dict[str, dict],
+) -> dict:
+    """Benchmark Chronos-3's cross-area learning with only known future calendar covariates.
+
+    It runs only when all nine areas have the exact same rolling-origin folds, so
+    its scores can be compared fairly with the deployed per-area ensemble.
+    """
+    if {area for area, _, _ in eligible} != set(AREAS):
+        return {
+            "status": "skipped",
+            "reason": "9エリアすべての基準モデル検証が揃っていません",
+            "validatedAreas": len(eligible),
+        }
+
+    origin_sets = [set(origins) for _area, _forecast, origins in eligible]
+    common_origins = set.intersection(*origin_sets) if origin_sets else set()
+    if len(common_origins) < 3 or any(origins != common_origins for origins in origin_sets):
+        return {
+            "status": "skipped",
+            "reason": "9エリアで同一の時系列検証起点を共有していません",
+            "commonOrigins": len(common_origins),
+            "foldsByArea": {area: len(origins) for area, _forecast, origins in eligible},
+        }
+
+    ordered_areas = [area for area in AREAS]
+    area_forecasts = {area: forecast for area, forecast, _origins in eligible}
+    validations = {area: area_forecasts[area].get("validation", {}) for area in ordered_areas}
+    expected_coverage = {
+        area: {
+            local_naive(row.get("origin")): row
+            for row in validations[area].get("foldCoverage", [])
+            if isinstance(row, dict) and local_naive(row.get("origin")) is not None
+        }
+        for area in ordered_areas
+    }
+    actuals_by_area = {area: [] for area in ordered_areas}
+    medians_by_area = {area: [] for area in ordered_areas}
+    lowers_by_area = {area: [] for area in ordered_areas}
+    uppers_by_area = {area: [] for area in ordered_areas}
+    fold_results_by_area = {area: [] for area in ordered_areas}
+
+    for origin in sorted(common_origins):
+        context_rows = []
+        future_rows = []
+        actuals_this_fold = {}
+        for area in ordered_areas:
+            context = trailing_contiguous_context(values_by_area[area], origin)
+            actual_rows = fold_actuals(values_by_area[area], origin)
+            expected = expected_coverage[area].get(origin)
+            if len(context) < MIN_CONTEXT_HOURS or not has_balanced_horizon_coverage(actual_rows, origin):
+                return {
+                    "status": "incomplete",
+                    "reason": f"{area} {origin.isoformat()}: 連続履歴または72時間実績が不足",
+                    "completedFolds": len(fold_results_by_area[ordered_areas[0]]),
+                }
+            if expected is None:
+                return {
+                    "status": "incomplete",
+                    "reason": f"{area} {origin.isoformat()}: 基準foldのカバレッジ情報がありません",
+                }
+            counts = [0, 0, 0]
+            for actual_stamp, _value in actual_rows:
+                step = int((actual_stamp - origin).total_seconds() // 3600)
+                counts[min(2, step // 24)] += 1
+            if any(counts[i] != int(expected.get(key, -1))
+                   for i, key in enumerate(("1-24h", "25-48h", "49-72h"))):
+                return {
+                    "status": "incomplete",
+                    "reason": f"{area} {origin.isoformat()}: 基準foldと実績時刻数が一致しません",
+                }
+
+            actuals_this_fold[area] = actual_rows
+            for stamp, value in context:
+                context_rows.append({
+                    "item_id": area,
+                    "timestamp": stamp,
+                    "target": value,
+                    **calendar_features(stamp, holidays),
+                })
+            for step in range(HORIZON_HOURS):
+                stamp = origin + timedelta(hours=step)
+                future_rows.append({
+                    "item_id": area,
+                    "timestamp": stamp,
+                    **calendar_features(stamp, holidays),
+                })
+
+        context_df = pd.DataFrame(context_rows).sort_values(
+            ["item_id", "timestamp"]
+        ).reset_index(drop=True)
+        future_df = pd.DataFrame(future_rows).sort_values(
+            ["item_id", "timestamp"]
+        ).reset_index(drop=True)
+        prediction_df = pipeline.predict_df(
+            context_df,
+            future_df=future_df,
+            prediction_length=HORIZON_HOURS,
+            quantile_levels=[0.1, 0.5, 0.9],
+            id_column="item_id",
+            timestamp_column="timestamp",
+            target="target",
+            context_length=MAX_CONTEXT_HOURS,
+            batch_size=128,
+            freq="h",
+            cross_learning=True,
+        )
+        lower_col = quantile_column(prediction_df, 0.1)
+        median_col = quantile_column(prediction_df, 0.5)
+        upper_col = quantile_column(prediction_df, 0.9)
+
+        for area in ordered_areas:
+            area_predictions = prediction_df.loc[
+                prediction_df["item_id"] == area
+            ].sort_values("timestamp").reset_index(drop=True)
+            if len(area_predictions) != HORIZON_HOURS:
+                return {
+                    "status": "incomplete",
+                    "reason": f"{area} {origin.isoformat()}: 72時間分の予測が返りません",
+                }
+            fold_actuals_list, fold_medians, fold_lowers, fold_uppers = [], [], [], []
+            for actual_stamp, actual_value in actuals_this_fold[area]:
+                offset = int((actual_stamp - origin).total_seconds() // 3600)
+                predicted_stamp = local_naive(area_predictions.iloc[offset]["timestamp"])
+                if predicted_stamp != actual_stamp:
+                    return {
+                        "status": "incomplete",
+                        "reason": f"{area} {origin.isoformat()}: 予測時刻が一致しません",
+                    }
+                fold_actuals_list.append(actual_value)
+                fold_medians.append(float(area_predictions.iloc[offset][median_col]))
+                fold_lowers.append(float(area_predictions.iloc[offset][lower_col]))
+                fold_uppers.append(float(area_predictions.iloc[offset][upper_col]))
+            if not all(math.isfinite(value) for value in fold_medians + fold_lowers + fold_uppers):
+                return {
+                    "status": "incomplete",
+                    "reason": f"{area} {origin.isoformat()}: 非有限の予測値があります",
+                }
+            actuals_by_area[area].extend(fold_actuals_list)
+            medians_by_area[area].extend(fold_medians)
+            lowers_by_area[area].extend(fold_lowers)
+            uppers_by_area[area].extend(fold_uppers)
+            fold_results_by_area[area].append({
+                "origin": origin.isoformat(),
+                **score(fold_actuals_list, fold_medians, fold_lowers, fold_uppers),
+            })
+
+    area_results = []
+    total_actuals, total_medians, total_lowers, total_uppers = [], [], [], []
+    baseline_absolute_error = 0.0
+    baseline_actual_denominator = 0.0
+    baseline_absolute_error_mae = 0.0
+    baseline_samples = 0
+    for area in ordered_areas:
+        validation = validations[area]
+        expected_samples = int(validation.get("samples") or 0)
+        if len(actuals_by_area[area]) != expected_samples:
+            return {
+                "status": "sample-count-mismatch",
+                "reason": (
+                    f"{area}: 基準検証{expected_samples}件とcross-learning"
+                    f"{len(actuals_by_area[area])}件が一致しません"
+                ),
+            }
+        metrics = score(
+            actuals_by_area[area], medians_by_area[area],
+            lowers_by_area[area], uppers_by_area[area],
+        )
+        base_mae = validation.get("mae")
+        base_wape = validation.get("wape")
+        mae_gain = (
+            round((float(base_mae) - float(metrics["mae"])) / float(base_mae) * 100.0, 3)
+            if base_mae not in (None, 0) else None
+        )
+        wape_gain = (
+            round((float(base_wape) - float(metrics["wape"])) / float(base_wape) * 100.0, 3)
+            if base_wape not in (None, 0) else None
+        )
+        results = {
+            "area": area,
+            "status": "validated",
+            "folds": len(fold_results_by_area[area]),
+            "chronos3CrossArea": metrics,
+            "currentEnsemble": {
+                "mae": base_mae, "wape": base_wape, "samples": expected_samples,
+            },
+            "improvementPercent": {"mae": mae_gain, "wape": wape_gain},
+            "beatsCurrentEnsembleOnBoth": bool(
+                mae_gain is not None and wape_gain is not None
+                and mae_gain > 0 and wape_gain > 0
+            ),
+            "foldResults": fold_results_by_area[area],
+        }
+        area_results.append(results)
+        total_actuals.extend(actuals_by_area[area])
+        total_medians.extend(medians_by_area[area])
+        total_lowers.extend(lowers_by_area[area])
+        total_uppers.extend(uppers_by_area[area])
+        denominator = sum(abs(value) for value in actuals_by_area[area])
+        if base_wape is not None:
+            baseline_absolute_error += float(base_wape) / 100.0 * denominator
+            baseline_actual_denominator += denominator
+        if base_mae is not None:
+            baseline_absolute_error_mae += float(base_mae) * expected_samples
+            baseline_samples += expected_samples
+
+    overall = score(total_actuals, total_medians, total_lowers, total_uppers)
+    baseline_wape = (
+        baseline_absolute_error / baseline_actual_denominator * 100.0
+        if baseline_actual_denominator else None
+    )
+    baseline_mae = (
+        baseline_absolute_error_mae / baseline_samples
+        if baseline_samples else None
+    )
+    wape_gain = (
+        round((baseline_wape - float(overall["wape"])) / baseline_wape * 100.0, 3)
+        if baseline_wape and overall["wape"] is not None else None
+    )
+    mae_gain = (
+        round((baseline_mae - float(overall["mae"])) / baseline_mae * 100.0, 3)
+        if baseline_mae and overall["mae"] is not None else None
+    )
+    return {
+        "status": "completed",
+        "model": MODEL_ID,
+        "mode": "nine-area cross-learning",
+        "folds": len(common_origins),
+        "covariates": [
+            "hour_sin", "hour_cos", "weekday_sin", "weekday_cos",
+            "year_sin", "year_cos", "is_weekend", "is_japanese_holiday",
+        ],
+        "futureWeather": "not used: point-in-time weather-vintage coverage is not yet sufficient",
+        "crossLearning": True,
+        "overall": {
+            "chronos3": overall,
+            "currentEnsembleMae": round(baseline_mae, 4) if baseline_mae is not None else None,
+            "currentEnsembleWape": round(baseline_wape, 4) if baseline_wape is not None else None,
+            "maeImprovementPercent": mae_gain,
+            "wapeImprovementPercent": wape_gain,
+            "areasBeatingCurrentEnsembleOnBoth": sum(
+                1 for row in area_results if row["beatsCurrentEnsembleOnBoth"]
+            ),
+            "validatedAreas": len(area_results),
+        },
+        "areas": area_results,
+        "protocol": {
+            "sameFolds": True,
+            "leakageControl": "all target history stops before each common fold origin; calendar features are deterministic and known in advance",
+            "promotionRule": "do not deploy unless MAE and WAPE both improve overall and on a majority of the 9 areas",
+        },
+    }
+
+
 def self_test() -> None:
     origin = datetime(2026, 12, 20, 0, 0)
     assert local_naive(origin) == origin
@@ -151,6 +425,9 @@ def self_test() -> None:
     metrics = score([100.0, 110.0], [101.0, 108.0], [90.0, 100.0], [110.0, 120.0])
     assert metrics["samples"] == 2 and metrics["mae"] == 1.5
     assert metrics["coverage80"] == 1.0
+    features = calendar_features(datetime(2026, 1, 1, 9), {datetime(2026, 1, 1).date()})
+    assert features["is_japanese_holiday"] == 1.0
+    assert all(math.isfinite(value) for value in features.values())
 
 
 def run_benchmark() -> dict:
@@ -408,6 +685,10 @@ def run_benchmark() -> dict:
         if overall_base_wape and overall_chronos["wape"] is not None else None
     )
 
+    cross_area_result = run_cross_area_chronos(
+        pipeline, eligible, values_by_area, forecast_areas
+    )
+
     output = {
         "schemaVersion": 1,
         "generatedAt": now.isoformat(timespec="seconds"),
@@ -435,6 +716,7 @@ def run_benchmark() -> dict:
         },
         "areas": results,
         "skippedAreas": area_status,
+        "crossAreaChronos3": cross_area_result,
     }
     return output
 
