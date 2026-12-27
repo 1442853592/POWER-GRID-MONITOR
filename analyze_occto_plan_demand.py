@@ -504,6 +504,8 @@ def self_test() -> None:
         power = root / "power_history"
         reserve.mkdir()
         power.mkdir()
+        official_history = root / "official_demand_history"
+        official_history.mkdir()
         days = {}
         records = []
         for area in AREAS:
@@ -538,13 +540,23 @@ def self_test() -> None:
                 "recordKind": "actual", "fetchedAt": "2026-12-24T01:00+09:00",
             })
         (power / "202612.json").write_text(json.dumps({"updated": "2026-12-24T01:00+09:00", "records": actual_rows}), encoding="utf-8")
+        import gzip
+        native_rows = [{
+            "ts": "2026-12-24 00:30", "area": "東京", "demand": 111.0,
+            "measurementInterval": "30分値", "nativeIntervalMinutes": 30,
+            "recordKind": "actual", "fetchedAt": "2026-12-24T02:00+09:00",
+        }]
+        with gzip.open(official_history / "202612.json.gz", "wt", encoding="utf-8") as handle:
+            json.dump({"records": native_rows}, handle, ensure_ascii=False)
 
         plan, coverage = load_plan_history(root)
         assert len(plan) == len(AREAS) * 3
         assert coverage["completeNineAreaDates"] == 0  # Test fixture is intentionally partial.
-        actual, _stats = load_actual_samples(root, {"2026-12-24"})
+        actual, actual_stats = load_actual_samples(root, {"2026-12-24"})
         assert actual[("東京", datetime(2026, 12, 24, 0, 0))]["demand"] == 99.0
-        assert actual[("東京", datetime(2026, 12, 24, 0, 30))]["demand"] == 110.0
+        assert actual[("東京", datetime(2026, 12, 24, 0, 30))]["demand"] == 111.0
+        assert actual_stats["officialArchiveFiles"] == 1
+        assert actual_stats["officialArchiveRowsExamined"] == 1
         assert plan[("東京", datetime(2026, 12, 24, 0, 0))]["demand"] == 100.0
         end_24 = parse_interval_end("2026-12-24", "24:00")
         assert end_24 == datetime(2026, 12, 25, 0, 0)
