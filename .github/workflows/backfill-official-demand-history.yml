@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "backfill_official_demand_history.py"
+      - "backfill_legacy_official_demand.py"
       - "analyze_occto_plan_demand.py"
       - "demand_forecast_engine.py"
       - ".github/workflows/backfill-official-demand-history.yml"
@@ -71,6 +72,7 @@ jobs:
       - name: Test official parser, interval aggregation and OCCTO audit
         run: |
           python backfill_official_demand_history.py --self-test
+          python backfill_legacy_official_demand.py --self-test
           python analyze_occto_plan_demand.py --self-test
           python fetch_demand_history.py --self-test
           python fetch_demand_forecast.py --self-test
@@ -87,6 +89,9 @@ jobs:
             args+=(--force-refresh)
           fi
           python backfill_official_demand_history.py "${args[@]}"
+
+      - name: Backfill legacy official demand archives from 2016
+        run: python backfill_legacy_official_demand.py
 
       - name: Validate native archive and summarize area coverage
         run: |
@@ -137,7 +142,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           find . -type d -name "__pycache__" -prune -exec rm -rf {} +
-          git add official_demand_history/
+          git add official_demand_history/ demand_history/
           if git diff --cached --quiet; then
             echo "公式実績アーカイブに新しい変更はありません。"
             exit 0
@@ -166,4 +171,4 @@ jobs:
 
       - name: Hand off native history to the five-minute forecast updater
         run: |
-          echo "公式の元粒度データを保存しました。通常の5分更新が次回実行時に需要履歴、OCCTO照合、72時間予測を再生成します。"
+          echo "公式の元粒度データと派生した時間別履歴を保存しました。通常の5分更新が次回実行時に需要履歴、OCCTO照合、72時間予測を再生成します。"
