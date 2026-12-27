@@ -51,6 +51,7 @@ GitHub Pagesで公開する、沖縄を除く全国9エリアの電力需給・�
 - 気象データの出典は [Open-Meteo](https://open-meteo.com/) です。Open-Meteoの気象データには [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) の帰属表示を行います。
 - この予測は独自の参考値であり、一般送配電事業者・OCCTOの公式需要予測ではありません。供給力・予備率・運用判断の公式値として使用しないでください。
 
+- OCCTOの情報種別02（翌日・当日）に保存されたエリア需要は、実需要実績と別の計画需要系列として扱います。 `.github/workflows/updata.yml` が5分更新の中で `analyze_occto_plan_demand.py` を実行し、`occto_plan_demand_analysis.json` を更新します。 02のMW値は10で除して万kWへ換算し、00:30等の区間終了時刻を30分戻して送配電事業者の区間開始時刻へ合わせます。30分実績は直接照合、5分実績は同一30分区間に4点以上ある場合のみ平均します。1時間値や異なる時刻の実績は混ぜません。- レポートには9エリア別・月別のMAE／RMSE／MAPE／sMAPE／WAPE／平均偏差と、平日・週末の48コマ代表需要カーブを保存します。照合実績が十分ある場合は、先の期間をホールドアウトにした線形補正候補も比較します。最低90日を学習、30日をテストに確保し、予測への適用は別途検証が終わるまで無効です。- 重要：02の日別アーカイブは保存された更新版で、各過去時点で公表済みだった予報ビンテージを完全には保持していません。このため、02と実績の比較は事後的な整合・乖離診断であり、運用時点を再現した予測精度ではありません。02を実績教師データや `demand_history` に混入させず、現行72時間モデルの入力にも自動採用しません。実績との照合ができない日・エリアは欠損のまま残します。
 ### 1-2. 電源別発電実績・品質照合
 
 - 取得・保存先：`fetch_generation_mix.py` → `generation_mix.json`、日別履歴は `generation_history/YYYY-MM-DD.json`。
@@ -115,10 +116,12 @@ GitHub Pagesで公開する、沖縄を除く全国9エリアの電力需給・�
 index.html                       # 全国モニター画面
 fetch_power.py                   # 9エリアの需要・発電実績取得
 fetch_demand_history.py         # 長期需要実績の圧縮アーカイブ更新
+analyze_occto_plan_demand.py    # OCCTO 02計画需要と公式実績の時刻整合・誤差分析
 fetch_demand_forecast.py         # 72時間需要予測の互換エントリーポイント
 demand_forecast_engine.py       # 9エリア別モデル・ローリング検証・予測エンジン
 demand_forecast.json             # エリア別1時間予測・検証誤差・予測幅
 demand_history/YYYYMM.json.gz   # 時間別需要実績の月別圧縮アーカイブ（最大3年）
+occto_plan_demand_analysis.json # OCCTO 02計画需要と公式実績の照合レポート
 weather_history_archive/*.json.gz # ERA5の複数気象要素・月別圧縮アーカイブ
 weather_forecast_history/*.json.gz # 6時間ごとの気象予報スナップショット（120日保持）
 weather_history.json             # 気象履歴アーカイブの範囲・更新メタデータ
