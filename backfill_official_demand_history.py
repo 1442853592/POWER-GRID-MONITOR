@@ -275,6 +275,37 @@ def download_bytes(url: str, referer: str) -> bytes:
         raise last_error
     raise RuntimeError("ダウンロードに失敗しました")
 
+def download_daily_source(url: str, referer: str) -> str:
+    """Short bounded retries for day-level CSVs; failed days remain resumable."""
+    headers = {
+        "User-Agent": USER_AGENT,
+        "Accept": "text/csv,application/octet-stream,text/plain,*/*;q=0.8",
+        "Accept-Language": "ja-JP,ja;q=0.9,en-US;q=0.8,en;q=0.7",
+        "Referer": referer,
+        "Cache-Control": "no-cache",
+        "Pragma": "no-cache",
+    }
+    for attempt in range(2):
+        request = urllib.request.Request(url, headers=headers)
+        try:
+            with urllib.request.urlopen(request, timeout=18) as response:
+                raw = response.read()
+            if not raw:
+                raise RuntimeError(f"空のCSVが返されました: {url}")
+            text = official.decode_csv(raw)
+            if text.lstrip().startswith("<!DOCTYPE html") or "<html" in text[:500].lower():
+                raise RuntimeError(f"CSVではなくHTMLが返されました: {url}")
+            return text
+        except HTTPError as exc:
+            if exc.code not in (408, 425, 429, 500, 502, 503, 504) or attempt == 1:
+                raise
+        except (TimeoutError, OSError):
+            if attempt == 1:
+                raise
+        time.sleep(0.8 * (attempt + 1))
+    raise RuntimeError(f"日別CSV取得に失敗しました: {url}")
+
+
 def kyushu_actual_rows_from_csv(body: str, source_url: str, day: date,
                                fetched_at: str) -> list[dict]:
     """Parse Kyushu's official 30-minute interval energy as average demand (万kW)."""
@@ -647,7 +678,7 @@ def fetch_one_day(area: str, day: date, fetched_at: str,
     if area == "九州":
         referer = f"https://www.kyuden.co.jp/td_power_usages/jukyuHistory_{day:%Y%m}.html"
     try:
-        body = official.download_source(url, referer)
+        body = download_daily_source(url, referer)
         if area == "九州" and "/kouhyo/imbalance/22110_TSO9_0_" in url:
             rows = kyushu_actual_rows_from_csv(body, url, day, fetched_at)
         else:
