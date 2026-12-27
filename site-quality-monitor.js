@@ -73,8 +73,8 @@
     reserveCheckRows.forEach((row) => {
       const date = String(row?.targetDate || row?.ts || '').slice(0, 10);
       const rawTime = String(row?.time || '');
-      const time = /^\\d{2}:\\d{2}$/.test(rawTime) ? rawTime : String(row?.ts || '').slice(11, 16);
-      if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || !/^\\d{2}:\\d{2}$/.test(time)) return;
+      const time = /^\d{2}:\d{2}$/.test(rawTime) ? rawTime : String(row?.ts || '').slice(11, 16);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) return;
       const key = date + ' ' + time;
       if (!reserveSlotGroups.has(key)) reserveSlotGroups.set(key, []);
       reserveSlotGroups.get(key).push(row);
