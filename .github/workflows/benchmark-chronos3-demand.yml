@@ -129,7 +129,7 @@ jobs:
           retention-days: 90
 
       - name: Commit benchmark results
-        if: steps.readiness.outputs.ready == 'true'
+        if: steps.readiness.outputs.ready == 'true' && hashFiles('demand_model_benchmark_chronos3.json') != ''
         shell: bash
         run: |
           set -Eeuo pipefail
