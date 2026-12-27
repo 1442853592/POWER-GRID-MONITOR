@@ -129,6 +129,35 @@ jobs:
       - name: Rebuild OCCTO plan-versus-actual validation
         run: python analyze_occto_plan_demand.py
 
+      - name: Commit and push official history before model refit
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          find . -type d -name "__pycache__" -prune -exec rm -rf {} +
+          git add official_demand_history/ demand_history/ occto_plan_demand_analysis.json
+          if git diff --cached --quiet; then
+            echo "公式実績アーカイブに新しい変更はありません。"
+            exit 0
+          fi
+          git commit -m "chore: persist official demand history and validation"
+          pushed=0
+          for attempt in 1 2 3; do
+            git fetch origin main
+            if git rebase origin/main && git push origin HEAD:main; then
+              pushed=1
+              break
+            fi
+            git rebase --abort || true
+            echo "履歴保存Push競合。再試行 $attempt/3"
+            sleep $((attempt * 5))
+          done
+          if [[ "$pushed" -ne 1 ]]; then
+            echo "::error::公式需要実績アーカイブの保存に失敗しました。"
+            exit 1
+          fi
+
       - name: Refit and generate 72-hour area demand forecast
         run: python fetch_demand_forecast.py
 
@@ -163,19 +192,19 @@ jobs:
           )
           PY
 
-      - name: Commit and push historical data and refreshed outputs
+      - name: Commit and push forecast and ERA5 history
         shell: bash
         run: |
           set -Eeuo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           find . -type d -name "__pycache__" -prune -exec rm -rf {} +
-          git add official_demand_history/ demand_history/ occto_plan_demand_analysis.json demand_forecast.json
+          git add demand_forecast.json weather_history.json weather_history_archive/
           if git diff --cached --quiet; then
-            echo "アーカイブと予測結果に変更はありません。"
+            echo "需要予測・気象履歴に新しい変更はありません。"
             exit 0
           fi
-          git commit -m "chore: backfill official demand and refresh forecast"
+          git commit -m "chore: refresh demand forecast and ERA5 history"
           pushed=0
           for attempt in 1 2 3; do
             git fetch origin main
