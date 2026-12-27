@@ -221,11 +221,43 @@ class OcctoDemandClient:
             ]
             if positions:
                 excerpts = []
-                for position in positions[:8]:
-                    excerpt = re.sub(r"\s+", " ", script_text[max(0, position - 260):position + 620])
-                    excerpts.append(excerpt[:900])
+                for position in positions[:20]:
+                    excerpt = re.sub(r"\s+", " ", script_text[max(0, position - 360):position + 900])
+                    excerpts.append(excerpt[:1250])
                 print("[INFO] OCCTO selector JS " + absolute + ": " + json.dumps(excerpts, ensure_ascii=False))
                 inspected += 1
+            if absolute.split("?")[0].endswith("CF01S010P.js"):
+                function_names = (
+                    "areaDataKndChange", "areaAllTermDwldChange",
+                    "toAreaEditMode", "sendAjaxAction_csv", "getAreaNnd",
+                )
+                function_details = []
+                for function_name in function_names:
+                    patterns = (
+                        rf"function\s+{function_name}\s*\([^)]*\)\s*\{{",
+                        rf"{function_name}\s*=\s*function\s*\([^)]*\)\s*\{{",
+                    )
+                    for pattern in patterns:
+                        match = re.search(pattern, script_text)
+                        if not match:
+                            continue
+                        start_pos = match.start()
+                        brace = script_text.find("{", match.start())
+                        depth = 0
+                        finish = brace
+                        while finish < len(script_text):
+                            if script_text[finish] == "{":
+                                depth += 1
+                            elif script_text[finish] == "}":
+                                depth -= 1
+                                if depth == 0:
+                                    finish += 1
+                                    break
+                            finish += 1
+                        snippet = re.sub(r"\s+", " ", script_text[start_pos:min(finish, start_pos + 9000)])
+                        function_details.append({"name": function_name, "body": snippet[:8500]})
+                        break
+                print("[INFO] OCCTO selector functions: " + json.dumps(function_details, ensure_ascii=False))
             if inspected >= 4:
                 break
         inline_scripts = re.findall(r"<script\b[^>]*>(.*?)</script\s*>", screen.text, re.I | re.S)
@@ -300,6 +332,10 @@ class OcctoDemandClient:
             "areaNngpFrom": start.strftime("%Y/%m/%d"),
             "areaNngpTo": end.strftime("%Y/%m/%d"),
         })
+        print("[INFO] OCCTO area selection payload: " + json.dumps(
+            [(name, value) for name, value in selected if "area" in name.lower()],
+            ensure_ascii=False
+        ))
         print_body, _print_headers = self._post_action(selected, "print")
         try:
             print_payload = decode_json(print_body)
