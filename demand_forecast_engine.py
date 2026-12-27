@@ -30,6 +30,7 @@ WEATHER_DELAY_DAYS = 5
 WEATHER_REFRESH_HOURS = 20
 WEATHER_REFRESH_TAIL_DAYS = 14
 WEATHER_CHUNK_DAYS = 90
+WEATHER_MAX_CHUNKS_PER_RUN = 4
 MODEL_NAMES = ("calendar", "lag", "ridge", "haida")
 NEUTRAL_WEIGHTS = {"calendar": 0.25, "lag": 0.25, "ridge": 0.25, "haida": 0.25}
 WEATHER_FIELDS = (
@@ -205,7 +206,10 @@ def weather_archive_maps() -> dict[str, dict[datetime, dict[str, float]]]:
     archive_dir = ROOT / "weather_history_archive"
     for path in sorted(archive_dir.glob("*.json.gz")):
         payload = gzip_json(path, {})
-        rows = payload.get("records", []) if isinstance(payload, dict) else []
+        if not isinstance(payload, dict) or payload.get("model") != TARGET_WEATHER_HISTORY_MODEL:
+            # Never train with archives from the old ERA5-only model during migration.
+            continue
+        rows = payload.get("records", [])
         for row in rows if isinstance(rows, list) else []:
             if not isinstance(row, dict) or row.get("area") not in maps:
                 continue
@@ -217,16 +221,19 @@ def weather_archive_maps() -> dict[str, dict[datetime, dict[str, float]]]:
                 maps[row["area"]][stamp.replace(minute=0, second=0, microsecond=0)] = values
 
     # Migrate the previous temperature-only cache in memory.
+    # Legacy point caches are only reusable when their metadata explicitly names
+    # the same ERA5-Seamless model. Older temperature-only ERA5 data is ignored.
     if not any(maps[area] for area in AREAS):
         legacy = safe_json(ROOT / "weather_history.json", {})
         legacy_areas = legacy.get("areas", {}) if isinstance(legacy, dict) else {}
-        for area in AREAS:
-            for row in legacy_areas.get(area, []) if isinstance(legacy_areas, dict) else []:
-                if not isinstance(row, dict):
-                    continue
-                stamp, temp = parse_dt(row.get("time")), finite(row.get("temperature"))
-                if stamp and temp is not None:
-                    maps[area][stamp.replace(minute=0, second=0, microsecond=0)] = {"temperature_2m": temp}
+        if isinstance(legacy, dict) and legacy.get("model") == TARGET_WEATHER_HISTORY_MODEL:
+            for area in AREAS:
+                for row in legacy_areas.get(area, []) if isinstance(legacy_areas, dict) else []:
+                    if not isinstance(row, dict):
+                        continue
+                    stamp, temp = parse_dt(row.get("time")), finite(row.get("temperature"))
+                    if stamp and temp is not None:
+                        maps[area][stamp.replace(minute=0, second=0, microsecond=0)] = {"temperature_2m": temp}
     return maps
 
 
@@ -311,6 +318,8 @@ def refresh_weather_history(weather_payload: dict, demand_series: dict[str, list
     longitudes = ",".join(f"{float(region['longitude']):.5f}" for _, region in available)
     changed_months: set[str] = set()
     errors: list[str] = []
+    chunks_processed = 0
+    pending_chunks = False
     chunk_from = fetch_from
     while chunk_from <= end_date:
         chunk_to = min(end_date, chunk_from + timedelta(days=WEATHER_CHUNK_DAYS - 1))
@@ -329,10 +338,14 @@ def refresh_weather_history(weather_payload: dict, demand_series: dict[str, list
                 for field in WEATHER_REQUIRED_HISTORY_FIELDS
             )
 
-        chunk_already_archived = (not force_model_refresh) and all(area_chunk_complete(area) for area in AREAS)
+        chunk_already_archived = all(area_chunk_complete(area) for area in AREAS)
         if chunk_already_archived:
             chunk_from = chunk_to + timedelta(days=1)
             continue
+        if chunks_processed >= WEATHER_MAX_CHUNKS_PER_RUN:
+            pending_chunks = True
+            break
+        chunks_processed += 1
         params = {
             "latitude": latitudes, "longitude": longitudes,
             "start_date": chunk_from.isoformat(), "end_date": chunk_to.isoformat(),
@@ -391,7 +404,19 @@ def refresh_weather_history(weather_payload: dict, demand_series: dict[str, list
 
     if changed_months:
         persist_weather_maps(maps, changed_months, now)
-    successful = not errors
+    if chunk_from <= end_date:
+        pending_chunks = True
+    successful = not errors and not pending_chunks
+    warning_parts = list(errors)
+    if pending_chunks:
+        warning_parts.append(
+            f"ERA5-Seamless履歴の分割取得を継続中（この実行で{chunks_processed}区間を取得、残りは次回更新）"
+        )
+    warning_text = " / ".join(warning_parts) if warning_parts else None
+    target_archive_months = sum(
+        1 for archive_path in archive_dir.glob("*.json.gz")
+        if gzip_json(archive_path, {}).get("model") == TARGET_WEATHER_HISTORY_MODEL
+    )
     new_meta = {
         "schemaVersion": 3,
         "source": "Open-Meteo Historical Weather API · ERA5-Seamless hourly reanalysis",
@@ -403,11 +428,13 @@ def refresh_weather_history(weather_payload: dict, demand_series: dict[str, list
         "timezone": "Asia/Tokyo",
         "model": TARGET_WEATHER_HISTORY_MODEL if successful else old_meta.get("model", TARGET_WEATHER_HISTORY_MODEL),
         "variables": list(WEATHER_FIELDS),
-        "archiveMonths": len(list(archive_dir.glob("*.json.gz"))),
-        "warning": " / ".join(errors) if errors else None,
+        "archiveMonths": target_archive_months,
+        "warning": warning_text,
+        "chunksUpdatedThisRun": chunks_processed,
+        "chunksPending": pending_chunks,
     }
     write_json(meta_path, new_meta)
-    return new_meta, (" / ".join(errors) if errors else None)
+    return new_meta, warning_text
 
 
 def holiday_calendar(start: date, end: date) -> set[date]:
@@ -2138,6 +2165,7 @@ def self_test() -> None:
     # OCCTO fills the long-history gap, while the recent detailed TSO archive
     # must win for overlapping hours.
     assert TARGET_WEATHER_HISTORY_MODEL == "era5_seamless"
+    assert WEATHER_MAX_CHUNKS_PER_RUN >= 1
     original_root = ROOT
     try:
         with tempfile.TemporaryDirectory() as temp:
