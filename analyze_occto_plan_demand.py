@@ -386,6 +386,9 @@ def load_official_history_coverage(root: Path) -> dict:
                 "targetDays": int(item.get("targetDays") or 0),
                 "coveragePercent": finite(item.get("coveragePercent")),
                 "intervals": item.get("intervals") if isinstance(item.get("intervals"), dict) else {},
+                "valueMin": finite(item.get("valueMin")),
+                "valueMedian": finite(item.get("valueMedian")),
+                "valueMax": finite(item.get("valueMax")),
             }
     return {
         "updatedAt": index.get("updatedAt"),
@@ -433,6 +436,8 @@ def analyze(root: Path) -> dict:
         result = metrics([(row["plan"], row["actual"]) for row in rows])
         result.update({
             "area": area,
+            "medianPlanDemand": round(statistics.median(row["plan"] for row in rows), 3) if rows else None,
+            "medianActualDemand": round(statistics.median(row["actual"] for row in rows), 3) if rows else None,
             "matchedDays": len({row["date"] for row in rows}),
             "firstMatchedDate": rows[0]["date"] if rows else None,
             "lastMatchedDate": rows[-1]["date"] if rows else None,

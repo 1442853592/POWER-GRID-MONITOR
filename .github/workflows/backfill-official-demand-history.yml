@@ -38,7 +38,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: backfill-official-demand-${{ github.ref }}
+  group: update-power-data-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -127,25 +127,58 @@ jobs:
           print("取得できない日付は欠損のまま保持し、補間していません。")
           PY
 
-      - name: Rebuild OCCTO plan-versus-actual validation
-        run: python analyze_occto_plan_demand.py
+      - name: Rebuild OCCTO audit and 72-hour demand forecast
+        run: |
+          python analyze_occto_plan_demand.py
+          python fetch_demand_forecast.py
 
-      - name: Commit and push official history before model refit
+      - name: Validate official archive, OCCTO comparison and forecast
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          expected = {"北海道", "東北", "東京", "中部", "北陸", "関西", "中国", "四国", "九州"}
+          index = json.loads(Path("official_demand_history/index.json").read_text(encoding="utf-8"))
+          audit = json.loads(Path("occto_plan_demand_analysis.json").read_text(encoding="utf-8"))
+          forecast = json.loads(Path("demand_forecast.json").read_text(encoding="utf-8"))
+          if set(index.get("areas", {})) != expected:
+              raise SystemExit("公式ネイティブ実績の9エリア索引が不正です")
+          if set(audit.get("officialHistoryCoverage", {}).get("areas", {})) != expected:
+              raise SystemExit("OCCTO監査に公式実績9エリアのカバレッジがありません")
+          if audit.get("actualCoverage", {}).get("officialArchiveFiles", 0) <= 0:
+              raise SystemExit("OCCTO監査が公式ネイティブアーカイブを読み込んでいません")
+          if forecast.get("horizonHours") != 72:
+              raise SystemExit("72時間予測のhorizonが不正です")
+          if {item.get("area") for item in forecast.get("areas", [])} != expected:
+              raise SystemExit("9エリア分の72時間予測が揃っていません")
+          print("公式実績・OCCTO照合・9エリア72時間予測の再生成を確認")
+          for area in sorted(expected):
+              raw = index["areas"][area]
+              actual = next((x for x in audit.get("areaMetrics", []) if x.get("area") == area), {})
+              model = next((x for x in forecast.get("areas", []) if x.get("area") == area), {})
+              validation = model.get("validation", {})
+              print(
+                  f"[RESULT] {area}: actualDays={raw.get('daysWithActuals', 0)}, "
+                  f"nativeRows={raw.get('rows', 0)}, matched={actual.get('samples', 0)}, "
+                  f"planWAPE={actual.get('wape')}, modelHistoryDays={model.get('historyDays', 0)}, "
+                  f"validation={validation.get('status')}, WAPE={validation.get('wape')}"
+              )
+          PY
+
+      - name: Commit official archive, model history, audit and forecast
         shell: bash
         run: |
           set -Eeuo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           find . -type d -name "__pycache__" -prune -exec rm -rf {} +
-          git add official_demand_history/
+          git add official_demand_history/ demand_history/ occto_plan_demand_analysis.json demand_forecast.json
           if git diff --cached --quiet; then
-            echo "公式実績アーカイブに新しい変更はありません。"
+            echo "公式実績・モデル履歴・監査・予測に変更はありません。"
             exit 0
           fi
-          git commit -m "chore: persist official demand history and validation"
-          # Keep derived demand_history and audit outputs out of this commit:
-          # the standard 5-minute updater rebuilds them from the raw archive.
-          git stash push --include-untracked -m "discard temporary derived outputs after raw archive commit" || true
+          git commit -m "data: refresh official demand history and 72-hour forecast"
           pushed=0
           for attempt in 1 2 3; do
             git fetch origin main
@@ -154,14 +187,10 @@ jobs:
               break
             fi
             git rebase --abort || true
-            echo "履歴保存Push競合。再試行 $attempt/3"
+            echo "履歴・予測保存Push競合。再試行 $attempt/3"
             sleep $((attempt * 5))
           done
           if [[ "$pushed" -ne 1 ]]; then
-            echo "::error::公式需要実績アーカイブの保存に失敗しました。"
+            echo "::error::公式需要実績・予測の保存に失敗しました。"
             exit 1
           fi
-
-      - name: Hand off archive to the standard 5-minute forecast pipeline
-        run: |
-          echo "公式のネイティブ実績を保存しました。updata.yml が公式履歴を需要履歴へ統合し、OCCTO照合と72時間需要予測を再生成します。"

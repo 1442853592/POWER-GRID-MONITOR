@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures
+import csv
 import gzip
 import json
 import math
@@ -274,6 +275,102 @@ def download_bytes(url: str, referer: str) -> bytes:
         raise last_error
     raise RuntimeError("ダウンロードに失敗しました")
 
+def kyushu_actual_rows_from_csv(body: str, source_url: str, day: date,
+                               fetched_at: str) -> list[dict]:
+    """Parse Kyushu's official 30-minute interval energy as average demand (万kW)."""
+    rows = list(csv.reader(body.lstrip("\ufeff").splitlines()))
+    header_index = None
+    header: list[str] = []
+    for index, raw in enumerate(rows):
+        cells = [str(value or "").strip() for value in raw]
+        compact = [value.lower().replace(" ", "") for value in cells]
+        has_date = any(value.upper() == "DATE" for value in cells)
+        has_start = any("時間帯_自" in value for value in cells)
+        has_end = any("時間帯_至" in value for value in cells)
+        has_energy = any("エリア総需要量" in value and "kwh" in value.lower() for value in compact)
+        if has_date and has_start and has_end and has_energy:
+            header_index, header = index, cells
+            break
+    if header_index is None:
+        raise RuntimeError("九州の公式実績CSVでDATE・時間帯・エリア総需要量(kWh)の列を検出できません")
+
+    date_index = next(i for i, value in enumerate(header) if value.strip().upper() == "DATE")
+    start_index = next(i for i, value in enumerate(header) if "時間帯_自" in value)
+    end_index = next(i for i, value in enumerate(header) if "時間帯_至" in value)
+    demand_index = next(
+        i for i, value in enumerate(header)
+        if "エリア総需要量" in value and "kwh" in value.lower().replace(" ", "")
+    )
+
+    def minutes_of_day(raw: str) -> int:
+        match = re.fullmatch(r"\s*(\d{1,2}):(\d{2})(?::\d{2})?\s*", raw)
+        if not match:
+            raise ValueError(f"時刻形式が不正です: {raw}")
+        hour, minute = int(match.group(1)), int(match.group(2))
+        if hour == 24 and minute == 0:
+            return 1440
+        if not (0 <= hour < 24 and 0 <= minute < 60):
+            raise ValueError(f"時刻範囲が不正です: {raw}")
+        return hour * 60 + minute
+
+    source_updated = None
+    for i, raw in enumerate(rows[:header_index - 1]):
+        if any("ファイル更新日" in str(value) for value in raw) and i + 1 < len(rows):
+            values = [str(value).strip() for value in rows[i + 1]]
+            date_value = next((v for v in values if re.fullmatch(r"20\d{6}", v)), None)
+            time_value = next((v for v in values if re.fullmatch(r"\d{1,2}:\d{2}:\d{2}", v)), None)
+            if date_value and time_value:
+                try:
+                    source_updated = datetime.strptime(
+                        date_value + " " + time_value, "%Y%m%d %H:%M:%S"
+                    ).isoformat()
+                except ValueError:
+                    pass
+            break
+
+    result: list[dict] = []
+    for raw in rows[header_index + 1:]:
+        if len(raw) <= max(date_index, start_index, end_index, demand_index):
+            continue
+        try:
+            date_token = re.sub(r"\D", "", str(raw[date_index]))
+            if len(date_token) != 8 or datetime.strptime(date_token, "%Y%m%d").date() != day:
+                continue
+            start_minute = minutes_of_day(str(raw[start_index]))
+            end_minute = minutes_of_day(str(raw[end_index]))
+            if end_minute <= start_minute:
+                end_minute += 1440
+            interval = end_minute - start_minute
+            if interval not in (30, 60):
+                continue
+            energy_kwh = official.parse_number(raw[demand_index])
+            if energy_kwh is None or energy_kwh <= 0:
+                continue
+            timestamp = datetime.combine(
+                day, dt_time((start_minute // 60) % 24, start_minute % 60)
+            )
+            average_kw = energy_kwh * 60.0 / interval
+            result.append({
+                "ts": timestamp.strftime("%Y-%m-%d %H:%M"),
+                "area": "九州",
+                "demand": round(average_kw / 10000.0, 3),
+                "measurementInterval": f"{interval}分値",
+                "nativeIntervalMinutes": interval,
+                "recordKind": "actual",
+                "source": source_url,
+                "sourceName": "九州電力送配電・エリア需給実績（区間電力量から平均需要へ換算）",
+                "sourceDataUpdated": source_updated,
+                "fetchedAt": fetched_at,
+                "defaultSourceUnit": "kWh per interval",
+                "unitNormalization": "kWh × 60 / interval_minutes / 10000 = 万kW",
+            })
+        except (TypeError, ValueError, IndexError):
+            continue
+    if not result:
+        raise RuntimeError("九州の公式実績CSVから有効な対象日需要実績を取得できません")
+    return result
+
+
 def native_rows_from_csv(area: str, body: str, source_url: str, start: date, end: date,
                          fetched_at: str) -> list[dict]:
     is_shikoku_monthly = (
@@ -461,13 +558,9 @@ def find_chubu_annual_link(year: int, links: list[tuple[str, str]]) -> str | Non
         text = href + " " + label
         if str(year) not in text:
             continue
-        if ".zip" in href.lower() or "zip" in label.lower() or "年度" in label:
+        path = href.split("?", 1)[0].lower()
+        if path.endswith(".zip") or re.search(r"\bzip\b", label, re.I):
             candidates.append(href)
-    if not candidates:
-        # Links with year text but no visible extension may still be ZIP endpoints.
-        for href, label in links:
-            if str(year) in (href + " " + label) and "csv" not in href.lower():
-                candidates.append(href)
     return candidates[0] if candidates else None
 
 def download_chubu_archives(months: list[str], index: dict, month_cache: dict[str, dict],
@@ -477,6 +570,10 @@ def download_chubu_archives(months: list[str], index: dict, month_cache: dict[st
     except Exception as exc:
         print(f"[WARN] 中部: archive page inspection failed: {exc}")
         links = []
+    print("[DISCOVER-LINK] 中部: candidate archive URLs")
+    for href, label in links[:100]:
+        if re.search(r"2025|2026|zip|実績|エリア需給", href + " " + label, re.I):
+            print(f"[DISCOVER-LINK] {label[:100]} | {href}")
     years = sorted({fiscal_year(date(int(m[:4]), int(m[4:]), 1)) for m in months})
     success = failures = 0
     for year in years:
@@ -526,7 +623,10 @@ def fetch_one_day(area: str, day: date, fetched_at: str,
         referer = f"https://www.kyuden.co.jp/td_power_usages/jukyuHistory_{day:%Y%m}.html"
     try:
         body = official.download_source(url, referer)
-        rows = native_rows_from_csv(area, body, url, day, day, fetched_at)
+        if area == "九州" and "/kouhyo/imbalance/22110_TSO9_0_" in url:
+            rows = kyushu_actual_rows_from_csv(body, url, day, fetched_at)
+        else:
+            rows = native_rows_from_csv(area, body, url, day, day, fetched_at)
         if not rows:
             return "empty", [], url
         return "ok", rows, url
@@ -798,8 +898,9 @@ def run_backfill(args: argparse.Namespace) -> int:
     force = bool(args.force_refresh)
 
     # Monthly providers: full 30-minute archives are preferred where published.
+    # Chubu is fetched separately from its official fiscal-year ZIP files.
     monthly_success = monthly_failures = 0
-    for area in ("東京", "中部", "関西", "中国", "四国"):
+    for area in ("北海道", "東京", "関西", "中国", "四国"):
         success, failures = download_monthly_area(area, months, index, month_cache, start, end, fetched_at, force)
         monthly_success += success
         monthly_failures += failures
@@ -809,9 +910,8 @@ def run_backfill(args: argparse.Namespace) -> int:
     monthly_success += chubu_success
     monthly_failures += chubu_failures
 
-    # Hokkaido, Tohoku, Hokuriku and Kyushu publish date-addressable CSVs.
-    # Kyushu's public historical link is the actual (TSO9) dataset, not
-    # the forecast or BG-plan columns on the month page.
+    # Tohoku and Hokuriku are progressed through their date-addressable official CSVs.
+    # Kyushu uses only the actual TSO9 link, never the forecast or BG-plan files.
     daily_success, daily_failures = backfill_daily_areas(
         days, index, month_cache, fetched_at, force, max(1, args.max_days)
     )
@@ -888,6 +988,22 @@ def self_test() -> None:
         "2025/04/01,00:30,110",
     ])
     assert len(official.parse_official_csv(with_newlines, "東京", now=as_of_for(date(2025, 4, 1)))) == 2
+    kyushu_csv = "\r\n".join([
+        "ファイル更新日,ファイル更新時間,対象年月日",
+        "20250402,0:20:00,20250401",
+        "DATE,時間コマ,時間帯_自,時間帯_至,エリア総需要量(kWh),エリア総発電量(kWh)",
+        "20250401,1,0:00,0:30,4313000,5201000",
+        "20250401,2,0:30,1:00,4320000,5205000",
+    ])
+    kyushu_actual = kyushu_actual_rows_from_csv(
+        kyushu_csv,
+        "https://www.kyuden.co.jp/td_power_usages/csv/kouhyo/imbalance/22110_TSO9_0_20250401.csv",
+        date(2025, 4, 1), "2025-04-02T00:30+09:00"
+    )
+    assert len(kyushu_actual) == 2
+    assert kyushu_actual[0]["demand"] == 862.6
+    assert kyushu_actual[0]["nativeIntervalMinutes"] == 30
+    assert kyushu_actual[0]["sourceDataUpdated"] == "2025-04-02T00:20:00"
     legacy_kyushu = {
         "area": "九州", "source": "https://www.kyuden.co.jp/td_power_usages/csv/kouhyo/imbalance/22110_TSO9_0_20250401.csv",
         "nativeIntervalMinutes": 60, "measurementInterval": "1時間値",
