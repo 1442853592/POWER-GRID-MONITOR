@@ -301,7 +301,7 @@ class DashboardBrowserSmoke(unittest.TestCase):
                                  f"document viewport overflow at {viewport}")
 
     def test_quality_monitor_checks_same_occto_slot_and_weather_states(self) -> None:
-        self.page.wait_for_selector("#qualityFeedGrid", timeout=20000)
+        self.page.wait_for_selector("#qualityFeedGrid", state="attached", timeout=20000)
         result = self.page.evaluate("""() => {
             const originalData = window.PGM_DATA;
             const originalWeather = window.PGM_WEATHER_DATA;
@@ -325,10 +325,10 @@ class DashboardBrowserSmoke(unittest.TestCase):
                 met_no: {status: "stale"}
             }};
             window.dispatchEvent(new Event("pgm:data-updated"));
-            const complete = document.getElementById("qualityFeedGrid").innerText;
+            const complete = document.getElementById("qualityFeedGrid").textContent;
             window.PGM_DATA.occto.areaSummary = latestRows.slice(0, 8);
             window.dispatchEvent(new Event("pgm:data-updated"));
-            const incomplete = document.getElementById("qualityFeedGrid").innerText;
+            const incomplete = document.getElementById("qualityFeedGrid").textContent;
             window.PGM_DATA = originalData;
             window.PGM_WEATHER_DATA = originalWeather;
             window.dispatchEvent(new Event("pgm:data-updated"));
