@@ -4,7 +4,7 @@
 
   const $ = (id) => document.getElementById(id);
   const AREAS = ['北海道', '東北', '東京', '中部', '北陸', '関西', '中国', '四国', '九州'];
-  const state = { payload: null, area: '東京', hours: 24, loading: false, lastLoad: 0, error: '' };
+  const state = { payload: null, planAudit: null, planAuditError: '', area: '東京', hours: 24, loading: false, lastLoad: 0, error: '' };
   const number = (value, digits = 1) => {
     const n = Number(value);
     return Number.isFinite(n) ? n.toLocaleString('ja-JP', {
@@ -326,6 +326,87 @@
     });
   }
 
+
+  function renderPlanAudit() {
+    const statusNode = $('dfPlanAuditStatus');
+    const summaryNode = $('dfPlanAuditSummary');
+    const grid = $('dfPlanAuditAreas');
+    const noteNode = $('dfPlanAuditNote');
+    if (!grid || !summaryNode) return;
+    const report = state.planAudit;
+    if (!report) {
+      if (statusNode) statusNode.textContent = state.planAuditError ? '解析データ未取得' : '解析データを読み込み中';
+      summaryNode.textContent = state.planAuditError || 'OCCTO 02の照合レポートを読み込んでいます。';
+      grid.replaceChildren();
+      const empty = document.createElement('div');
+      empty.className = 'df-plan-audit-empty';
+      empty.textContent = '照合レポートがまだありません。';
+      grid.appendChild(empty);
+      if (noteNode) noteNode.textContent = 'この診断は02計画需要と実績の一致区間だけを比較します。02の保存版は発表時点の履歴版と異なる可能性があるため、現行予測モデルには自動投入しません。';
+      return;
+    }
+    const coverage = report.planCoverage || {};
+    const actual = report.actualCoverage || {};
+    const overall = report.overallMetrics || {};
+    if (statusNode) statusNode.textContent = '解析更新 ' + stampLabel(report.generatedAt);
+    const dateRange = coverage.start && coverage.end ? coverage.start.replaceAll('-', '/') + '〜' + coverage.end.replaceAll('-', '/') : '期間未取得';
+    summaryNode.textContent =
+      '02履歴 ' + number(coverage.dates || 0, 0) + '日（' + dateRange + '） · 9エリア有効30分値 ' +
+      number(coverage.validNineAreaIntervals || 0, 0) + '件 · 実績照合 ' +
+      number(actual.matchedSamples || 0, 0) + '件／' + number(actual.matchedDays || 0, 0) + '日' +
+      (overall.wape == null ? ' · WAPE —（実績照合データ不足）' : ' · 02計画需要のWAPE ' + number(overall.wape, 2) + '%');
+    grid.replaceChildren();
+    (Array.isArray(report.areaMetrics) ? report.areaMetrics : []).forEach((area) => {
+      const card = document.createElement('div');
+      card.className = 'df-plan-audit-area';
+      const name = document.createElement('strong');
+      name.textContent = area.area || 'エリア';
+      const value = document.createElement('b');
+      value.textContent = area.samples > 0 && area.wape != null ? 'WAPE ' + number(area.wape, 2) + '%' : '照合待ち';
+      const detail = document.createElement('small');
+      detail.textContent = area.samples > 0
+        ? number(area.samples, 0) + '点 · ' + number(area.matchedDays || 0, 0) + '日 · 平均偏差 ' +
+          (Number(area.bias) > 0 ? '+' : '') + number(area.bias, 2) + ' 万kW'
+        : '比較可能な実績データなし';
+      const candidate = report.calibrationCandidates?.[area.area] || {};
+      const candidateText = candidate.status === 'promising' ? '補正候補：改善あり' :
+        candidate.status === 'no-improvement' ? '補正効果を確認できず' : '補正候補：実績蓄積中';
+      const tag = document.createElement('small');
+      tag.className = 'df-plan-audit-candidate';
+      tag.textContent = candidateText;
+      card.append(name, value, detail, tag);
+      grid.appendChild(card);
+    });
+    if (!grid.children.length) {
+      const empty = document.createElement('div');
+      empty.className = 'df-plan-audit-empty';
+      empty.textContent = 'エリア別の照合結果がありません。';
+      grid.appendChild(empty);
+    }
+    if (noteNode) {
+      noteNode.textContent =
+        '時刻は02の区間終了ラベルを30分戻し、公式実績の区間開始に揃えています。5分実績は同じ30分区間の4点以上を平均し、時刻の補間は行いません。' +
+        ' ただし、保存済み02は各予測起点の公表版履歴を網羅していないため、これは事後照合であり、運用時点を再現した予測精度ではありません。補正候補は実績日数と時系列ホールドアウト条件を満たすまで、現在の72時間予測には適用しません。';
+    }
+  }
+
+  async function loadPlanAudit() {
+    try {
+      const response = await fetch('./occto_plan_demand_analysis.json', { cache: 'no-store' });
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      const report = await response.json();
+      if (report?.schemaVersion !== 1 || !Array.isArray(report.areaMetrics)) {
+        throw new Error('レポート形式が不正です');
+      }
+      state.planAudit = report;
+      state.planAuditError = '';
+    } catch (error) {
+      state.planAudit = null;
+      state.planAuditError = 'OCCTO 02照合レポートは未生成または取得できません：' + (error?.message || String(error));
+    }
+    renderPlanAudit();
+  }
+
   async function load(force = false) {
     if (state.loading || (!force && Date.now() - state.lastLoad < 300000)) return;
     state.loading = true;
@@ -340,6 +421,7 @@
       state.lastLoad = Date.now();
       state.error = '';
       render();
+      await loadPlanAudit();
     } catch (error) {
       state.error = error?.message || String(error);
       showMessage('予測データを取得できません：' + state.error, true);
