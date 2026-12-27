@@ -1253,6 +1253,43 @@ jobs:
           areas = payload.get("areas")
           if not isinstance(areas, list) or {row.get("area") for row in areas} != expected:
               raise SystemExit("需要予測の9エリアが揃っていません")
+
+          # Once the complete 2025-2026 OCCTO archive is present, prove that
+          # the forecasting engine actually consumed it for every area.
+          # This prevents silently publishing a "9-area" forecast trained only
+          # on the short TSO archives when the long historical source exists.
+          occto_index_path = Path("occto_demand_history/index.json")
+          if occto_index_path.is_file():
+              occto_index = json.loads(occto_index_path.read_text(encoding="utf-8"))
+              completed = occto_index.get("completedRequests", {})
+              required_recent = {
+                  f"{year}:{area}" for year in (2025, 2026) for area in expected
+              }
+              if required_recent.issubset(set(completed)):
+                  history_sources = payload.get("summary", {}).get("demandHistorySources", {})
+                  occto_loaded = int(history_sources.get("OCCTO") or 0)
+                  if occto_loaded < 50000:
+                      raise SystemExit(
+                          f"OCCTO過去実績の学習データ取込が不足しています: {occto_loaded:,}行"
+                      )
+                  short_areas = [
+                      f"{row.get('area')}={row.get('historyDays')}日"
+                      for row in areas if int(row.get("historyDays") or 0) < 700
+                  ]
+                  unvalidated = [
+                      row.get("area") for row in areas
+                      if row.get("validation", {}).get("status") != "validated"
+                  ]
+                  if short_areas or unvalidated:
+                      raise SystemExit(
+                          "OCCTO全9エリア履歴があるのに予測学習へ反映されていません。"
+                          f"履歴不足={short_areas} 検証未完了={unvalidated}"
+                      )
+                  print(
+                      f"長期実績の統合検証OK: OCCTO {occto_loaded:,}時間値 / "
+                      f"9エリアすべて700日以上 / 9エリア時系列検証済み"
+                  )
+
           for area in areas:
               if not isinstance(area.get("modelWeights"), dict):
                   raise SystemExit(f"{area.get('area')}: モデル配分がありません")
