@@ -1,5 +1,5 @@
 'use strict';
-const VERSION='pgm-pwa-v180-haida-wape';
+const VERSION='pgm-pwa-v181-quality4';
 const SHELL_CACHE=VERSION+'-shell';
 const DATA_CACHE=VERSION+'-data';
 const BASE=self.registration.scope;
@@ -48,7 +48,7 @@ const SHELL_FILES=[
  'site-ui.js?v=20261223-ui3',
  'grid-command-center.js?v=20261225-command-tabs1',
  'site-experience.js?v=20261224-pc-reset1',
- 'site-quality-monitor.js?v=20261224-quality3',
+ 'site-quality-monitor.js?v=20261227-quality4',
  'site-readability.js?v=20261224-a11y4',
  'site-accessibility.js?v=20261224-a11y1',
  'layout-customizer.js?v=20261225-view-owner2',
