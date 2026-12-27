@@ -6,6 +6,7 @@ on:
     paths:
       - "backfill_official_demand_history.py"
       - "analyze_occto_plan_demand.py"
+      - "demand_forecast_engine.py"
       - ".github/workflows/backfill-official-demand-history.yml"
   workflow_dispatch:
     inputs:
@@ -142,6 +143,13 @@ jobs:
             exit 0
           fi
           git commit -m "chore: persist official demand history and validation"
+          stash_before="$(git rev-parse -q --verify refs/stash || true)"
+          git stash push --include-untracked -m "preserve generated outputs during history push"
+          stash_after="$(git rev-parse -q --verify refs/stash || true)"
+          stash_created=0
+          if [[ -n "$stash_after" && "$stash_after" != "$stash_before" ]]; then
+            stash_created=1
+          fi
           pushed=0
           for attempt in 1 2 3; do
             git fetch origin main
@@ -153,6 +161,9 @@ jobs:
             echo "履歴保存Push競合。再試行 $attempt/3"
             sleep $((attempt * 5))
           done
+          if [[ "$stash_created" -eq 1 ]]; then
+            git stash pop
+          fi
           if [[ "$pushed" -ne 1 ]]; then
             echo "::error::公式需要実績アーカイブの保存に失敗しました。"
             exit 1
@@ -205,6 +216,13 @@ jobs:
             exit 0
           fi
           git commit -m "chore: refresh demand forecast and ERA5 history"
+          stash_before="$(git rev-parse -q --verify refs/stash || true)"
+          git stash push --include-untracked -m "preserve generated outputs during forecast push"
+          stash_after="$(git rev-parse -q --verify refs/stash || true)"
+          stash_created=0
+          if [[ -n "$stash_after" && "$stash_after" != "$stash_before" ]]; then
+            stash_created=1
+          fi
           pushed=0
           for attempt in 1 2 3; do
             git fetch origin main
@@ -216,7 +234,10 @@ jobs:
             echo "Push競合。再試行 $attempt/3"
             sleep $((attempt * 5))
           done
+          if [[ "$stash_created" -eq 1 ]]; then
+            git stash pop
+          fi
           if [[ "$pushed" -ne 1 ]]; then
-            echo "::error::公式需要実績と需要予測のGitHub反映に失敗しました。"
+            echo "::error::需要予測とERA5履歴のGitHub反映に失敗しました。"
             exit 1
           fi
