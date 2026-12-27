@@ -40,7 +40,7 @@ INDEX_PATH = NATIVE_DIR / "index.json"
 USER_AGENT = official.USER_AGENT
 
 MONTHLY_PAGES = {
-    "北海道": "https://www.hepco.co.jp/network/con_service/public_document/supply_demand_results/index.html",
+    "北海道": "https://denkiyoho.hepco.co.jp/area_jukyu_download.html",
     "東京": "https://www4.tepco.co.jp/forecast/html/area_jukyu-j.html",
     "中部": "https://powergrid.chuden.co.jp/denkiyoho/?newwindow=true",
     "北陸": "https://www.rikuden.co.jp/nw/denki-yoho/results_jyukyu.html",
@@ -665,6 +665,75 @@ def download_chubu_archives(months: list[str], index: dict, month_cache: dict[st
             failures += 1
     return success, failures
 
+def hokkaido_quarter_periods(start: date, end: date):
+    """Yield the quarter ranges used by Hokkaido's official historical ZIP archive."""
+    month = ((start.month - 1) // 3) * 3 + 1
+    cursor = date(start.year, month, 1)
+    while cursor <= end:
+        last_month = cursor.month + 2
+        next_month = date(cursor.year + (1 if last_month == 12 else 0), 1 if last_month == 12 else last_month + 1, 1)
+        quarter_end = next_month - timedelta(days=1)
+        yield cursor, quarter_end, f"{cursor:%Y%m}-{last_month:02d}"
+        cursor = next_month
+
+
+def find_hokkaido_quarter_link(year: int, first_month: int, last_month: int,
+                                links: list[tuple[str, str]]) -> str | None:
+    """Find an exact quarter ZIP advertised on Hokkaido's official download page."""
+    file_token = f"{year}{first_month:02d}-{last_month:02d}"
+    label_pattern = re.compile(
+        rf"{year}年\s*0?{first_month}月\s*[～〜~\-－].*?0?{last_month}月"
+    )
+    for href, label in links:
+        if not href.lower().split("?", 1)[0].endswith(".zip"):
+            continue
+        if file_token in href or label_pattern.search(label):
+            return href
+    return None
+
+
+def download_hokkaido_archives(start: date, end: date, index: dict,
+                                month_cache: dict[str, dict], fetched_at: str,
+                                force: bool) -> tuple[int, int]:
+    """Import Hokkaido's quarter ZIPs; keep missing quarters explicitly missing."""
+    try:
+        links = page_links("北海道")
+    except Exception as exc:
+        print(f"[WARN] 北海道: archive page inspection failed: {exc}")
+        links = []
+    print(f"[DISCOVER] 北海道: {len(links)} official quarterly archive links")
+    successes = failures = 0
+    for first, last, key in hokkaido_quarter_periods(start, end):
+        if not force and index["monthlyStatus"]["北海道"].get(key, {}).get("status") == "ok":
+            continue
+        url = find_hokkaido_quarter_link(first.year, first.month, last.month, links)
+        if not url:
+            index["monthlyStatus"]["北海道"][key] = {
+                "status": "error", "attemptedAt": fetched_at,
+                "errors": [f"{key} の北海道公式四半期ZIPリンクを検出できませんでした"],
+            }
+            print(f"[MISS] 北海道 {key}: official quarterly ZIP link not found")
+            failures += 1
+            continue
+        try:
+            body = download_bytes(url, MONTHLY_PAGES["北海道"])
+            rows = parse_zip_archive("北海道", body, url, max(start, first), min(end, last), fetched_at)
+            merge_native_rows(rows, month_cache)
+            index["monthlyStatus"]["北海道"][key] = {
+                "status": "ok", "rows": len(rows), "source": url, "fetchedAt": fetched_at,
+            }
+            print(f"[ZIP] 北海道 {key}: {len(rows)} native rows via {url}")
+            successes += 1
+        except Exception as exc:
+            index["monthlyStatus"]["北海道"][key] = {
+                "status": "error", "attemptedAt": fetched_at,
+                "errors": [f"{type(exc).__name__}: {exc}"],
+            }
+            print(f"[MISS] 北海道 {key}: {type(exc).__name__}: {exc}")
+            failures += 1
+    return successes, failures
+
+
 def fetch_one_day(area: str, day: date, fetched_at: str,
                   url_override: str | None = None) -> tuple[str, list[dict], str | None]:
     template = DAILY_TEMPLATES.get(area) or DAILY_FALLBACKS.get(area)
@@ -956,7 +1025,12 @@ def run_backfill(args: argparse.Namespace) -> int:
     # Monthly providers: full 30-minute archives are preferred where published.
     # Chubu is fetched separately from its official fiscal-year ZIP files.
     monthly_success = monthly_failures = 0
-    for area in ("北海道", "東京", "関西", "中国", "四国"):
+    hokkaido_success, hokkaido_failures = download_hokkaido_archives(
+        start, end, index, month_cache, fetched_at, force
+    )
+    monthly_success += hokkaido_success
+    monthly_failures += hokkaido_failures
+    for area in ("東京", "関西", "中国", "四国"):
         success, failures = download_monthly_area(area, months, index, month_cache, start, end, fetched_at, force)
         monthly_success += success
         monthly_failures += failures
