@@ -31,7 +31,7 @@ GitHub Pagesで公開する、沖縄を除く全国9エリアの電力需給・�
 
 - 取得・生成：`fetch_demand_history.py` と `fetch_demand_forecast.py`（本体は `demand_forecast_engine.py`）→ `demand_forecast.json`。9エリアの今後72時間を1時間単位で推定します。
 - 直近の需要実績は `data.json` と `power_history/YYYYMM.json` から取得し、`demand_history/YYYYMM.json.gz` に圧縮保存します。過去アーカイブの取得後も、同じ月の既存レコードを消さずに統合します。
-- 2025年4月以降の公式過去需要実績は `backfill_official_demand_history.py` で別途取得します。東京・関西・中国・四国は月別CSV、中部は年度ZIP、北海道・東北・北陸・九州は日付指定CSVを対象とします。公開元のURL・ファイル形式に差があるため、成功したエリアから蓄積し、取得できない日付は欠損として記録します。
+- 2025年4月以降の公式過去需要実績は `backfill_official_demand_history.py` で別途取得します。東京・関西・中国・四国・北陸は月別CSV、中部は年度ZIP、北海道・東北・九州は日付指定CSVを対象とします。北陸の日別CSVは月別アーカイブを補完します。公開元のURL・ファイル形式に差があるため、成功したエリアから蓄積し、取得できない日付は欠損として記録します。
 - 元データは `official_demand_history/YYYYMM.json.gz` にネイティブ間隔（5分・30分・1時間）で保存し、取得元URL・公表更新時刻・取得日時・単位・観測間隔を保持します。予測モデルには、1時間あたり45分以上の実測区間が重複なく揃った時間だけを時間加重平均へ集約し、`demand_history/YYYYMM.json.gz` に反映します。時間の補間、OCCTO計画値の実績扱い、異なる時間帯の混在は行いません。
 - `.github/workflows/backfill-official-demand-history.yml` は1時間ごとに日別CSVを最大45日ずつ再開取得し、月別CSV・年度ZIPも処理します。取得済み状態と各エリアの実績日数・観測間隔を `official_demand_history/index.json` に記録します。各実行後にOCCTO 02との時刻整列照合レポートと72時間予測を再生成し、履歴・予測・検証結果をコミットします。手動実行では期間・日別取得上限・強制再取得を指定できます。
 - 長期履歴はOCCTO旧系統情報サービスの「需要実績（日別）」を取得します。2016年4月以降の1時間値をエリア・年単位のCSVで取得し、`occto_demand_history/YYYYMM.json.gz` に保存します。OCCTOの公表値はMWなので、1時間値を平均MWとして扱い、予測モデル用の万kWへ10分の1に換算します。最近の `demand_history` と同じ時刻に値がある場合は、詳細な最近の公式エリア実績を優先し、OCCTO値で上書きしません。
