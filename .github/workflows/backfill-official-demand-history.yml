@@ -24,7 +24,7 @@ on:
       max_days:
         description: "日別CSVを1エリアあたり何日分進めるか"
         required: false
-        default: "635"
+        default: "120"
         type: string
       force_refresh:
         description: "取得済みデータも再取得する"
@@ -51,7 +51,7 @@ jobs:
       TZ: Asia/Tokyo
       START_DATE: ${{ github.event.inputs.start_date || '2025-04-01' }}
       END_DATE: ${{ github.event.inputs.end_date || '' }}
-      MAX_DAYS: ${{ github.event.inputs.max_days || '635' }}
+      MAX_DAYS: ${{ github.event.inputs.max_days || '120' }}
       FORCE_REFRESH: ${{ github.event.inputs.force_refresh || 'false' }}
 
     steps:
