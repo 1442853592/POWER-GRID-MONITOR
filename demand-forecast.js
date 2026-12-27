@@ -347,12 +347,18 @@
     }
     const coverage = report.planCoverage || {};
     const actual = report.actualCoverage || {};
+    const officialHistory = report.officialHistoryCoverage || {};
+    const officialAreas = officialHistory.areas || {};
+    const officialAreaRows = Object.values(officialAreas);
+    const officialRows = officialAreaRows.reduce((sum, item) => sum + Number(item?.rows || 0), 0);
+    const officialAreaDays = officialAreaRows.reduce((sum, item) => sum + Number(item?.daysWithActuals || 0), 0);
     const overall = report.overallMetrics || {};
     if (statusNode) statusNode.textContent = '解析更新 ' + stampLabel(report.generatedAt);
     const dateRange = coverage.start && coverage.end ? coverage.start.replaceAll('-', '/') + '〜' + coverage.end.replaceAll('-', '/') : '期間未取得';
     summaryNode.textContent =
       '02履歴 ' + number(coverage.dates || 0, 0) + '日（' + dateRange + '） · 9エリア有効30分値 ' +
-      number(coverage.validNineAreaIntervals || 0, 0) + '件 · 実績照合 ' +
+      number(coverage.validNineAreaIntervals || 0, 0) + '件 · 公式実績アーカイブ ' +
+      number(officialRows, 0) + '点／' + number(officialAreaDays, 0) + 'エリア日 · 実績照合 ' +
       number(actual.matchedSamples || 0, 0) + '件／' + number(actual.matchedDays || 0, 0) + '日' +
       (overall.wape == null ? ' · WAPE —（実績照合データ不足）' : ' · 02計画需要のWAPE ' + number(overall.wape, 2) + '%');
     grid.replaceChildren();
@@ -364,10 +370,15 @@
       const value = document.createElement('b');
       value.textContent = area.samples > 0 && area.wape != null ? 'WAPE ' + number(area.wape, 2) + '%' : '照合待ち';
       const detail = document.createElement('small');
-      detail.textContent = area.samples > 0
-        ? number(area.samples, 0) + '点 · ' + number(area.matchedDays || 0, 0) + '日 · 平均偏差 ' +
+      const archived = officialAreas[area.area] || {};
+      const archiveLabel = Number(archived.rows || 0) > 0
+        ? ' · 公式実績 ' + number(archived.daysWithActuals || 0, 0) + '/' +
+          number(archived.targetDays || 0, 0) + '日（' + number(archived.coveragePercent || 0, 1) + '%）'
+        : ' · 公式実績アーカイブ取得待ち';
+      detail.textContent = (area.samples > 0
+        ? number(area.samples, 0) + '点 · 照合 ' + number(area.matchedDays || 0, 0) + '日 · 平均偏差 ' +
           (Number(area.bias) > 0 ? '+' : '') + number(area.bias, 2) + ' 万kW'
-        : '比較可能な実績データなし';
+        : '比較可能な実績データなし') + archiveLabel;
       const candidate = report.calibrationCandidates?.[area.area] || {};
       const candidateText = candidate.status === 'promising' ? '補正候補：改善あり' :
         candidate.status === 'no-improvement' ? '補正効果を確認できず' : '補正候補：実績蓄積中';
