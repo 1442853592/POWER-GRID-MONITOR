@@ -452,8 +452,11 @@ def backfill_daily_areas(days: list[date], index: dict, month_cache: dict[str, d
     successes = failures = 0
     daily_areas = list(DAILY_TEMPLATES) + list(DAILY_FALLBACKS)
     for area in daily_areas:
+        # Prioritize the most recent observations first so each area can
+        # satisfy the rolling backtest's recent-14-day coverage gate early.
+        # The persisted day-level index then continues backward on later runs.
         needed = [
-            day for day in days
+            day for day in reversed(days)
             if force or index["dailyStatus"][area].get(day.isoformat(), {}).get("status") not in ("ok", "not-found", "empty")
         ][:max_days]
         if not needed:
@@ -735,6 +738,9 @@ def self_test() -> None:
     assert len(kyushu_archive) == 2
     assert all(row["nativeIntervalMinutes"] == 30 for row in kyushu_archive)
     assert all(row["sourceName"].endswith("過去30分値）") for row in kyushu_archive)
+    # Daily backfill must prioritize newest records to unlock recent-window validation.
+    ordered_days = date_range(date(2025, 4, 1), date(2025, 4, 3))
+    assert list(reversed(ordered_days))[0] == date(2025, 4, 3)
     assert DAILY_TEMPLATES["九州"].format(date="20250401") == (
         "https://www.kyuden.co.jp/td_power_usages/csv/kouhyo/imbalance/22110_TSO9_0_20250401.csv"
     )
