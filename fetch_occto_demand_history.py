@@ -617,7 +617,10 @@ def backfill(
             key = request_key(year, area)
             previous = completed.get(key)
             if not force and isinstance(previous, dict):
-                if year == end_date.year or str(previous.get("dateTo", "")) >= range_end.isoformat():
+                # Reuse a completed archive if it already reaches the requested
+                # end date. For the current year, refresh only when a new day
+                # has become available instead of skipping that year forever.
+                if str(previous.get("dateTo", "")) >= range_end.isoformat():
                     continue
             previous_error = errors.get(key)
             if not force and isinstance(previous_error, dict):
