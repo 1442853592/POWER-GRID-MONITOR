@@ -39,6 +39,7 @@ INDEX_PATH = NATIVE_DIR / "index.json"
 USER_AGENT = official.USER_AGENT
 
 MONTHLY_PAGES = {
+    "北海道": "https://www.hepco.co.jp/network/con_service/public_document/supply_demand_results/index.html",
     "東京": "https://www4.tepco.co.jp/forecast/html/area_jukyu-j.html",
     "中部": "https://powergrid.chuden.co.jp/denkiyoho/",
     "北陸": "https://www.rikuden.co.jp/nw/denki-yoho/results_jyukyu.html",
@@ -47,13 +48,13 @@ MONTHLY_PAGES = {
     "四国": "https://www.yonden.co.jp/nw/supply_demand/data_download.html",
 }
 MONTHLY_TEMPLATES = {
+    "北海道": "https://www.hepco.co.jp/network/con_service/public_document/supply_demand_results/csv/eria_jukyu_{month}_01.csv",
     "東京": "https://www4.tepco.co.jp/forecast/html/images/eria_jukyu_{month}_03.csv",
     "関西": "https://www.kansai-td.co.jp/interchange/denkiyoho/area-performance/eria_jukyu_{month}_06.csv",
     "中国": "https://www.energia.co.jp/nw/jukyuu/sys/eria_jukyu_{month}_07.csv",
     "四国": "https://www.yonden.co.jp/nw/supply_demand/csv/eria_jukyu_{month}_08.csv",
 }
 DAILY_TEMPLATES = {
-    "北海道": "https://denkiyoho.hepco.co.jp/area/data/juyo_01_{date}.csv",
     "東北": "https://setsuden.nw.tohoku-epco.co.jp/common/demand/juyo_02_{date}.csv",
     "北陸": "https://www.rikuden.co.jp/nw/denki-yoho/csv/juyo_05_{date}.csv",
     "九州": "https://www.kyuden.co.jp/td_power_usages/csv/kouhyo/imbalance/22110_TSO9_0_{date}.csv",
@@ -834,6 +835,10 @@ def self_test() -> None:
     # Daily backfill must prioritize newest records to unlock recent-window validation.
     ordered_days = date_range(date(2025, 4, 1), date(2025, 4, 3))
     assert list(reversed(ordered_days))[0] == date(2025, 4, 3)
+    assert MONTHLY_TEMPLATES["北海道"].format(month="202504") == (
+        "https://www.hepco.co.jp/network/con_service/public_document/supply_demand_results/csv/eria_jukyu_202504_01.csv"
+    )
+    assert DAILY_TEMPLATES.get("北海道") is None
     assert DAILY_TEMPLATES["九州"].format(date="20250401") == (
         "https://www.kyuden.co.jp/td_power_usages/csv/kouhyo/imbalance/22110_TSO9_0_20250401.csv"
     )
