@@ -51,7 +51,6 @@ MONTHLY_TEMPLATES = {
     "関西": "https://www.kansai-td.co.jp/interchange/denkiyoho/area-performance/eria_jukyu_{month}_06.csv",
     "中国": "https://www.energia.co.jp/nw/jukyuu/sys/eria_jukyu_{month}_07.csv",
     "四国": "https://www.yonden.co.jp/nw/supply_demand/csv/eria_jukyu_{month}_08.csv",
-    "北陸": "https://www.rikuden.co.jp/nw/denki-yoho/csv/eria_jukyu_{month}_05.csv",
 }
 DAILY_TEMPLATES = {
     "北海道": "https://denkiyoho.hepco.co.jp/area/data/juyo_01_{date}.csv",
@@ -152,18 +151,37 @@ def page_links(area: str) -> list[tuple[str, str]]:
     found: list[tuple[str, str]] = []
     anchors = re.findall(r"<a\b([^>]*)>(.*?)</a\s*>", html, re.I | re.S)
     for attrs, inner in anchors:
-        match = re.search(
-            r"""(?:href|data-href|data-url|data-file|data-download|data-link|onclick)\s*=\s*["']([^"']+)["']""",
+        attr_values = re.findall(
+            r"""(?:href|data-href|data-url|data-file|data-download|data-link)\s*=\s*["']([^"']+)["']""",
             attrs, re.I
         )
-        if not match:
-            continue
+        onclick = re.search(r"""onclick\s*=\s*["']([^"']+)["']""", attrs, re.I)
+        if onclick:
+            attr_values.extend(re.findall(r"""["']((?:https?://|/)[^"']+)["']""", onclick.group(1)))
         label = re.sub(r"<[^>]+>", " ", inner)
         label = re.sub(r"\s+", " ", label).strip()
-        href = urljoin(page, match.group(1).replace("&amp;", "&"))
         has_archive_label = bool(re.search(r"(?:20\d{2}年度|20\d{2}年|ZIP|CSV|エリア需給実績)", label, re.I))
-        if ".csv" in href.lower() or ".zip" in href.lower() or "download" in href.lower() or has_archive_label:
-            found.append((href, label))
+        for raw_href in attr_values:
+            if not raw_href or raw_href.strip() in ("#", "/", "javascript:void(0)") or raw_href.lower().startswith("javascript:"):
+                continue
+            href = urljoin(page, raw_href.replace("&amp;", "&"))
+            if ".csv" in href.lower() or ".zip" in href.lower() or "download" in href.lower() or has_archive_label:
+                if all(existing[0] != href for existing in found):
+                    found.append((href, label))
+    # Chubu embeds some download listings inside an iframe rather than direct
+    # anchors. Inspect those official child pages too.
+    iframe_urls = re.findall(r"""<iframe\b[^>]*\bsrc\s*=\s*["']([^"']+)["']""", html, re.I)
+    for iframe_url in iframe_urls:
+        child_url = urljoin(page, iframe_url.replace("&amp;", "&"))
+        try:
+            child_html = official.download_page(child_url)
+        except Exception as exc:
+            print(f"[WARN] {area}: iframe listing unavailable: {exc}")
+            continue
+        for raw in re.findall(r"""["']([^"']+\.(?:csv|zip)(?:\?[^"']*)?)["']""", child_html, re.I):
+            href = urljoin(child_url, raw.replace("&amp;", "&"))
+            if all(existing[0] != href for existing in found):
+                found.append((href, ""))
     # Some providers keep links inside JavaScript strings rather than anchors.
     for raw in re.findall(r"""["']([^"']+\.(?:csv|zip)(?:\?[^"']*)?)["']""", html, re.I):
         href = urljoin(page, raw.replace("&amp;", "&"))
@@ -226,7 +244,7 @@ def native_rows_from_csv(area: str, body: str, source_url: str, start: date, end
         if (
             (area == "九州" and "/kouhyo/imbalance/22110_TSO9_0_" in source_url)
             or (area == "四国" and "/supply_demand/csv/eria_jukyu_" in source_url)
-            or (area == "北陸" and "/csv/eria_jukyu_" in source_url)
+            or (area == "北陸" and "/juyo_05_" in source_url)
         ):
             # These providers document their historical series as 30-minute
             # average kW values; some downloadable CSV headers omit the interval.
@@ -241,7 +259,7 @@ def native_rows_from_csv(area: str, body: str, source_url: str, start: date, end
                 f"{interval}分値" if interval in (5, 30) and (
                     (area == "九州" and "/kouhyo/imbalance/22110_TSO9_0_" in source_url)
                     or (area == "四国" and "/supply_demand/csv/eria_jukyu_" in source_url)
-                    or (area == "北陸" and "/csv/eria_jukyu_" in source_url)
+                    or (area == "北陸" and "/juyo_05_" in source_url)
                 )
                 else row.get("measurementInterval") or ("1時間値" if interval == 60 else f"{interval}分値")
             ),
@@ -446,6 +464,9 @@ def fetch_one_day(area: str, day: date, fetched_at: str,
     if not template and not url_override:
         return "unsupported", [], None
     url = url_override or template.format(date=day.strftime("%Y%m%d"))
+    if area == "九州" and url_override is None:
+        # The official daily history link carries a cache-buster timestamp.
+        url += "?a=" + datetime.now(JST).strftime("%Y%m%d%H%M%S")
     referer = official.OFFICIAL_SOURCES[area]["page"]
     if area == "九州":
         referer = f"https://www.kyuden.co.jp/td_power_usages/jukyuHistory_{day:%Y%m}.html"
@@ -689,7 +710,7 @@ def run_backfill(args: argparse.Namespace) -> int:
 
     # Monthly providers: full 30-minute archives are preferred where published.
     monthly_success = monthly_failures = 0
-    for area in ("東京", "中部", "北陸", "関西", "中国", "四国"):
+    for area in ("東京", "中部", "関西", "中国", "四国"):
         success, failures = download_monthly_area(area, months, index, month_cache, start, end, fetched_at, force)
         monthly_success += success
         monthly_failures += failures
@@ -797,9 +818,6 @@ def self_test() -> None:
     # Daily backfill must prioritize newest records to unlock recent-window validation.
     ordered_days = date_range(date(2025, 4, 1), date(2025, 4, 3))
     assert list(reversed(ordered_days))[0] == date(2025, 4, 3)
-    assert MONTHLY_TEMPLATES["北陸"].format(month="202504") == (
-        "https://www.rikuden.co.jp/nw/denki-yoho/csv/eria_jukyu_202504_05.csv"
-    )
     assert DAILY_TEMPLATES["九州"].format(date="20250401") == (
         "https://www.kyuden.co.jp/td_power_usages/csv/kouhyo/imbalance/22110_TSO9_0_20250401.csv"
     )
