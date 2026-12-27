@@ -23,6 +23,7 @@ END = date(2024, 3, 31)
 
 TOKYO_PAGE = "https://www4.tepco.co.jp/forecast/html/area_jukyu_p-j.html"
 CHUGOKU_PAGE = "https://www.energia.co.jp/nw/service/retailer/data/area/index.html"
+KANSAI_PAGE = "https://www.kansai-td.co.jp/denkiyoho/area-performance/past.html"
 HOKURIKU_PAGE = "https://www.rikuden.co.jp/nw_jyukyudata/area_jisseki.html"
 KYUSHU_PAGE = "https://www.kyuden.co.jp/td_area_jukyu/jukyu.html"
 CHUBU_LEGACY_URL = "https://powergrid.chuden.co.jp/denki_yoho_content_data/areajuyo_current.csv"
@@ -33,6 +34,7 @@ SOURCE_RANGES = {
     "中部": (date(2016, 4, 1), date(2019, 3, 31)),
     "北陸": (date(2016, 4, 1), date(2024, 3, 31)),
     "中国": (date(2016, 4, 1), date(2024, 3, 31)),
+    "関西": (date(2016, 4, 1), date(2024, 3, 31)),
     "九州": (date(2016, 4, 1), date(2024, 3, 31)),
     "四国": (date(2024, 4, 1), date(2025, 3, 31)),
 }
@@ -281,6 +283,28 @@ def run() -> int:
 
     ok, bad = import_annual_page(
         "中国", CHUGOKU_PAGE, 2016, 2023, cache, index, fetched_at, 30
+    )
+    successes += ok
+    failures += bad
+
+    ok, bad = import_annual_page(
+        "関西", KANSAI_PAGE, 2016, 2023, cache, index, fetched_at, 30
+    )
+    successes += ok
+    failures += bad
+
+    # Chubu's 2019-2024 annual ZIPs are separate from the 2016-2019
+    # single-CSV archive; use the official archive selector and then the
+    # published monthly CSVs as a gap-filling fallback.
+    chubu_start, chubu_end = date(2019, 4, 1), date(2025, 3, 31)
+    chubu_months = native.month_keys(chubu_start, chubu_end)
+    ok, bad = native.download_chubu_archives(
+        chubu_months, index, cache, chubu_start, chubu_end, fetched_at, False
+    )
+    successes += ok
+    failures += bad
+    ok, bad = native.download_monthly_area(
+        "中部", chubu_months, index, cache, chubu_start, chubu_end, fetched_at, False
     )
     successes += ok
     failures += bad
