@@ -42,8 +42,14 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: Install lightweight NumPy for helper checks
+        run: python -m pip install --disable-pip-version-check "numpy>=2.0,<3"
+
       - name: Check Chronos-3 benchmark Python syntax
         run: python -m py_compile benchmark_chronos3_demand.py
+
+      - name: Run benchmark helper self-tests
+        run: python benchmark_chronos3_demand.py --self-test
 
       - name: Check current forecast benchmark readiness
         id: readiness
@@ -108,10 +114,6 @@ jobs:
           assert not torch.cuda.is_available(), "CPU-only benchmark unexpectedly enabled CUDA"
           print(f"CPU-only PyTorch ready: {torch.__version__}")
           PY
-
-      - name: Run benchmark helper self-tests
-        if: steps.readiness.outputs.ready == 'true'
-        run: python benchmark_chronos3_demand.py --self-test
 
       - name: Compare Chronos-3 with the deployed ensemble
         if: steps.readiness.outputs.ready == 'true'
