@@ -33,9 +33,22 @@ WEATHER_CHUNK_DAYS = 90
 MODEL_NAMES = ("calendar", "lag", "ridge", "haida")
 NEUTRAL_WEIGHTS = {"calendar": 0.25, "lag": 0.25, "ridge": 0.25, "haida": 0.25}
 WEATHER_FIELDS = (
-    "temperature_2m", "relative_humidity_2m", "apparent_temperature",
-    "precipitation", "wind_speed_10m", "cloud_cover", "shortwave_radiation",
+    "temperature_2m", "relative_humidity_2m", "dew_point_2m", "apparent_temperature",
+    "precipitation", "rain", "snowfall", "weather_code", "pressure_msl",
+    "vapour_pressure_deficit", "wind_speed_10m", "wind_direction_10m",
+    "wind_gusts_10m", "cloud_cover", "cloud_cover_low", "cloud_cover_mid",
+    "cloud_cover_high", "et0_fao_evapotranspiration", "shortwave_radiation",
+    "direct_radiation", "diffuse_radiation", "direct_normal_irradiance",
+    "sunshine_duration", "is_day",
 )
+WEATHER_REQUIRED_HISTORY_FIELDS = (
+    "temperature_2m", "relative_humidity_2m", "dew_point_2m",
+    "wind_speed_10m", "wind_direction_10m", "cloud_cover",
+    "shortwave_radiation", "direct_radiation", "diffuse_radiation",
+)
+WEATHER_VINTAGE_RETENTION_DAYS = 120
+WEATHER_VINTAGE_MAX_AGE_HOURS = 9
+WEATHER_VINTAGE_INTERVAL_HOURS = 6
 UA = "POWER-GRID-MONITOR/2.0 (+https://github.com/1442853592/POWER-GRID-MONITOR)"
 
 
@@ -270,7 +283,9 @@ def refresh_weather_history(weather_payload: dict, demand_series: dict[str, list
     archive_dir = ROOT / "weather_history_archive"
     has_monthly_archive = any(archive_dir.glob("*.json.gz"))
     # Old schemaVersion=1 cache is temperature-only and is not a complete ERA5 archive.
-    complete = bool(has_monthly_archive and cached_start and cached_end
+    cached_variables = set(old_meta.get("variables", [])) if isinstance(old_meta.get("variables"), list) else set()
+    variables_complete = set(WEATHER_FIELDS).issubset(cached_variables)
+    complete = bool(has_monthly_archive and variables_complete and cached_start and cached_end
                     and cached_start <= start_date.isoformat() and cached_end >= end_date.isoformat())
     if complete and cached_updated and now.replace(tzinfo=None) - cached_updated < timedelta(hours=WEATHER_REFRESH_HOURS):
         return old_meta, None
@@ -295,10 +310,19 @@ def refresh_weather_history(weather_payload: dict, demand_series: dict[str, list
         expected_hours = (chunk_to - chunk_from).days * 24 + 24
         # Do not redownload successful historical chunks after a partial
         # network failure. Retry only chunks that still have material gaps.
-        chunk_already_archived = all(
-            sum(1 for stamp in maps[area] if chunk_from <= stamp.date() <= chunk_to) >= expected_hours - 3
-            for area in AREAS
-        )
+        def area_chunk_complete(area: str) -> bool:
+            rows = [
+                values for stamp, values in maps[area].items()
+                if chunk_from <= stamp.date() <= chunk_to
+            ]
+            if len(rows) < expected_hours - 3:
+                return False
+            return all(
+                sum(1 for values in rows if finite(values.get(field)) is not None) >= int(expected_hours * 0.80)
+                for field in WEATHER_REQUIRED_HISTORY_FIELDS
+            )
+
+        chunk_already_archived = all(area_chunk_complete(area) for area in AREAS)
         if chunk_already_archived:
             chunk_from = chunk_to + timedelta(days=1)
             continue
@@ -354,25 +378,36 @@ def refresh_weather_history(weather_payload: dict, demand_series: dict[str, list
 
 
 def holiday_calendar(start: date, end: date) -> set[date]:
-    """Approximate statutory Japanese holidays with substitute/citizens' holidays."""
+    """Japanese national holidays, substitute holidays and citizens' holidays (2016 onward)."""
     result: set[date] = set()
     for year in range(start.year - 1, end.year + 2):
-        fixed = {date(year, 1, 1), date(year, 2, 11), date(year, 2, 23), date(year, 4, 29),
-                 date(year, 5, 3), date(year, 5, 4), date(year, 5, 5), date(year, 8, 11),
-                 date(year, 11, 3), date(year, 11, 23)}
+        fixed = {
+            date(year, 1, 1), date(year, 2, 11), date(year, 4, 29),
+            date(year, 5, 3), date(year, 5, 4), date(year, 5, 5),
+            date(year, 11, 3), date(year, 11, 23),
+        }
+        if year >= 2020:
+            fixed.add(date(year, 2, 23))
+        elif 1989 <= year <= 2018:
+            fixed.add(date(year, 12, 23))
+        if year not in (2020, 2021):
+            fixed.add(date(year, 8, 11))
         if year >= 2000:
             fixed.add(date(year, 1, 1) + timedelta(days=(7 - date(year, 1, 1).weekday()) % 7 + 7))
-            fixed.add(date(year, 7, 1) + timedelta(days=(7 - date(year, 7, 1).weekday()) % 7 + 14))
+            if year not in (2020, 2021):
+                fixed.add(date(year, 7, 1) + timedelta(days=(7 - date(year, 7, 1).weekday()) % 7 + 14))
+                fixed.add(date(year, 10, 1) + timedelta(days=(7 - date(year, 10, 1).weekday()) % 7 + 7))
             fixed.add(date(year, 9, 1) + timedelta(days=(7 - date(year, 9, 1).weekday()) % 7 + 14))
-            fixed.add(date(year, 10, 1) + timedelta(days=(7 - date(year, 10, 1).weekday()) % 7 + 7))
         if 1980 <= year <= 2099:
             n = year - 1980
             fixed.add(date(year, 3, int(20.8431 + 0.242194 * n - math.floor(n / 4))))
             fixed.add(date(year, 9, int(23.2488 + 0.242194 * n - math.floor(n / 4))))
-        if year == 2020:
+        if year == 2019:
+            fixed.update({date(2019, 4, 30), date(2019, 5, 1), date(2019, 5, 2), date(2019, 10, 22)})
+        elif year == 2020:
             fixed.update({date(2020, 7, 23), date(2020, 7, 24), date(2020, 8, 10)})
-        if year == 2021:
-            fixed.update({date(2021, 7, 22), date(2021, 7, 23), date(2021, 8, 8), date(2021, 8, 9)})
+        elif year == 2021:
+            fixed.update({date(2021, 7, 22), date(2021, 7, 23), date(2021, 8, 8)})
         result.update(fixed)
         for holiday in sorted(fixed):
             if holiday.weekday() == 6:
@@ -386,7 +421,6 @@ def holiday_calendar(start: date, end: date) -> set[date]:
                 result.add(cursor)
             cursor += timedelta(days=1)
     return {day for day in result if start - timedelta(days=3) <= day <= end + timedelta(days=3)}
-
 
 def special_period(stamp: datetime) -> int:
     day = stamp.date()
@@ -427,41 +461,89 @@ def calendar_features(stamp: datetime, holidays: set[date]) -> list[float]:
         math.sin(2 * math.pi * doy / 365.25), math.cos(2 * math.pi * doy / 365.25),
         *[1.0 if hour_band == band else 0.0 for band in range(6)],
         *[1.0 if weekday == day else 0.0 for day in range(7)],
+        1.0 if stamp.day <= 2 else 0.0,
+        1.0 if (stamp + timedelta(days=4)).month != stamp.month else 0.0,
+        1.0 if (stamp.month, stamp.day) == (3, 31) else 0.0,
+        1.0 if (stamp.month, stamp.day) == (4, 1) else 0.0,
     ]
 
 
 def weather_features(weather: dict[str, float] | None,
                      previous_24h_temp: float | None = None,
                      previous_72h_temp: float | None = None) -> list[float]:
-    """Nonlinear weather response with thermal-memory terms."""
+    """Nonlinear load/weather response with thermal memory, moisture, wind and solar terms."""
     weather = weather or {}
-    temp, humidity = finite(weather.get("temperature_2m")), finite(weather.get("relative_humidity_2m"))
-    apparent, precip = finite(weather.get("apparent_temperature")), finite(weather.get("precipitation"))
-    wind, cloud = finite(weather.get("wind_speed_10m")), finite(weather.get("cloud_cover"))
+    temp = finite(weather.get("temperature_2m"))
+    humidity = finite(weather.get("relative_humidity_2m"))
+    apparent = finite(weather.get("apparent_temperature"))
+    dew_point = finite(weather.get("dew_point_2m"))
+    vpd = finite(weather.get("vapour_pressure_deficit"))
+    pressure = finite(weather.get("pressure_msl"))
+    precip = finite(weather.get("precipitation"))
+    rain = finite(weather.get("rain"))
+    snowfall = finite(weather.get("snowfall"))
+    wind = finite(weather.get("wind_speed_10m"))
+    gust = finite(weather.get("wind_gusts_10m"))
+    direction = finite(weather.get("wind_direction_10m"))
+    cloud = finite(weather.get("cloud_cover"))
+    cloud_low = finite(weather.get("cloud_cover_low"))
+    cloud_mid = finite(weather.get("cloud_cover_mid"))
+    cloud_high = finite(weather.get("cloud_cover_high"))
     solar = finite(weather.get("shortwave_radiation"))
+    direct_solar = finite(weather.get("direct_radiation"))
+    diffuse_solar = finite(weather.get("diffuse_radiation"))
+    dni = finite(weather.get("direct_normal_irradiance"))
+    sunshine = finite(weather.get("sunshine_duration"))
+    et0 = finite(weather.get("et0_fao_evapotranspiration"))
+    is_day = finite(weather.get("is_day"))
     t = temp if temp is not None else 18.0
     rh = humidity if humidity is not None else 60.0
-    ap = apparent if apparent is not None else t
+    at = apparent if apparent is not None else t
+    dp = dew_point if dew_point is not None else t - 5.0
     pr = max(0.0, precip if precip is not None else 0.0)
+    liquid_rain = max(0.0, rain if rain is not None else pr)
+    snow = max(0.0, snowfall if snowfall is not None else 0.0)
     wi = max(0.0, wind if wind is not None else 0.0)
+    gust_value = max(wi, gust if gust is not None else wi)
     cl = cloud if cloud is not None else 50.0
+    cl_low = cloud_low if cloud_low is not None else cl
+    cl_mid = cloud_mid if cloud_mid is not None else cl
+    cl_high = cloud_high if cloud_high is not None else cl
     sr = max(0.0, solar if solar is not None else 0.0)
+    dr = max(0.0, direct_solar if direct_solar is not None else 0.0)
+    dfr = max(0.0, diffuse_solar if diffuse_solar is not None else 0.0)
+    dni_value = max(0.0, dni if dni is not None else dr)
+    sun_hours = max(0.0, sunshine if sunshine is not None else 0.0) / 3600.0
+    evap = max(0.0, et0 if et0 is not None else 0.0)
     t24 = previous_24h_temp if previous_24h_temp is not None else t
     t72 = previous_72h_temp if previous_72h_temp is not None else t
     heating = max(0.0, 18.0 - t)
     cooling = max(0.0, t - 22.0)
+    direction_radians = math.radians(direction % 360.0) if direction is not None else 0.0
+    saturation_pressure = 0.6108 * math.exp((17.27 * t) / (t + 237.3))
+    vpd_value = vpd if vpd is not None else max(0.0, saturation_pressure * (1.0 - rh / 100.0))
     return [
         t, heating / 10.0, max(0.0, 15.0 - t) / 10.0,
         cooling / 10.0, max(0.0, t - 25.0) / 10.0, max(0.0, t - 28.0) / 10.0,
         (heating / 10.0) ** 2, (cooling / 10.0) ** 2,
-        rh / 100.0, ((rh - 60.0) / 40.0) ** 2, ap,
-        math.log1p(pr), wi / 10.0, cl / 100.0, math.log1p(sr) / 6.0,
+        rh / 100.0, ((rh - 60.0) / 40.0) ** 2,
+        at, (dp - 10.0) / 10.0, (t - dp) / 10.0, vpd_value,
+        ((pressure if pressure is not None else 1013.0) - 1013.0) / 20.0,
+        math.log1p(pr), math.log1p(liquid_rain), math.log1p(snow),
+        wi / 10.0, gust_value / 10.0, max(0.0, gust_value - wi) / 10.0,
+        math.sin(direction_radians), math.cos(direction_radians),
+        cl / 100.0, cl_low / 100.0, cl_mid / 100.0, cl_high / 100.0,
+        math.log1p(sr) / 6.0, math.log1p(dr) / 6.0, math.log1p(dfr) / 6.0,
+        math.log1p(dni_value) / 6.0, sun_hours, evap,
         (t24 - 18.0) / 10.0, (t72 - 18.0) / 10.0,
         (t - t24) / 10.0, (t - t72) / 10.0,
-        1.0 if temp is None else 0.0, 1.0 if humidity is None else 0.0,
+        1.0 if is_day is None else is_day,
+        1.0 if temp is None else 0.0,
+        1.0 if humidity is None else 0.0,
         1.0 if solar is None else 0.0,
+        1.0 if dew_point is None else 0.0,
+        1.0 if wind is None else 0.0,
     ]
-
 
 def lookup_weather(weather_map: dict[datetime, dict[str, float]], stamp: datetime) -> dict[str, float] | None:
     return weather_map.get(stamp.replace(minute=0, second=0, microsecond=0))
@@ -671,55 +753,26 @@ def standardized_predict(model: dict | None, features: list[float], fallback: fl
 
 def haida_weather_features(stamp: datetime,
                            weather_map: dict[datetime, dict[str, float]]) -> list[float]:
-    """WE_h regressors: nonlinear hourly weather and the previous-72h mean temperature."""
+    """Hourly WE regressors with nonlinear thermal response and 72-hour memory."""
     wx = lookup_weather(weather_map, stamp) or {}
     temp = finite(wx.get("temperature_2m"))
-    humidity = finite(wx.get("relative_humidity_2m"))
-    solar = finite(wx.get("shortwave_radiation"))
-    apparent = finite(wx.get("apparent_temperature"))
-    precip = finite(wx.get("precipitation"))
-    wind = finite(wx.get("wind_speed_10m"))
-    cloud = finite(wx.get("cloud_cover"))
-
     previous_temperatures = []
     for lag in range(1, 73):
         past = lookup_weather(weather_map, stamp - timedelta(hours=lag))
         past_temp = finite(past.get("temperature_2m")) if past else None
         if past_temp is not None:
             previous_temperatures.append(past_temp)
-    if len(previous_temperatures) >= 48:
-        previous_72h_mean = float(statistics.mean(previous_temperatures))
-    else:
-        previous_72h_mean = temp if temp is not None else 18.0
-
+    recent_24 = previous_temperatures[:24]
+    previous_24h_mean = float(statistics.mean(recent_24)) if len(recent_24) >= 16 else (temp if temp is not None else 18.0)
+    previous_72h_mean = float(statistics.mean(previous_temperatures)) if len(previous_temperatures) >= 48 else (temp if temp is not None else 18.0)
     t = temp if temp is not None else 18.0
-    rh = humidity if humidity is not None else 60.0
-    sunshine = max(0.0, solar if solar is not None else 0.0)
-    at = apparent if apparent is not None else t
-    # The paper compares polynomial and Gaussian weather response candidates.
-    # Keep both response shapes in this regularized WE component.
-    return [
-        1.0,
-        (t - 18.0) / 10.0,
-        ((t - 18.0) / 10.0) ** 2,
-        ((t - 18.0) / 10.0) ** 3,
+    normalized = (t - 18.0) / 10.0
+    nonlinear_temperature = [
+        1.0, normalized, normalized ** 2, normalized ** 3,
         math.exp(-(((t - 8.0) / 10.0) ** 2)),
         math.exp(-(((t - 27.0) / 10.0) ** 2)),
-        (rh - 60.0) / 40.0,
-        ((rh - 60.0) / 40.0) ** 2,
-        math.log1p(sunshine) / 6.0,
-        (math.log1p(sunshine) / 6.0) ** 2,
-        (previous_72h_mean - 18.0) / 10.0,
-        ((previous_72h_mean - 18.0) / 10.0) ** 2,
-        (at - 18.0) / 10.0,
-        math.log1p(max(0.0, precip or 0.0)),
-        (wind or 0.0) / 10.0,
-        (cloud if cloud is not None else 50.0) / 100.0,
-        1.0 if temp is None else 0.0,
-        1.0 if humidity is None else 0.0,
-        1.0 if solar is None else 0.0,
     ]
-
+    return nonlinear_temperature + weather_features(wx, previous_24h_mean, previous_72h_mean)
 
 def haida_daytype_key(stamp: datetime, holidays: set[date]) -> str:
     if stamp.date() in holidays or stamp.date() + timedelta(days=1) in holidays:
