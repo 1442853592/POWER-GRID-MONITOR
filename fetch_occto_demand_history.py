@@ -270,9 +270,11 @@ class OcctoDemandClient:
                 for match in list(re.finditer(r"areaNndHdn|areaNnd|areaSum|areaDataKnd", inline))[:8]:
                     snippets.append(re.sub(r"\s+", " ", inline[max(0, match.start()-240):match.start()+620])[:900])
                 print("[INFO] OCCTO selector inline JS: " + json.dumps(snippets, ensure_ascii=False))
-        focus = [(name, value) for name, value in parser.fields
+        # The HTML parser is local to open_download_screen(); use the
+        # parsed state retained on this client instead of that out-of-scope name.
+        focus = [(name, value) for name, value in (self.form_fields or [])
                  if any(token in name.lower() for token in ("jyyu", "area", "ajax", "request", "download", "transition", "tab"))]
-        controls = [item for item in parser.controls
+        controls = [item for item in (self.form_controls or [])
                     if any(token in item["name"].lower() for token in ("jyyu", "area", "ajax", "request", "download", "transition", "tab"))]
         print("[INFO] OCCTO selected form values: " + repr(focus))
         print("[INFO] OCCTO selectable form controls: " + json.dumps(controls, ensure_ascii=False))
