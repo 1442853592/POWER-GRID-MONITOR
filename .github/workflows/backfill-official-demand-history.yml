@@ -146,6 +146,11 @@ jobs:
           pushed=0
           for attempt in 1 2 3; do
             git fetch origin main
+            # The backfill also creates derived diagnostics outside the
+            # official archive directory. The official files are already in
+            # the commit above; discard only those unrelated working-tree
+            # mutations before rebasing the data-only commit onto latest main.
+            git reset --hard HEAD
             if git rebase origin/main && git push origin HEAD:main; then
               pushed=1
               break
