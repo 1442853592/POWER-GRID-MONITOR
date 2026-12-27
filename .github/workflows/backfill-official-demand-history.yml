@@ -1,0 +1,193 @@
+name: Backfill official 9-area demand history and refresh forecast
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backfill_official_demand_history.py"
+      - "analyze_occto_plan_demand.py"
+      - ".github/workflows/backfill-official-demand-history.yml"
+  workflow_dispatch:
+    inputs:
+      start_date:
+        description: "開始日（JST / YYYY-MM-DD）"
+        required: false
+        default: "2025-04-01"
+        type: string
+      end_date:
+        description: "終了日（空欄なら昨日）"
+        required: false
+        default: ""
+        type: string
+      max_days:
+        description: "日別CSVを1エリアあたり何日分進めるか"
+        required: false
+        default: "45"
+        type: string
+      force_refresh:
+        description: "取得済みデータも再取得する"
+        required: false
+        default: false
+        type: boolean
+  schedule:
+    - cron: "37 * * * *"
+      timezone: "Asia/Tokyo"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: backfill-official-demand-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  backfill-and-refit:
+    name: Import official actuals and refresh demand model
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      TZ: Asia/Tokyo
+      START_DATE: ${{ github.event.inputs.start_date || '2025-04-01' }}
+      END_DATE: ${{ github.event.inputs.end_date || '' }}
+      MAX_DAYS: ${{ github.event.inputs.max_days || '45' }}
+      FORCE_REFRESH: ${{ github.event.inputs.force_refresh || 'false' }}
+
+    steps:
+      - name: Checkout latest main
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          persist-credentials: true
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Test official parser, interval aggregation and OCCTO audit
+        run: |
+          python backfill_official_demand_history.py --self-test
+          python analyze_occto_plan_demand.py --self-test
+          python fetch_demand_history.py --self-test
+          python fetch_demand_forecast.py --self-test
+
+      - name: Backfill official native-resolution demand
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          args=(--start-date "$START_DATE" --max-days "$MAX_DAYS")
+          if [[ -n "$END_DATE" ]]; then
+            args+=(--end-date "$END_DATE")
+          fi
+          if [[ "$FORCE_REFRESH" == "true" ]]; then
+            args+=(--force-refresh)
+          fi
+          python backfill_official_demand_history.py "${args[@]}"
+
+      - name: Validate native archive and summarize area coverage
+        run: |
+          python - <<'PY'
+          import gzip
+          import json
+          import math
+          from pathlib import Path
+
+          expected = {"北海道", "東北", "東京", "中部", "北陸", "関西", "中国", "四国", "九州"}
+          index_path = Path("official_demand_history/index.json")
+          if not index_path.is_file():
+              raise SystemExit("公式実績アーカイブ索引が生成されていません")
+          index = json.loads(index_path.read_text(encoding="utf-8"))
+          if set(index.get("areas", {})) != expected:
+              raise SystemExit("公式実績アーカイブの9エリア索引が揃っていません")
+          total_rows = 0
+          for path in sorted(Path("official_demand_history").glob("*.json.gz")):
+              with gzip.open(path, "rt", encoding="utf-8") as handle:
+                  payload = json.load(handle)
+              for row in payload.get("records", []):
+                  if row.get("area") not in expected:
+                      raise SystemExit(f"{path}: 対象外エリアを検出しました")
+                  if row.get("recordKind") != "actual":
+                      raise SystemExit(f"{path}: 需要実績以外のレコードが混在しています")
+                  if row.get("nativeIntervalMinutes") not in (5, 30, 60):
+                      raise SystemExit(f"{path}: 観測間隔が不正です")
+                  value = row.get("demand")
+                  if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
+                      raise SystemExit(f"{path}: 需要値が不正です")
+                  total_rows += 1
+          if total_rows <= 0:
+              raise SystemExit("公式実績データがまだ1件も取得できていません")
+          print(f"公式実績アーカイブ検証OK: {total_rows:,} native rows")
+          for area in sorted(expected):
+              item = index["areas"][area]
+              print(
+                  f"[AREA] {area}: {item.get('daysWithActuals', 0)}/{item.get('targetDays', 0)} days "
+                  f"({item.get('coveragePercent', 0)}%), rows={item.get('rows', 0)}"
+              )
+          print("取得できない日付は欠損のまま保持し、補間していません。")
+          PY
+
+      - name: Rebuild OCCTO plan-versus-actual validation
+        run: python analyze_occto_plan_demand.py
+
+      - name: Refit and generate 72-hour area demand forecast
+        run: python fetch_demand_forecast.py
+
+      - name: Validate refreshed forecast and independent audit
+        run: |
+          python - <<'PY'
+          import json
+          import math
+          from pathlib import Path
+
+          forecast = json.loads(Path("demand_forecast.json").read_text(encoding="utf-8"))
+          areas = forecast.get("areas", [])
+          expected = {"北海道", "東北", "東京", "中部", "北陸", "関西", "中国", "四国", "九州"}
+          if {row.get("area") for row in areas} != expected:
+              raise SystemExit("需要予測の9エリアが揃っていません")
+          for area in areas:
+              rows = area.get("forecasts", [])
+              if len(rows) != 72:
+                  raise SystemExit(f"{area.get('area')}: 72時間予測がありません ({len(rows)})")
+              for row in rows:
+                  value = row.get("predictedDemand")
+                  if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
+                      raise SystemExit(f"{area.get('area')}: 不正な予測値")
+          audit = json.loads(Path("occto_plan_demand_analysis.json").read_text(encoding="utf-8"))
+          if audit.get("candidateSummary", {}).get("forecastIntegration") != "disabled":
+              raise SystemExit("OCCTO 02の事後比較値が教師データへ混入しています")
+          coverage = audit.get("actualCoverage", {})
+          print(
+              f"需要予測更新OK: {len(areas)}/9 areas × 72h / "
+              f"OCCTO照合 {coverage.get('matchedSamples', 0):,} intervals / "
+              f"{coverage.get('matchedDays', 0)} days"
+          )
+          PY
+
+      - name: Commit and push historical data and refreshed outputs
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          find . -type d -name "__pycache__" -prune -exec rm -rf {} +
+          git add official_demand_history/ demand_history/ occto_plan_demand_analysis.json demand_forecast.json
+          if git diff --cached --quiet; then
+            echo "アーカイブと予測結果に変更はありません。"
+            exit 0
+          fi
+          git commit -m "chore: backfill official demand and refresh forecast"
+          pushed=0
+          for attempt in 1 2 3; do
+            git fetch origin main
+            if git rebase origin/main && git push origin HEAD:main; then
+              pushed=1
+              break
+            fi
+            git rebase --abort || true
+            echo "Push競合。再試行 $attempt/3"
+            sleep $((attempt * 5))
+          done
+          if [[ "$pushed" -ne 1 ]]; then
+            echo "::error::公式需要実績と需要予測のGitHub反映に失敗しました。"
+            exit 1
+          fi
