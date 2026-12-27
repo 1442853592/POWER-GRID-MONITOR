@@ -794,10 +794,24 @@ def kyushu_actual_urls_from_html(html: str, source_page: str,
         # Never substitute the first or third download column for actuals.
         actual_cell = cells[2] if len(cells) >= 3 else ""
         hrefs = re.findall(
-            r"""(?:href|data-href|data-url|data-file|data-download)\s*=\s*["']([^"']+)["']""",
+            r"""(?:href|data-href|data-url|data-file|data-download|data-link)\s*=\s*["']([^"']+)["']""",
             actual_cell,
             re.I,
         )
+        # Some official page revisions use an onclick-driven download button
+        # instead of a normal href. Extract URLs only from the actual-demand
+        # cell so forecast and BG-plan downloads can never be substituted.
+        for handler in re.findall(r"""onclick\s*=\s*["']([^"']+)["']""", actual_cell, re.I):
+            hrefs.extend(re.findall(
+                r"""["']((?:https?://|/|\.{1,2}/)[^"']+\.csv(?:\?[^"']*)?)["']""",
+                handler,
+                re.I,
+            ))
+            hrefs.extend(re.findall(
+                r"""(22110_TSO9_0_\d{8}\.csv(?:\?[^"']*)?)""",
+                handler,
+                re.I,
+            ))
         if not hrefs:
             continue
         href = urljoin(source_page, hrefs[0].replace("&amp;", "&").replace("\\/", "/"))
@@ -1252,6 +1266,22 @@ def self_test() -> None:
     )
     assert kyushu_actual_links == {
         "20250401": "https://www.kyuden.co.jp/td_power_usages/csv/actual_20250401.csv"
+    }
+    kyushu_onclick_html = """
+    <table>
+      <tr><th>日付</th><th>予測</th><th>実績</th><th>BG計画</th></tr>
+      <tr><td>2025年4月2日</td><td><a href="/csv/forecast.csv">CSV</a></td>
+          <td><button onclick="downloadFile('/td_power_usages/csv/kouhyo/imbalance/22110_TSO9_0_20250402.csv')">CSV</button></td>
+          <td><a href="/csv/bg.csv">CSV</a></td></tr>
+    </table>
+    """
+    kyushu_onclick_links = kyushu_actual_urls_from_html(
+        kyushu_onclick_html,
+        "https://www.kyuden.co.jp/td_power_usages/jukyuHistory_202504.html",
+        {"20250402"},
+    )
+    assert kyushu_onclick_links == {
+        "20250402": "https://www.kyuden.co.jp/td_power_usages/csv/kouhyo/imbalance/22110_TSO9_0_20250402.csv"
     }
     # Do not double-count a 60-minute row when two finer 30-minute values cover the same hour.
     mixed = [
