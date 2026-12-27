@@ -204,19 +204,28 @@ def native_rows_from_csv(area: str, body: str, source_url: str, start: date, end
         if not (start <= stamp.date() <= end):
             continue
         interval = int(row.pop("_intervalMinutes", cfg.get("interval", 60)))
+        if area == "九州" and "/kouhyo/imbalance/22110_TSO9_0_" in source_url:
+            # Kyuden's historical actuals page explicitly specifies 30-minute
+            # average values; the live endpoint's default interval is hourly.
+            interval = 30
         if interval not in (5, 30, 60):
             continue
         result.append({
             "ts": stamp.strftime("%Y-%m-%d %H:%M"),
             "area": area,
             "demand": round(float(row["demand"]), 3),
-            "measurementInterval": row.get("measurementInterval") or (
-                "1時間値" if interval == 60 else f"{interval}分値"
+            "measurementInterval": (
+                f"{interval}分値" if area == "九州" and "/kouhyo/imbalance/22110_TSO9_0_" in source_url
+                else row.get("measurementInterval") or ("1時間値" if interval == 60 else f"{interval}分値")
             ),
             "nativeIntervalMinutes": interval,
             "recordKind": "actual",
             "source": source_url,
-            "sourceName": cfg["name"],
+            "sourceName": (
+                "九州電力送配電・エリア需給実績（過去30分値）"
+                if area == "九州" and "/kouhyo/imbalance/22110_TSO9_0_" in source_url
+                else cfg["name"]
+            ),
             "sourceDataUpdated": updated,
             "fetchedAt": fetched_at,
             "defaultSourceUnit": cfg["unit"],
@@ -408,8 +417,11 @@ def fetch_one_day(area: str, day: date, fetched_at: str) -> tuple[str, list[dict
     if not template:
         return "unsupported", [], None
     url = template.format(date=day.strftime("%Y%m%d"))
+    referer = official.OFFICIAL_SOURCES[area]["page"]
+    if area == "九州":
+        referer = f"https://www.kyuden.co.jp/td_power_usages/jukyuHistory_{day:%Y%m}.html"
     try:
-        body = official.download_source(url, official.OFFICIAL_SOURCES[area]["page"])
+        body = official.download_source(url, referer)
         rows = native_rows_from_csv(area, body, url, day, day, fetched_at)
         if not rows:
             return "empty", [], url
@@ -677,6 +689,19 @@ def self_test() -> None:
     )
     assert len(parsed) == 2 and parsed[0]["nativeIntervalMinutes"] == 30
     assert parsed[0]["demand"] == 100.0
+    kyushu_archive_csv = (
+        "DATE,TIME,エリア需要(万kW)\n"
+        "2025/04/01,00:00,700\n"
+        "2025/04/01,00:30,710\n"
+    )
+    kyushu_archive = native_rows_from_csv(
+        "九州", kyushu_archive_csv,
+        "https://www.kyuden.co.jp/td_power_usages/csv/kouhyo/imbalance/22110_TSO9_0_20250401.csv",
+        date(2025, 4, 1), date(2025, 4, 1), "2025-04-02T00:00+09:00"
+    )
+    assert len(kyushu_archive) == 2
+    assert all(row["nativeIntervalMinutes"] == 30 for row in kyushu_archive)
+    assert all(row["sourceName"].endswith("過去30分値）") for row in kyushu_archive)
     assert DAILY_TEMPLATES["九州"].format(date="20250401") == (
         "https://www.kyuden.co.jp/td_power_usages/csv/kouhyo/imbalance/22110_TSO9_0_20250401.csv"
     )
