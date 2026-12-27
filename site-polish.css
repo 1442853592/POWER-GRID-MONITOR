@@ -1,0 +1,337 @@
+/* PGM Control Room Polish — consistent spacing, legibility and responsive behavior.
+   Presentation-only layer: existing data bindings, IDs and interactions are preserved. */
+:root{
+  --pgm-polish-ready:1;
+  --pgm-polish-radius:13px;
+  --pgm-polish-radius-sm:9px;
+  --pgm-polish-gap:clamp(9px,1.05vw,15px);
+  --pgm-polish-shadow:0 8px 22px rgba(0,0,0,.16);
+  --pgm-polish-edge:color-mix(in srgb,var(--line) 84%,var(--text) 16%);
+}
+
+body[data-pgm-theme]{
+  text-rendering:optimizeLegibility;
+  -webkit-font-smoothing:antialiased;
+  font-kerning:normal;
+}
+
+body[data-pgm-theme] main{
+  width:100%;
+  max-width:1880px;
+  padding-top:clamp(14px,1.7vw,23px);
+  padding-bottom:clamp(32px,3.4vw,54px);
+}
+
+body[data-pgm-theme] :where(.view,.view>*,.grid2>*,.grid3>*,.panel,.adv-panel){
+  min-width:0;
+}
+
+body[data-pgm-theme] :where(.panel,.adv-panel,.imb-control-card,.imb-chart-panel,.imb-detail-panel,.pgm-command-deck){
+  border:1px solid var(--pgm-polish-edge);
+  border-radius:var(--pgm-polish-radius);
+  box-shadow:var(--pgm-polish-shadow),inset 0 1px 0 rgba(255,255,255,.025);
+  background-color:var(--panel);
+}
+
+body[data-pgm-theme] :where(.panel,.adv-panel,.imb-control-card,.imb-chart-panel,.imb-detail-panel){
+  padding:clamp(12px,1.25vw,18px);
+}
+
+body[data-pgm-theme] :where(.panel h2,.adv-panel-head h2,.imb-section-head h2,.occto-section-heading h2){
+  display:flex;
+  align-items:baseline;
+  flex-wrap:wrap;
+  gap:5px 8px;
+  margin:0 0 12px;
+  padding:0 0 9px;
+  border-bottom:1px solid color-mix(in srgb,var(--line) 78%,transparent);
+  color:var(--text);
+  font-size:clamp(13px,.92vw,15px);
+  font-weight:780;
+  line-height:1.45;
+  letter-spacing:.012em;
+}
+
+body[data-pgm-theme] :where(.panel h2 span,.adv-panel-head h2 span,.imb-section-head h2 span,.occto-section-heading h2 span){
+  margin:0;
+  color:var(--muted);
+  font-size:12px;
+  font-weight:550;
+  letter-spacing:0;
+}
+
+body[data-pgm-theme] :where(p,li,dd,dt,label,.small,.sub,.kpi-foot,.adv-hint,.adv-forecast-meta,.site-ai-meta){
+  overflow-wrap:anywhere;
+}
+
+body[data-pgm-theme] :where(.small,.kpi-foot,.adv-hint,.adv-forecast-meta,.quality-area span,.quality-chip span){
+  font-size:max(11.5px,var(--pgm-read-meta,12px));
+  line-height:1.55;
+}
+
+body[data-pgm-theme] .kpi-value{
+  font-variant-numeric:tabular-nums lining-nums;
+  letter-spacing:-.025em;
+  line-height:1.16;
+}
+
+body[data-pgm-theme] .kpi-label{
+  font-size:max(11px,var(--pgm-read-label,12px));
+  line-height:1.45;
+  font-weight:650;
+}
+
+body[data-pgm-theme] :where(.grid2,.grid3,.kpis,.adv-grid){
+  gap:var(--pgm-polish-gap);
+}
+
+body[data-pgm-theme] .view>.grid2,
+body[data-pgm-theme] .view>.grid3{
+  margin-bottom:var(--pgm-polish-gap);
+}
+
+body[data-pgm-theme] :where(button,.btn){
+  min-height:42px;
+  border-radius:9px;
+  font-weight:680;
+  letter-spacing:.005em;
+  transition:border-color .16s ease,background-color .16s ease,box-shadow .16s ease,transform .16s ease;
+  touch-action:manipulation;
+}
+
+body[data-pgm-theme] :where(button,.btn):not(:disabled):hover{
+  border-color:var(--cyan);
+  box-shadow:0 3px 12px color-mix(in srgb,var(--cyan) 12%,transparent);
+}
+
+body[data-pgm-theme] :where(button,.btn):not(:disabled):active{
+  transform:translateY(1px);
+}
+
+body[data-pgm-theme] :where(button,.btn):disabled{
+  cursor:not-allowed;
+  opacity:.55;
+  box-shadow:none;
+}
+
+body[data-pgm-theme] :where(input:not([type=checkbox]):not([type=radio]),select,textarea){
+  min-height:42px;
+  border:1px solid var(--line);
+  border-radius:9px;
+  color:var(--text);
+  background:color-mix(in srgb,var(--bg) 88%,var(--panel2));
+}
+
+body[data-pgm-theme] :where(input,select,textarea)::placeholder{
+  color:color-mix(in srgb,var(--muted) 78%,transparent);
+}
+
+body[data-pgm-theme] :where(a){
+  text-underline-offset:3px;
+}
+
+body[data-pgm-theme] :where(:focus-visible){
+  outline:2px solid var(--cyan);
+  outline-offset:3px;
+}
+
+body[data-pgm-theme] #mainTabs.tabs{
+  gap:6px;
+  padding:6px;
+  border-color:var(--pgm-polish-edge);
+  background:color-mix(in srgb,var(--bg) 94%,var(--panel2));
+  backdrop-filter:blur(14px);
+  -webkit-backdrop-filter:blur(14px);
+}
+
+body[data-pgm-theme] #mainTabs .tab{
+  min-height:44px;
+  border-radius:9px;
+  font-weight:720;
+}
+
+body[data-pgm-theme] #mainTabs .tab:not(.active):hover{
+  color:var(--text);
+  background:color-mix(in srgb,var(--cyan) 8%,var(--panel));
+}
+
+body[data-pgm-theme] table{
+  border-collapse:separate;
+  border-spacing:0;
+  font-variant-numeric:tabular-nums lining-nums;
+  line-height:1.48;
+}
+
+body[data-pgm-theme] table :where(th,td){
+  vertical-align:middle;
+  border-bottom-color:color-mix(in srgb,var(--line) 76%,transparent);
+}
+
+body[data-pgm-theme] table thead th{
+  font-weight:760;
+  letter-spacing:.012em;
+  background:color-mix(in srgb,var(--panel2) 92%,var(--cyan) 8%);
+}
+
+body[data-pgm-theme] table tbody tr:last-child td{border-bottom:0}
+
+body[data-pgm-theme] :where(.table-wrap,.table-scroll,.table-scroll-shell,.table-container,.adv-table-wrap,.occto-scroll-shell,.imb-detail-table-wrap){
+  max-width:100%;
+  overscroll-behavior-x:contain;
+  scrollbar-width:thin;
+  scrollbar-color:color-mix(in srgb,var(--cyan) 35%,var(--line)) transparent;
+}
+
+body[data-pgm-theme] :where(.table-wrap,.table-scroll,.table-scroll-shell,.table-container,.adv-table-wrap,.occto-scroll-shell) table{
+  min-width:100%;
+}
+
+body[data-pgm-theme] :where(.chart,.chart-frame,.adv-chart-frame,.imb-chart-frame,.balance-combined-chart){
+  min-width:0;
+  max-width:100%;
+}
+
+body[data-pgm-theme] canvas{
+  max-width:100%;
+}
+
+body[data-pgm-theme] :where(.status,.pill,.quality-badge,.quality-feed-badge){
+  border-radius:7px;
+  font-weight:740;
+  letter-spacing:.005em;
+}
+
+body[data-pgm-theme] .notice{
+  border-radius:11px;
+  line-height:1.65;
+}
+
+body[data-pgm-theme] .data-freshness-banner{
+  border:1px solid var(--pgm-polish-edge);
+  border-radius:12px;
+  box-shadow:var(--pgm-polish-shadow);
+}
+
+body[data-pgm-theme] footer{
+  padding:18px clamp(12px,2vw,28px);
+  line-height:1.65;
+}
+
+/* Medium-width screens: preserve useful two-column groupings without squeezing tables. */
+@media(min-width:701px) and (max-width:1120px){
+  body[data-pgm-theme] main{padding-left:16px;padding-right:16px}
+  body[data-pgm-theme] .grid3{grid-template-columns:repeat(2,minmax(0,1fr))}
+  body[data-pgm-theme] .grid2{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}
+  body[data-pgm-theme] .kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
+  body[data-pgm-theme] .panel{padding:13px}
+}
+
+/* Phones: larger tap targets, calmer density and no horizontal page overflow. */
+@media(max-width:700px){
+  html,body{max-width:100%;overflow-x:clip!important}
+  body[data-pgm-theme] main{padding:10px 10px calc(34px + var(--pgm-safe-bottom,0px))}
+  body[data-pgm-theme] main>.heading:first-child{
+    padding:14px;
+    margin-bottom:11px;
+    border-radius:13px;
+  }
+  body[data-pgm-theme] main>.heading:first-child h1{
+    font-size:clamp(20px,5.3vw,24px);
+    line-height:1.28;
+  }
+  body[data-pgm-theme] .view>.grid2,
+  body[data-pgm-theme] .view>.grid3{
+    gap:9px;
+    margin-bottom:9px;
+  }
+  body[data-pgm-theme] :where(.panel,.adv-panel,.imb-control-card,.imb-chart-panel,.imb-detail-panel,.pgm-command-deck){
+    padding:12px;
+    border-radius:11px;
+    margin-bottom:9px;
+  }
+  body[data-pgm-theme] :where(.panel h2,.adv-panel-head h2,.imb-section-head h2,.occto-section-heading h2){
+    font-size:13px;
+    margin-bottom:10px;
+    padding-bottom:8px;
+  }
+  body[data-pgm-theme] :where(.panel h2 span,.adv-panel-head h2 span){font-size:11.5px}
+  body[data-pgm-theme] :where(.small,.kpi-foot,.adv-hint,.adv-forecast-meta,.quality-area span,.quality-chip span){
+    font-size:11.5px;
+    line-height:1.55;
+  }
+  body[data-pgm-theme] .kpis{gap:8px}
+  body[data-pgm-theme] .kpis>.panel{min-height:94px;padding:10px}
+  body[data-pgm-theme] .kpi-value{font-size:clamp(20px,5.8vw,27px)}
+  body[data-pgm-theme] #mainTabs.tabs{
+    gap:5px;
+    padding:5px 9px 7px;
+  }
+  body[data-pgm-theme] #mainTabs .tab{
+    min-height:44px;
+    padding:9px 12px;
+    font-size:12px;
+  }
+  body[data-pgm-theme] :where(button,.btn){min-height:44px}
+  body[data-pgm-theme] :where(input:not([type=checkbox]):not([type=radio]),select,textarea){
+    min-height:44px;
+    font-size:16px!important;
+  }
+  body[data-pgm-theme] table{font-size:12px;line-height:1.45}
+  body[data-pgm-theme] table :where(th,td){padding:9px 8px}
+  body[data-pgm-theme] :where(.table-wrap,.table-scroll,.table-scroll-shell,.table-container,.adv-table-wrap,.occto-scroll-shell){
+    width:100%;
+    max-width:100%;
+    overflow-x:auto!important;
+    overflow-y:hidden;
+    -webkit-overflow-scrolling:touch;
+  }
+  body[data-pgm-theme] :where(.table-wrap,.table-scroll,.table-scroll-shell,.table-container,.adv-table-wrap,.occto-scroll-shell) table{
+    width:max-content;
+    min-width:100%;
+  }
+  body[data-pgm-theme] :where(.chart,.chart-frame,.adv-chart-frame,.imb-chart-frame){
+    width:100%;
+    max-width:100%;
+    overflow:hidden;
+  }
+  body[data-pgm-theme] .balance-combined-chart{height:230px}
+  body[data-pgm-theme] .balance-area-legend{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+  body[data-pgm-theme] .balance-area-key{font-size:10px;white-space:normal;overflow-wrap:anywhere}
+  body[data-pgm-theme] .quality-areas{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  body[data-pgm-theme] .source{align-items:flex-start;gap:8px}
+  body[data-pgm-theme] .site-floating-top{
+    right:10px;
+    bottom:calc(78px + var(--pgm-safe-bottom,0px));
+    width:46px;
+    height:46px;
+  }
+}
+
+@media(max-width:390px){
+  body[data-pgm-theme] main{padding-left:8px;padding-right:8px}
+  body[data-pgm-theme] .kpis>.panel{min-height:88px;padding:8px}
+  body[data-pgm-theme] .kpi-value{font-size:20px}
+  body[data-pgm-theme] #mainTabs .tab{padding-left:10px;padding-right:10px}
+  body[data-pgm-theme] .quality-areas{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+
+@media(hover:hover){
+  body[data-pgm-theme] :where(.panel,.adv-panel,.imb-control-card,.imb-chart-panel,.imb-detail-panel){
+    transition:border-color .16s ease,box-shadow .16s ease;
+  }
+  body[data-pgm-theme] :where(.panel,.adv-panel,.imb-control-card,.imb-chart-panel,.imb-detail-panel):hover{
+    border-color:color-mix(in srgb,var(--cyan) 28%,var(--line));
+    box-shadow:0 10px 25px rgba(0,0,0,.18);
+  }
+}
+
+@media(prefers-reduced-motion:reduce){
+  body[data-pgm-theme] *,
+  body[data-pgm-theme] *::before,
+  body[data-pgm-theme] *::after{
+    scroll-behavior:auto!important;
+    animation-duration:.01ms!important;
+    animation-iteration-count:1!important;
+    transition-duration:.01ms!important;
+  }
+}
