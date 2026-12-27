@@ -38,6 +38,7 @@ on:
       - "fetch_demand_history.py"
       - "fetch_occto_demand_history.py"
       - "occto_demand_history/**"
+      - "official_demand_history/**"
       - "demand-forecast.js"
       - "demand-forecast.css"
       - "weather-center.js"
@@ -96,6 +97,7 @@ jobs:
           python fetch_occto_generation.py --self-test
           python fetch_power_history.py --self-test
           python fetch_demand_history.py --self-test
+          python backfill_official_demand_history.py --self-test
           python fetch_occto_demand_history.py --self-test
           python fetch_occto_reserve.py --self-test
           python rebuild_occto_reserve_history_index.py --self-test
@@ -755,6 +757,9 @@ jobs:
         run: |
           python fetch_power_history.py
           python fetch_demand_history.py
+
+      - name: Merge official historical demand into model training history
+        run: python backfill_official_demand_history.py --rebuild-model-history-only
 
       - name: Fetch and validate OCCTO reserve-rate CSV
         shell: bash
