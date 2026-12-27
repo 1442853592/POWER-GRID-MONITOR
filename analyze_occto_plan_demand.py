@@ -9,6 +9,7 @@ adds 02 values to the measured-demand training archive or the live forecast.
 from __future__ import annotations
 
 import argparse
+import gzip
 import json
 import math
 import statistics
@@ -23,6 +24,7 @@ ROOT = Path(__file__).resolve().parent
 AREAS = ("北海道", "東北", "東京", "中部", "北陸", "関西", "中国", "四国", "九州")
 RESERVE_DIR = ROOT / "occto_reserve_history"
 POWER_HISTORY_DIR = ROOT / "power_history"
+OFFICIAL_HISTORY_DIR = ROOT / "official_demand_history"
 REPORT_PATH = ROOT / "occto_plan_demand_analysis.json"
 MIN_5MIN_SAMPLES = 4
 MIN_CALIBRATION_TRAIN_DAYS = 90
@@ -43,6 +45,14 @@ def load_json(path: Path, default: Any = None) -> Any:
     try:
         return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
+        return default
+
+
+def load_gzip_json(path: Path, default: Any = None) -> Any:
+    try:
+        with gzip.open(path, "rt", encoding="utf-8") as handle:
+            return json.load(handle)
+    except (OSError, EOFError, ValueError):
         return default
 
 
@@ -182,19 +192,31 @@ def interval_kind(value: Any) -> str:
 
 
 def load_actual_samples(root: Path, plan_dates: set[str]) -> tuple[dict, dict]:
-    """Load measured official TSO points; preserve native interval metadata."""
+    """Load official measured TSO demand, including the native historical archive.
+
+    30-minute points match the OCCTO 02 half-hour curve directly. Five-minute
+    points are averaged only when at least four observations exist in a slot.
+    One-hour points remain excluded from this half-hour comparison.
+    """
     candidates: dict[tuple[str, datetime, str], dict] = {}
     input_files = 0
     input_rows = 0
+    native_archive_files = 0
+    native_archive_rows = 0
     unsupported_one_hour = 0
+
+    sources = []
     for path in sorted((root / "power_history").glob("*.json")):
-        payload = load_json(path, {})
-        rows = payload.get("records", []) if isinstance(payload, dict) else []
-        if not isinstance(rows, list):
-            continue
-        input_files += 1
-        for row in rows:
+        sources.append((path, False))
+    for path in sorted((root / "official_demand_history").glob("*.json.gz")):
+        sources.append((path, True))
+
+    def ingest(rows: Any, is_native_archive: bool) -> None:
+        nonlocal input_rows, native_archive_rows, unsupported_one_hour
+        for row in rows if isinstance(rows, list) else []:
             input_rows += 1
+            if is_native_archive:
+                native_archive_rows += 1
             if not isinstance(row, dict) or row.get("area") not in AREAS:
                 continue
             if row.get("recordKind") not in (None, "actual"):
@@ -217,37 +239,22 @@ def load_actual_samples(root: Path, plan_dates: set[str]) -> tuple[dict, dict]:
                     "area": row["area"], "time": stamp, "demand": demand,
                     "kind": kind, "fetchedAt": fetched,
                     "sourceName": str(row.get("sourceName") or ""),
+                    "source": "official-native-archive" if is_native_archive else "power-history",
                 }
 
-    # The current official snapshot may contain fresher samples than the
-    # monthly history file. Merge by area/time/native interval, newest wins.
+    for path, is_native in sources:
+        payload = load_gzip_json(path, {}) if is_native else load_json(path, {})
+        rows = payload.get("records", []) if isinstance(payload, dict) else []
+        input_files += 1
+        if is_native:
+            native_archive_files += 1
+        ingest(rows, is_native)
+
+    # Keep current snapshot support in case it is newer than the monthly raw archive.
     current = load_json(root / "data.json", {})
     current_rows = current.get("records", []) if isinstance(current, dict) else []
-    for row in current_rows if isinstance(current_rows, list) else []:
-        input_rows += 1
-        if not isinstance(row, dict) or row.get("area") not in AREAS:
-            continue
-        if row.get("recordKind") not in (None, "actual"):
-            continue
-        stamp = parse_stamp(row.get("ts"))
-        demand = finite(row.get("demand"))
-        kind = interval_kind(row.get("measurementInterval"))
-        if kind == "60min":
-            unsupported_one_hour += 1
-            continue
-        if stamp is None or demand is None or demand <= 0 or kind not in {"5min", "30min"}:
-            continue
-        if stamp.date().isoformat() not in plan_dates and (stamp - timedelta(days=1)).date().isoformat() not in plan_dates:
-            continue
-        key = (row["area"], stamp, kind)
-        fetched = str(row.get("fetchedAt") or "")
-        previous = candidates.get(key)
-        if previous is None or fetched >= str(previous.get("fetchedAt") or ""):
-            candidates[key] = {
-                "area": row["area"], "time": stamp, "demand": demand,
-                "kind": kind, "fetchedAt": fetched,
-                "sourceName": str(row.get("sourceName") or ""),
-            }
+    ingest(current_rows, False)
+
     samples: dict[tuple[str, datetime], dict] = {}
     five_minute: dict[tuple[str, datetime], list[float]] = defaultdict(list)
     for item in candidates.values():
@@ -268,10 +275,14 @@ def load_actual_samples(root: Path, plan_dates: set[str]) -> tuple[dict, dict]:
             "demand": float(statistics.mean(values)),
             "kind": "5min-mean", "sampleCount": len(values),
             "sourceName": "5分実績の30分区間平均",
+            "source": "official-native-archive",
         }
+
     stats = {
         "sourceFiles": input_files,
         "sourceRowsExamined": input_rows,
+        "officialArchiveFiles": native_archive_files,
+        "officialArchiveRowsExamined": native_archive_rows,
         "matchedNativeIntervals": sum(1 for row in samples.values() if row.get("kind") == "30min"),
         "matchedFiveMinuteBuckets": sum(1 for row in samples.values() if row.get("kind") == "5min-mean"),
         "unsupportedOneHourRows": unsupported_one_hour,
@@ -432,6 +443,9 @@ def analyze(root: Path) -> dict:
         payload = load_json(path, {})
         if isinstance(payload, dict) and payload.get("updated"):
             latest_inputs.append(str(payload["updated"]))
+    native_index = load_json(root / "official_demand_history" / "index.json", {})
+    if isinstance(native_index, dict) and native_index.get("updatedAt"):
+        latest_inputs.append(str(native_index["updatedAt"]))
     data_payload = load_json(root / "data.json", {})
     if isinstance(data_payload, dict) and data_payload.get("updated"):
         latest_inputs.append(str(data_payload["updated"]))
@@ -466,7 +480,7 @@ def analyze(root: Path) -> dict:
         "method": {
             "timeAlignment": "OCCTOの00:30等は30分区間の終了時刻として扱い、公式実績の区間開始時刻（00:00等）へ30分戻して照合",
             "unitConversion": "OCCTO エリア需要 MW ÷ 10 = 万kW。送配電実績は既存アーカイブで正規化済みの万kWを使用",
-            "actualAggregation": "30分実績は区間開始時刻で直接照合。5分実績は区間内4点以上の算術平均。1時間値や時刻・エリアが異なる値は補間しない",
+            "actualAggregation": "公式の月別・日別ネイティブ実績アーカイブを優先的に読込。30分実績は区間開始時刻で直接照合。5分実績は区間内4点以上の算術平均。1時間値や時刻・エリアが異なる値は補間しない",
             "vintageLimitation": "日別02アーカイブは保存された更新版であり、各予測起点で公表済みだった過去の版を網羅しません。したがってこの比較は事後的な計画値・実績値の照合で、運用時点を再現した予測精度とは区別します",
             "noLookAheadClaim": "02データを現行需要の教師ラベルや実績履歴へ混ぜず、別レポートとして保持します",
         },
