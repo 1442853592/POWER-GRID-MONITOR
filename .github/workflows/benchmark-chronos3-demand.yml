@@ -42,6 +42,9 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: Check Chronos-3 benchmark Python syntax
+        run: python -m py_compile benchmark_chronos3_demand.py
+
       - name: Check current forecast benchmark readiness
         id: readiness
         shell: bash
