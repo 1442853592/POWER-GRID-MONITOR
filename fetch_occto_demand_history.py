@@ -9,6 +9,7 @@ the forecast engine gives those records precedence when timestamps overlap.
 """
 from __future__ import annotations
 
+from urllib.parse import urljoin
 import argparse
 import csv
 import gzip
