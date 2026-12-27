@@ -801,7 +801,7 @@ def kyushu_actual_urls_from_html(html: str, source_page: str,
         # Some official page revisions use an onclick-driven download button
         # instead of a normal href. Extract URLs only from the actual-demand
         # cell so forecast and BG-plan downloads can never be substituted.
-        for handler in re.findall(r"""onclick\s*=\s*["']([^"']+)["']""", actual_cell, re.I):
+        for _quote, handler in re.findall(r"""onclick\s*=\s*(["'])(.*?)\1""", actual_cell, re.I | re.S):
             hrefs.extend(re.findall(
                 r"""["']((?:https?://|/|\.{1,2}/)[^"']+\.csv(?:\?[^"']*)?)["']""",
                 handler,
