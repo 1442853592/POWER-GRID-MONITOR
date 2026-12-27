@@ -42,7 +42,7 @@ USER_AGENT = official.USER_AGENT
 MONTHLY_PAGES = {
     "北海道": "https://www.hepco.co.jp/network/con_service/public_document/supply_demand_results/index.html",
     "東京": "https://www4.tepco.co.jp/forecast/html/area_jukyu-j.html",
-    "中部": "https://powergrid.chuden.co.jp/denkiyoho/",
+    "中部": "https://powergrid.chuden.co.jp/denkiyoho/?newwindow=true",
     "北陸": "https://www.rikuden.co.jp/nw/denki-yoho/results_jyukyu.html",
     "関西": "https://www.kansai-td.co.jp/denkiyoho/area-performance/past.html",
     "中国": "https://www.energia.co.jp/nw/jukyuu/eria_jukyu.html",
@@ -287,8 +287,12 @@ def kyushu_actual_rows_from_csv(body: str, source_url: str, day: date,
         has_date = any(value.upper() == "DATE" for value in cells)
         has_start = any("時間帯_自" in value for value in cells)
         has_end = any("時間帯_至" in value for value in cells)
-        has_energy = any("エリア総需要量" in value and "kwh" in value.lower() for value in compact)
-        if has_date and has_start and has_end and has_energy:
+        has_demand_unit = any(
+            "エリア総需要量" in value
+            and any(unit in value.lower().replace(" ", "") for unit in ("kwh", "kw"))
+            for value in cells
+        )
+        if has_date and has_start and has_end and has_demand_unit:
             header_index, header = index, cells
             break
     if header_index is None:
@@ -299,8 +303,21 @@ def kyushu_actual_rows_from_csv(body: str, source_url: str, day: date,
     end_index = next(i for i, value in enumerate(header) if "時間帯_至" in value)
     demand_index = next(
         i for i, value in enumerate(header)
-        if "エリア総需要量" in value and "kwh" in value.lower().replace(" ", "")
+        if "エリア総需要量" in value
+        and any(unit in value.lower().replace(" ", "") for unit in ("kwh", "kw"))
     )
+    demand_header = header[demand_index].lower().replace(" ", "")
+    if "万kw" in demand_header:
+        source_unit = "万kW"
+        conversion_kind = "ten_thousand_kw"
+    elif "kwh" in demand_header:
+        source_unit = "kWh per interval"
+        conversion_kind = "interval_energy"
+    elif "kw" in demand_header:
+        source_unit = "kW (30-minute average)"
+        conversion_kind = "average_kw"
+    else:
+        raise RuntimeError(f"九州の需要列の単位を判定できません: {header[demand_index]}")
 
     def minutes_of_day(raw: str) -> int:
         match = re.fullmatch(r"\s*(\d{1,2}):(\d{2})(?::\d{2})?\s*", raw)
@@ -343,26 +360,34 @@ def kyushu_actual_rows_from_csv(body: str, source_url: str, day: date,
             interval = end_minute - start_minute
             if interval not in (30, 60):
                 continue
-            energy_kwh = official.parse_number(raw[demand_index])
-            if energy_kwh is None or energy_kwh <= 0:
+            raw_demand = official.parse_number(raw[demand_index])
+            if raw_demand is None or raw_demand <= 0:
                 continue
             timestamp = datetime.combine(
                 day, dt_time((start_minute // 60) % 24, start_minute % 60)
             )
-            average_kw = energy_kwh * 60.0 / interval
+            if conversion_kind == "ten_thousand_kw":
+                demand_mw10 = raw_demand
+                normalization = "header-declared 万kW; value retained"
+            elif conversion_kind == "average_kw":
+                demand_mw10 = raw_demand / 10000.0
+                normalization = "30-minute average kW / 10000 = 万kW"
+            else:
+                demand_mw10 = raw_demand * 60.0 / interval / 10000.0
+                normalization = "interval kWh × 60 / interval_minutes / 10000 = 万kW"
             result.append({
                 "ts": timestamp.strftime("%Y-%m-%d %H:%M"),
                 "area": "九州",
-                "demand": round(average_kw / 10000.0, 3),
+                "demand": round(demand_mw10, 3),
                 "measurementInterval": f"{interval}分値",
                 "nativeIntervalMinutes": interval,
                 "recordKind": "actual",
                 "source": source_url,
-                "sourceName": "九州電力送配電・エリア需給実績（区間電力量から平均需要へ換算）",
+                "sourceName": "九州電力送配電・エリア需給実績（公式30分平均需要）",
                 "sourceDataUpdated": source_updated,
                 "fetchedAt": fetched_at,
-                "defaultSourceUnit": "kWh per interval",
-                "unitNormalization": "kWh × 60 / interval_minutes / 10000 = 万kW",
+                "defaultSourceUnit": source_unit,
+                "unitNormalization": normalization,
             })
         except (TypeError, ValueError, IndexError):
             continue
@@ -988,12 +1013,12 @@ def self_test() -> None:
         "2025/04/01,00:30,110",
     ])
     assert len(official.parse_official_csv(with_newlines, "東京", now=as_of_for(date(2025, 4, 1)))) == 2
-    kyushu_csv = "\r\n".join([
+    kyushu_csv = "\\r\\n".join([
         "ファイル更新日,ファイル更新時間,対象年月日",
         "20250402,0:20:00,20250401",
-        "DATE,時間コマ,時間帯_自,時間帯_至,エリア総需要量(kWh),エリア総発電量(kWh)",
-        "20250401,1,0:00,0:30,4313000,5201000",
-        "20250401,2,0:30,1:00,4320000,5205000",
+        "DATE,時間コマ,時間帯_自,時間帯_至,エリア総需要量(kW),エリア総発電量(kW)",
+        "20250401,1,0:00,0:30,8626000,9201000",
+        "20250401,2,0:30,1:00,8640000,9205000",
     ])
     kyushu_actual = kyushu_actual_rows_from_csv(
         kyushu_csv,
@@ -1004,6 +1029,19 @@ def self_test() -> None:
     assert kyushu_actual[0]["demand"] == 862.6
     assert kyushu_actual[0]["nativeIntervalMinutes"] == 30
     assert kyushu_actual[0]["sourceDataUpdated"] == "2025-04-02T00:20:00"
+    assert kyushu_actual[0]["defaultSourceUnit"] == "kW (30-minute average)"
+
+    kyushu_kwh_csv = kyushu_csv.replace(
+        "エリア総需要量(kW),エリア総発電量(kW)",
+        "エリア総需要量(kWh),エリア総発電量(kWh)"
+    ).replace("8626000", "4313000").replace("8640000", "4320000")
+    kyushu_kwh = kyushu_actual_rows_from_csv(
+        kyushu_kwh_csv,
+        "https://www.kyuden.co.jp/td_power_usages/csv/kouhyo/imbalance/22110_TSO9_0_20250401.csv",
+        date(2025, 4, 1), "2025-04-02T00:30+09:00"
+    )
+    assert kyushu_kwh[0]["demand"] == 862.6
+    assert kyushu_kwh[0]["defaultSourceUnit"] == "kWh per interval"
     legacy_kyushu = {
         "area": "九州", "source": "https://www.kyuden.co.jp/td_power_usages/csv/kouhyo/imbalance/22110_TSO9_0_20250401.csv",
         "nativeIntervalMinutes": 60, "measurementInterval": "1時間値",
