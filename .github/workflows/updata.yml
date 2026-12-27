@@ -1217,6 +1217,13 @@ jobs:
                   raise SystemExit(f"{area.get('area')}: モデル配分の合計・値が不正です")
               validation = area.get("validation", {})
               if validation.get("status") == "validated":
+                  weather_validation = validation.get("weatherValidation")
+                  if not isinstance(weather_validation, dict) or weather_validation.get("lookAheadWeatherLeakage") is not False:
+                      raise SystemExit(f"{area.get('area')}: バックテストで将来の実気象を参照していない保証がありません")
+                  if weather_validation.get("method") != "forecast-vintage archive where available; otherwise train-only causal climatology":
+                      raise SystemExit(f"{area.get('area')}: 気象検証方式が想定外です")
+                  if not isinstance(weather_validation.get("forecastVintageFolds"), int) or not isinstance(weather_validation.get("causalClimatologyFolds"), int):
+                      raise SystemExit(f"{area.get('area')}: 気象予報履歴の検証件数が不正です")
                   if not isinstance(validation.get("folds"), int) or validation["folds"] < 1:
                       raise SystemExit(f"{area.get('area')}: ローリング検証fold数が不正です")
                   if not isinstance(validation.get("candidateMetrics"), dict) or set(validation["candidateMetrics"]) != {"calendar", "lag", "ridge", "haida"}:
