@@ -296,7 +296,7 @@ def kyushu_actual_rows_from_csv(body: str, source_url: str, day: date,
             header_index, header = index, cells
             break
     if header_index is None:
-        raise RuntimeError("九州の公式実績CSVでDATE・時間帯・エリア総需要量(kWh)の列を検出できません")
+        raise RuntimeError("九州の公式実績CSVでDATE・時間帯・エリア需要量の列を検出できません")
 
     date_index = next(i for i, value in enumerate(header) if value.strip().upper() == "DATE")
     start_index = next(i for i, value in enumerate(header) if "時間帯_自" in value)
