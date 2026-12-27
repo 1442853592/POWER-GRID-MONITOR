@@ -1434,7 +1434,7 @@ def future_weather_by_area(weather_payload: dict, area: str, now: datetime) -> d
         return {}
     models = region.get("sources", {}).get("open_meteo", {}).get("models", {})
     if not isinstance(models, dict):
-        return {}
+        models = {}
     collected: dict[datetime, dict[str, list[float]]] = defaultdict(lambda: defaultdict(list))
     for model in models.values():
         if not isinstance(model, dict) or model.get("status") != "ok":
@@ -1453,6 +1453,33 @@ def future_weather_by_area(weather_payload: dict, area: str, now: datetime) -> d
                 value = finite(row.get(field))
                 if value is not None:
                     collected[stamp][field].append(value)
+
+    # MET Norway is an independent national forecast source. Its compact feed
+    # has hourly near-term points and coarser later points; use exact timestamps
+    # only and let the numerical-model ensemble fill intervening hours.
+    met_no = region.get("sources", {}).get("met_no", {})
+    met_checked = parse_dt(met_no.get("checkedAt")) if isinstance(met_no, dict) else None
+    met_age = ((now.replace(tzinfo=None) - met_checked).total_seconds() / 3600.0
+               if met_checked else float("inf"))
+    if isinstance(met_no, dict) and met_no.get("status") == "ok" and 0 <= met_age <= 4.5:
+        for row in met_no.get("hourly", []) if isinstance(met_no.get("hourly"), list) else []:
+            if not isinstance(row, dict):
+                continue
+            stamp = parse_dt(row.get("time"))
+            if stamp is None:
+                continue
+            stamp = stamp.replace(minute=0, second=0, microsecond=0)
+            for source_field, target_field in (
+                ("temperature_2m", "temperature_2m"),
+                ("relative_humidity_2m", "relative_humidity_2m"),
+                ("wind_speed_10m", "wind_speed_10m"),
+                ("wind_direction_10m", "wind_direction_10m"),
+                ("precipitation", "precipitation"),
+                ("precipitation_probability", "precipitation_probability"),
+            ):
+                value = finite(row.get(source_field))
+                if value is not None:
+                    collected[stamp][target_field].append(value)
     result = {}
     for stamp, fields in collected.items():
         row = {field: float(statistics.median(values)) for field, values in fields.items() if values}
@@ -1483,6 +1510,10 @@ def archive_weather_forecast_vintage(weather_payload: dict, now: datetime) -> in
             for model in models.values()
             if isinstance(model, dict) and model.get("status") == "ok" and parse_dt(model.get("checkedAt"))
         ]
+        met_no = region.get("sources", {}).get("met_no", {})
+        met_issue = parse_dt(met_no.get("checkedAt")) if isinstance(met_no, dict) and met_no.get("status") == "ok" else None
+        if met_issue is not None:
+            issue_candidates.append(met_issue)
         if not issue_candidates:
             continue
         issued_at = max(issue_candidates)
