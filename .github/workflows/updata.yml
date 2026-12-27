@@ -168,7 +168,7 @@ jobs:
               "advForecastConfidence", "advForecastSummary", "advForecastTable",
               "recoveryChecks", "recoveryCheck", "recoveryHistory",
               "weatherArea", "weatherAlerts", "weatherNow", "weatherModelRows", "weatherHourly", "weatherDaily", "weatherSourceCards", "weatherLastUpdated",
-              "dfStatus", "dfAreaSelect", "dfChart", "dfRows", "dfAccuracy", "dfValidation",
+              "dfStatus", "dfAreaSelect", "dfChart", "dfRows", "dfAccuracy", "dfValidation", "dfPlanAuditStatus", "dfPlanAuditSummary", "dfPlanAuditAreas", "dfPlanAuditNote",
               "advOpsCards", "advOpsInsights", "advAreaBalanceRows", "advCommandUpdated",
               "advPanelVisibility", "advPanelOrder", "advShowAllPanels", "advBasicPanels",
           ]
@@ -276,6 +276,16 @@ jobs:
               raise SystemExit("インバランスの日付インデックスが生成されていません")
           if "imbalanceIndex?.availableDatesByArea" not in html:
               raise SystemExit("インバランスの日付選択がエリア別データに連動していません")
+          forecast_js = Path("demand-forecast.js").read_text(encoding="utf-8")
+          forecast_css = Path("demand-forecast.css").read_text(encoding="utf-8")
+          for required in ["function renderPlanAudit()", "async function loadPlanAudit()", "occto_plan_demand_analysis.json"]:
+              if required not in forecast_js:
+                  raise SystemExit(f"OCCTO 02需要照合パネルの処理がありません: {required}")
+          for required in [".df-plan-audit-panel", ".df-plan-audit-grid", ".df-plan-audit-area"]:
+              if required not in forecast_css:
+                  raise SystemExit(f"OCCTO 02需要照合パネルのスタイルがありません: {required}")
+          if "occto_plan_demand_analysis.json" not in Path("service-worker.js").read_text(encoding="utf-8"):
+              raise SystemExit("OCCTO 02需要照合レポートがPWAのデータキャッシュ対象にありません")
           if "desktop-optimization.css" not in html or "responsive-layout.css" not in html or "self-recovery.js" not in html:
               raise SystemExit("PC用表示CSS／自動復旧スクリプトの読み込みがありません")
           if not Path("desktop-optimization.css").is_file() or not Path("responsive-layout.css").is_file() or not Path("self-recovery.js").is_file():
