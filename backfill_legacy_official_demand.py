@@ -26,6 +26,7 @@ CHUGOKU_PAGE = "https://www.energia.co.jp/nw/service/retailer/data/area/index.ht
 KANSAI_PAGE = "https://www.kansai-td.co.jp/denkiyoho/area-performance/past.html"
 HOKURIKU_PAGE = "https://www.rikuden.co.jp/nw_jyukyudata/area_jisseki.html"
 KYUSHU_PAGE = "https://www.kyuden.co.jp/td_area_jukyu/jukyu.html"
+SHIKOKU_USAGE_PAGE = "https://www.yonden.co.jp/nw/denkiyoho/download.html"
 CHUBU_LEGACY_URL = "https://powergrid.chuden.co.jp/denki_yoho_content_data/areajuyo_current.csv"
 
 SOURCE_RANGES = {
@@ -36,7 +37,7 @@ SOURCE_RANGES = {
     "中国": (date(2016, 4, 1), date(2024, 3, 31)),
     "関西": (date(2016, 4, 1), date(2024, 3, 31)),
     "九州": (date(2016, 4, 1), date(2024, 3, 31)),
-    "四国": (date(2024, 4, 1), date(2025, 3, 31)),
+    "四国": (date(2016, 4, 1), date(2024, 3, 31)),
 }
 
 
@@ -104,6 +105,12 @@ def period_from_link(area: str, href: str, label: str) -> tuple[date, date] | No
     annual = re.search(r"(?:area-|kako-)(20\d{2})\.csv", href, re.I)
     if annual and area in ("東京", "中国"):
         return fiscal_year_range(int(annual.group(1)))
+
+    # Shikoku's older endpoint publishes one calendar-year CSV per year.
+    shikoku = re.search(r"juyo_shikoku_(20\d{2})\.csv", href, re.I)
+    if shikoku and area == "四国":
+        year = int(shikoku.group(1))
+        return date(year, 1, 1), date(year, 12, 31)
     return None
 
 
@@ -128,7 +135,7 @@ def fetch_actual_rows(
         referer = (
             TOKYO_PAGE if area == "東京" else CHUGOKU_PAGE if area == "中国"
             else HOKURIKU_PAGE if area == "北陸" else KYUSHU_PAGE if area == "九州"
-            else native.HOKKAIDO_QUARTER_PAGE if area == "北海道"
+            else SHIKOKU_USAGE_PAGE if area == "四国" else native.HOKKAIDO_QUARTER_PAGE if area == "北海道"
             else native.MONTHLY_PAGES.get(area, url)
         )
         raw = native.download_bytes(url, referer)
@@ -313,14 +320,23 @@ def run() -> int:
     successes += ok
     failures += bad
 
-    # Shikoku's monthly CSV archive starts in April 2024; older XLSX files are
-    # not ingested until a workbook-specific schema and interval are validated.
-    ok, bad = import_periodic_page(
-        "四国", native.MONTHLY_PAGES["四国"],
-        date(2024, 4, 1), date(2025, 3, 31), cache, index, fetched_at, 30,
+    # Shikoku's official "送電端" usage archive provides calendar-year CSVs
+    # from 2016. Parse them through the same strict actual-demand header/unit
+    # parser; keep the native 5-minute interval when declared by the file.
+    try:
+        shikoku_links = native.page_links("四国", SHIKOKU_USAGE_PAGE)
+    except Exception as exc:
+        print(f"[LEGACY-WARN] 四国: annual usage page discovery failed: {exc}")
+        shikoku_links = []
+    shikoku_archives = links_covering(
+        "四国", shikoku_links, date(2016, 4, 1), date(2024, 3, 31)
     )
-    successes += ok
-    failures += bad
+    for url, label, first, last in shikoku_archives:
+        ok, bad = import_one(
+            "四国", url, label, first, last, cache, index, fetched_at, 5
+        )
+        successes += ok
+        failures += bad
 
     native_rows = native.save_native_months(cache, fetched_at)
     model_months, model_rows = native.rebuild_model_history(fetched_at)
@@ -368,6 +384,9 @@ def self_test() -> None:
     )
     assert period_from_link("中国", "/csv/kako-2016.csv", "2016年度分") == (
         date(2016, 4, 1), date(2017, 3, 31)
+    )
+    assert period_from_link("四国", "/csv/juyo_shikoku_2016.csv", "") == (
+        date(2016, 1, 1), date(2016, 12, 31)
     )
     print("legacy official demand importer self-tests passed")
 
