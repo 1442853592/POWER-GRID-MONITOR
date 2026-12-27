@@ -223,6 +223,16 @@ def load_actual_samples(root: Path, plan_dates: set[str]) -> tuple[dict, dict]:
                 continue
             stamp = parse_stamp(row.get("ts"))
             demand = finite(row.get("demand"))
+            source_url = str(row.get("source") or row.get("sourceUrl") or "")
+            # Early Shikoku monthly imports could contain headerless MW values
+            # stored as 万kW. Correct only this source family and known range.
+            if (
+                row.get("area") == "四国"
+                and "/supply_demand/csv/eria_jukyu_" in source_url
+                and demand is not None
+                and 1000 < demand <= 10000
+            ):
+                demand = round(demand * 0.1, 3)
             kind = interval_kind(row.get("measurementInterval"))
             if kind == "60min":
                 unsupported_one_hour += 1
@@ -575,6 +585,13 @@ def self_test() -> None:
                 "demand": 110.0, "measurementInterval": "30分値",
                 "recordKind": "actual", "fetchedAt": "2026-12-24T01:00+09:00",
             })
+        # A legacy Shikoku archive row of 3,000 MW must compare as 300 万kW.
+        actual_rows.append({
+            "ts": "2026-12-24 00:00", "area": "四国",
+            "demand": 3000.0, "measurementInterval": "30分値",
+            "source": "https://www.yonden.co.jp/nw/supply_demand/csv/eria_jukyu_202612_08.csv",
+            "recordKind": "actual", "fetchedAt": "2026-12-24T02:00+09:00",
+        })
         (power / "202612.json").write_text(json.dumps({"updated": "2026-12-24T01:00+09:00", "records": actual_rows}), encoding="utf-8")
         import gzip
         native_rows = [{
@@ -589,6 +606,7 @@ def self_test() -> None:
         assert len(plan) == len(AREAS) * 3
         assert coverage["completeNineAreaDates"] == 0  # Test fixture is intentionally partial.
         actual, actual_stats = load_actual_samples(root, {"2026-12-24"})
+        assert actual[("四国", datetime(2026, 12, 24, 0, 0))]["demand"] == 300.0
         assert actual[("東京", datetime(2026, 12, 24, 0, 0))]["demand"] == 99.0
         assert actual[("東京", datetime(2026, 12, 24, 0, 30))]["demand"] == 111.0
         assert actual_stats["officialArchiveFiles"] == 1
