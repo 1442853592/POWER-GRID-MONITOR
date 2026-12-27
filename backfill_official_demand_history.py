@@ -70,6 +70,20 @@ def finite(value: Any) -> float | None:
         return None
     return number if math.isfinite(number) else None
 
+def normalize_native_row(row: dict) -> bool:
+    """Correct legacy Kyushu archive rows to the provider's documented 30m grain."""
+    source = str(row.get("source") or "")
+    if (
+        row.get("area") == "九州"
+        and "/kouhyo/imbalance/22110_TSO9_0_" in source
+        and int(row.get("nativeIntervalMinutes") or 0) == 60
+    ):
+        row["nativeIntervalMinutes"] = 30
+        row["measurementInterval"] = "30分値"
+        row["sourceName"] = "九州電力送配電・エリア需給実績（過去30分値）"
+        return True
+    return False
+
 def load_json(path: Path, default: Any = None) -> Any:
     try:
         return json.loads(path.read_text(encoding="utf-8"))
@@ -274,6 +288,7 @@ def load_native_month(month: str) -> dict[tuple[str, str], dict]:
     for row in rows if isinstance(rows, list) else []:
         if not isinstance(row, dict) or row.get("area") not in AREAS:
             continue
+        normalize_native_row(row)
         stamp = str(row.get("ts") or "")
         if len(stamp) != 16:
             continue
@@ -526,7 +541,18 @@ def rebuild_model_history(now_text: str) -> tuple[int, int]:
         payload = load_gzip_json(path, {})
         rows = payload.get("records", []) if isinstance(payload, dict) else []
         if isinstance(rows, list):
-            all_native.extend(row for row in rows if isinstance(row, dict))
+            changed = False
+            normalized = []
+            for row in rows:
+                if not isinstance(row, dict):
+                    continue
+                changed = normalize_native_row(row) or changed
+                normalized.append(row)
+            if changed:
+                payload["records"] = normalized
+                payload["updatedAt"] = now_text
+                write_gzip_atomic(path, payload)
+            all_native.extend(normalized)
     incoming = build_hourly_records(all_native)
     written_months = total_rows = 0
     for month, new_rows in incoming.items():
@@ -689,6 +715,13 @@ def self_test() -> None:
     )
     assert len(parsed) == 2 and parsed[0]["nativeIntervalMinutes"] == 30
     assert parsed[0]["demand"] == 100.0
+    legacy_kyushu = {
+        "area": "九州", "source": "https://www.kyuden.co.jp/td_power_usages/csv/kouhyo/imbalance/22110_TSO9_0_20250401.csv",
+        "nativeIntervalMinutes": 60, "measurementInterval": "1時間値",
+    }
+    assert normalize_native_row(legacy_kyushu)
+    assert legacy_kyushu["nativeIntervalMinutes"] == 30
+    assert legacy_kyushu["measurementInterval"] == "30分値"
     kyushu_archive_csv = (
         "DATE,TIME,エリア需要(万kW)\n"
         "2025/04/01,00:00,700\n"
