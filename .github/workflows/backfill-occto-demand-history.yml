@@ -11,12 +11,12 @@ on:
       max_requests:
         description: "1回の実行で取得するエリア×年の件数"
         required: false
-        default: "54"
+        default: "27"
         type: string
       start_year:
-        description: "取得開始年（直近の2025年以降を先行）"
+        description: "取得開始年（有効な過去実績は2024年以降）"
         required: false
-        default: "2019"
+        default: "2024"
         type: string
   schedule:
     - cron: "17 * * * *"
@@ -35,8 +35,8 @@ jobs:
     timeout-minutes: 90
     env:
       TZ: Asia/Tokyo
-      MAX_REQUESTS: ${{ github.event.inputs.max_requests || '54' }}
-      START_YEAR: ${{ github.event.inputs.start_year || '2019' }}
+      MAX_REQUESTS: ${{ github.event.inputs.max_requests || '27' }}
+      START_YEAR: ${{ github.event.inputs.start_year || '2024' }}
 
     steps:
       - name: Checkout latest branch
