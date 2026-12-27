@@ -376,6 +376,19 @@ class OcctoDemandClient:
         return content
 
 
+def parse_attempt_datetime(value: Any) -> datetime | None:
+    """Parse persisted error timestamps into timezone-aware JST datetimes."""
+    if value is None:
+        return None
+    try:
+        parsed = datetime.fromisoformat(str(value).strip().replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return None
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=JST)
+    return parsed.astimezone(JST)
+
+
 def parse_date(value: str) -> date | None:
     value = str(value or "").strip()
     for pattern in ("%Y/%m/%d", "%Y-%m-%d", "%Y年%m月%d日"):
@@ -584,7 +597,7 @@ def backfill(
                     continue
             previous_error = errors.get(key)
             if not force and isinstance(previous_error, dict):
-                last_attempt = parse_dt(previous_error.get("at"))
+                last_attempt = parse_attempt_datetime(previous_error.get("at"))
                 # A single unavailable/invalid area-year must not block the
                 # remaining 9-area backfill queue. Retry failed slots after
                 # 24 hours, while continuing with the next area immediately.
@@ -684,6 +697,9 @@ def run_self_test() -> None:
     )
     assert ("hkd", "01") in occto_area_fields
     assert ("areaNnd", "01") not in occto_area_fields
+    assert parse_attempt_datetime("2026-12-27T18:54:22+09:00") == datetime(2026, 12, 27, 18, 54, 22, tzinfo=JST)
+    assert parse_attempt_datetime("2026-12-27T09:54:22Z") == datetime(2026, 12, 27, 18, 54, 22, tzinfo=JST)
+    assert parse_attempt_datetime("invalid") is None
 
     sample = (
         "年月日,時間帯,北海道,東北,東京,中部,北陸,関西,中国,四国,九州\n"
