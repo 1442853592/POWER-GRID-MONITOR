@@ -278,8 +278,8 @@
       : 'バックテスト未確定：' + validationReason + '。実績が蓄積し、全72時間帯の欠損条件を満たすまでは予測値・予測幅を参考値として扱います。' + weatherValidationText);
     const summary = $('dfModelSummary');
     if (summary) {
-      const names = {calendar:'日種別・暦', lag:'前日・前週ラグ', ridge:'気象・需要回帰', haida:'灰田式24時刻回帰'};
-      const keys = ['calendar','lag','ridge','haida'];
+      const names = {calendar:'日種別・暦', lag:'前日・前週ラグ', ridge:'気象・需要回帰', haida:'灰田式24時刻回帰', lightgbm:'LightGBM決定木'};
+      const keys = ['calendar','lag','ridge','haida','lightgbm'];
       const weights = area.modelWeights || validation.ensembleWeights || {};
       const mix = keys.map((key) => names[key] + ' ' + (Number.isFinite(Number(weights[key])) ? number(Number(weights[key]) * 100, 0) + '%' : '—')).join(' / ');
       const candidates = validation.candidateMetrics || {};
