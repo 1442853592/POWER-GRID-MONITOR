@@ -137,19 +137,15 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           find . -type d -name "__pycache__" -prune -exec rm -rf {} +
-          git add official_demand_history/ demand_history/ occto_plan_demand_analysis.json
+          git add official_demand_history/
           if git diff --cached --quiet; then
             echo "公式実績アーカイブに新しい変更はありません。"
             exit 0
           fi
           git commit -m "chore: persist official demand history and validation"
-          stash_before="$(git rev-parse -q --verify refs/stash || true)"
-          git stash push --include-untracked -m "preserve generated outputs during history push"
-          stash_after="$(git rev-parse -q --verify refs/stash || true)"
-          stash_created=0
-          if [[ -n "$stash_after" && "$stash_after" != "$stash_before" ]]; then
-            stash_created=1
-          fi
+          # Keep derived demand_history and audit outputs out of this commit:
+          # the standard 5-minute updater rebuilds them from the raw archive.
+          git stash push --include-untracked -m "discard temporary derived outputs after raw archive commit" || true
           pushed=0
           for attempt in 1 2 3; do
             git fetch origin main
@@ -161,83 +157,11 @@ jobs:
             echo "履歴保存Push競合。再試行 $attempt/3"
             sleep $((attempt * 5))
           done
-          if [[ "$stash_created" -eq 1 ]]; then
-            git stash pop
-          fi
           if [[ "$pushed" -ne 1 ]]; then
             echo "::error::公式需要実績アーカイブの保存に失敗しました。"
             exit 1
           fi
 
-      - name: Refit and generate 72-hour area demand forecast
-        run: python fetch_demand_forecast.py
-
-      - name: Validate refreshed forecast and independent audit
+      - name: Hand off archive to the standard 5-minute forecast pipeline
         run: |
-          python - <<'PY'
-          import json
-          import math
-          from pathlib import Path
-
-          forecast = json.loads(Path("demand_forecast.json").read_text(encoding="utf-8"))
-          areas = forecast.get("areas", [])
-          expected = {"北海道", "東北", "東京", "中部", "北陸", "関西", "中国", "四国", "九州"}
-          if {row.get("area") for row in areas} != expected:
-              raise SystemExit("需要予測の9エリアが揃っていません")
-          for area in areas:
-              rows = area.get("forecasts", [])
-              if len(rows) != 72:
-                  raise SystemExit(f"{area.get('area')}: 72時間予測がありません ({len(rows)})")
-              for row in rows:
-                  value = row.get("predictedDemand")
-                  if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
-                      raise SystemExit(f"{area.get('area')}: 不正な予測値")
-          audit = json.loads(Path("occto_plan_demand_analysis.json").read_text(encoding="utf-8"))
-          if audit.get("candidateSummary", {}).get("forecastIntegration") != "disabled":
-              raise SystemExit("OCCTO 02の事後比較値が教師データへ混入しています")
-          coverage = audit.get("actualCoverage", {})
-          print(
-              f"需要予測更新OK: {len(areas)}/9 areas × 72h / "
-              f"OCCTO照合 {coverage.get('matchedSamples', 0):,} intervals / "
-              f"{coverage.get('matchedDays', 0)} days"
-          )
-          PY
-
-      - name: Commit and push forecast and ERA5 history
-        shell: bash
-        run: |
-          set -Eeuo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          find . -type d -name "__pycache__" -prune -exec rm -rf {} +
-          git add demand_forecast.json weather_history.json weather_history_archive/
-          if git diff --cached --quiet; then
-            echo "需要予測・気象履歴に新しい変更はありません。"
-            exit 0
-          fi
-          git commit -m "chore: refresh demand forecast and ERA5 history"
-          stash_before="$(git rev-parse -q --verify refs/stash || true)"
-          git stash push --include-untracked -m "preserve generated outputs during forecast push"
-          stash_after="$(git rev-parse -q --verify refs/stash || true)"
-          stash_created=0
-          if [[ -n "$stash_after" && "$stash_after" != "$stash_before" ]]; then
-            stash_created=1
-          fi
-          pushed=0
-          for attempt in 1 2 3; do
-            git fetch origin main
-            if git rebase origin/main && git push origin HEAD:main; then
-              pushed=1
-              break
-            fi
-            git rebase --abort || true
-            echo "Push競合。再試行 $attempt/3"
-            sleep $((attempt * 5))
-          done
-          if [[ "$stash_created" -eq 1 ]]; then
-            git stash pop
-          fi
-          if [[ "$pushed" -ne 1 ]]; then
-            echo "::error::需要予測とERA5履歴のGitHub反映に失敗しました。"
-            exit 1
-          fi
+          echo "公式のネイティブ実績を保存しました。updata.yml が公式履歴を需要履歴へ統合し、OCCTO照合と72時間需要予測を再生成します。"
