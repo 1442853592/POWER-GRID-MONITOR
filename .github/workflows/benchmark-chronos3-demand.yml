@@ -1,6 +1,11 @@
 name: Benchmark Chronos-3 for 9-area demand forecasting
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "benchmark_chronos3_demand.py"
+      - ".github/workflows/benchmark-chronos3-demand.yml"
   workflow_dispatch:
   schedule:
     - cron: "17 16 * * 0" # Monday 01:17 JST
