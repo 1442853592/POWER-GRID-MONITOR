@@ -40,9 +40,9 @@ INDEX_PATH = NATIVE_DIR / "index.json"
 USER_AGENT = official.USER_AGENT
 
 MONTHLY_PAGES = {
-    "北海道": "https://denkiyoho.hepco.co.jp/area_jukyu_download.html",
+    "北海道": "https://www.hepco.co.jp/network/con_service/public_document/supply_demand_results/index.html",
     "東京": "https://www4.tepco.co.jp/forecast/html/area_jukyu-j.html",
-    "中部": "https://powergrid.chuden.co.jp/denkiyoho/?cid=t_ma2",
+    "中部": "https://powergrid.chuden.co.jp/denkiyoho/",
     "北陸": "https://www.rikuden.co.jp/nw/denki-yoho/results_jyukyu.html",
     "関西": "https://www.kansai-td.co.jp/denkiyoho/area-performance/past.html",
     "中国": "https://www.energia.co.jp/nw/jukyuu/eria_jukyu.html",
@@ -586,8 +586,12 @@ def download_monthly_area(area: str, months: list[str], index: dict,
         errors = []
         for url in candidates:
             try:
-                body = official.download_source(url, MONTHLY_PAGES[area])
-                rows = native_rows_from_csv(area, body, url, first, last, fetched_at)
+                raw = download_bytes(url, MONTHLY_PAGES[area])
+                if zipfile.is_zipfile(__import__("io").BytesIO(raw)):
+                    rows = parse_zip_archive(area, raw, url, first, last, fetched_at)
+                else:
+                    body = official.decode_csv(raw)
+                    rows = native_rows_from_csv(area, body, url, first, last, fetched_at)
                 if not rows:
                     raise RuntimeError("対象月の需要実績レコードが0件です")
                 merge_native_rows(rows, month_cache)
@@ -752,7 +756,9 @@ def fetch_one_day(area: str, day: date, fetched_at: str,
         referer = f"https://www.kyuden.co.jp/td_power_usages/jukyuHistory_{day:%Y%m}.html"
     try:
         body = download_daily_source(url, referer)
-        if area == "九州" and "/kouhyo/imbalance/22110_TSO9_0_" in url:
+        if area == "九州":
+            # This URL was selected from the official history table's 実績 column.
+            # The parser still checks DATE/time/demand headers and unit semantics.
             rows = kyushu_actual_rows_from_csv(body, url, day, fetched_at)
         else:
             rows = native_rows_from_csv(area, body, url, day, day, fetched_at)
@@ -765,19 +771,50 @@ def fetch_one_day(area: str, day: date, fetched_at: str,
         print(f"[DAY-ERROR] {area} {day}: {type(exc).__name__}: {exc}")
         return "error", [], url
 
+def kyushu_actual_urls_from_html(html: str, source_page: str,
+                                wanted_days: set[str] | None = None) -> dict[str, str]:
+    """Select only the second (実績) CSV column from Kyushu's three-column history table."""
+    urls: dict[str, str] = {}
+    for row_html in re.findall(r"<tr\b[^>]*>(.*?)</tr\s*>", html, re.I | re.S):
+        row_text = re.sub(r"<[^>]+>", " ", row_html)
+        row_text = re.sub(r"\s+", " ", row_text).strip()
+        date_match = re.search(r"(20\d{2})年\s*0?(\d{1,2})月\s*0?(\d{1,2})日", row_text)
+        if not date_match:
+            continue
+        try:
+            day = date(int(date_match.group(1)), int(date_match.group(2)), int(date_match.group(3)))
+        except ValueError:
+            continue
+        key = day.strftime("%Y%m%d")
+        if wanted_days is not None and key not in wanted_days:
+            continue
+
+        cells = re.findall(r"<t[dh]\b[^>]*>(.*?)</t[dh]\s*>", row_html, re.I | re.S)
+        # The official table columns are date, forecast, actual, BG plan.
+        # Never substitute the first or third download column for actuals.
+        actual_cell = cells[2] if len(cells) >= 3 else ""
+        hrefs = re.findall(
+            r"""(?:href|data-href|data-url|data-file|data-download)\s*=\s*["']([^"']+)["']""",
+            actual_cell,
+            re.I,
+        )
+        if not hrefs:
+            continue
+        href = urljoin(source_page, hrefs[0].replace("&amp;", "&").replace("\\/", "/"))
+        if not href.lower().split("?", 1)[0].endswith(".csv"):
+            continue
+        if not href.lower().startswith("https://www.kyuden.co.jp/"):
+            continue
+        urls[key] = href
+    return urls
+
+
 def discover_kyushu_daily_urls(days: list[date]) -> dict[str, str]:
-    """Read official monthly history pages and linked scripts for dated actual CSV URLs."""
+    """Read Kyushu's dated official history table and select its labelled actual CSV column."""
     base = "https://www.kyuden.co.jp/td_power_usages/"
     months = sorted({day.strftime("%Y%m") for day in days})
+    wanted_days = {day.strftime("%Y%m%d") for day in days}
     urls: dict[str, str] = {}
-
-    def add_candidate(raw: str, source_page: str) -> None:
-        href = urljoin(source_page, raw.replace("\\/", "/").replace("&amp;", "&"))
-        if "/kouhyo/imbalance/22110_TSO9_0_" not in href:
-            return
-        found = re.search(r"22110_TSO9_0_(\d{8})\.csv", href)
-        if found:
-            urls[found.group(1)] = href
 
     for month in months:
         page = f"{base}jukyuHistory_{month}.html?a=" + datetime.now(JST).strftime("%Y%m%d%H%M%S")
@@ -786,44 +823,29 @@ def discover_kyushu_daily_urls(days: list[date]) -> dict[str, str]:
         except Exception as exc:
             print(f"[WARN] 九州 {month}: history page discovery failed: {exc}")
             continue
-        candidates = []
-        for attrs, _inner in re.findall(r"<a\b([^>]*)>(.*?)</a\s*>", html, re.I | re.S):
-            candidates.extend(re.findall(
-                r"""(?:href|data-href|data-url|data-file|data-download)\s*=\s*["']([^"']+)["']""",
-                attrs, re.I
-            ))
-            onclick = re.search(r"""onclick\s*=\s*["']([^"']+)["']""", attrs, re.I)
-            if onclick:
-                candidates.extend(re.findall(r"""["']([^"']+22110_TSO9_0_[^"']+)["']""", onclick.group(1)))
-        candidates.extend(re.findall(
-            r"""["']([^"']*22110_TSO9_0_\d{8}\.csv(?:\?[^"']*)?)["']""",
-            html, re.I
-        ))
-        for raw in candidates:
-            add_candidate(raw, page)
 
-        # Some Kyushu month pages load tokenized file URLs from a small JS resource.
-        script_urls = re.findall(
-            r"""<script\b[^>]*\bsrc\s*=\s*["']([^"']+)["']""", html, re.I
-        )
-        for script_url in script_urls:
-            absolute = urljoin(page, script_url.replace("&amp;", "&"))
-            if not re.search(r"(?:jukyu|demand|data|common)", absolute, re.I):
-                continue
-            try:
-                script_text = official.download_page(absolute)
-            except Exception:
-                continue
-            candidates = re.findall(
-                r"""["']([^"']*22110_TSO9_0_\d{8}\.csv(?:\?[^"']*)?)["']""",
-                script_text, re.I
+        month_urls = kyushu_actual_urls_from_html(html, page, wanted_days)
+        urls.update(month_urls)
+
+        # Some revisions load the history table from a same-origin script.
+        # Parse embedded markup with the exact same actual-column selector.
+        if not month_urls:
+            script_urls = re.findall(
+                r"""<script\b[^>]*\bsrc\s*=\s*["']([^"']+)["']""",
+                html, re.I
             )
-            for raw in candidates:
-                add_candidate(raw, absolute)
+            for script_url in script_urls:
+                absolute = urljoin(page, script_url.replace("&amp;", "&"))
+                if not re.search(r"(?:jukyu|demand|data|common)", absolute, re.I):
+                    continue
+                try:
+                    script_text = official.download_page(absolute)
+                except Exception:
+                    continue
+                urls.update(kyushu_actual_urls_from_html(script_text, absolute, wanted_days))
         count = sum(1 for key in urls if key.startswith(month))
         print(f"[DISCOVER] 九州 {month}: {count} official actual daily links")
     return urls
-
 
 def backfill_daily_areas(days: list[date], index: dict, month_cache: dict[str, dict],
                          fetched_at: str, force: bool, max_days: int) -> tuple[int, int]:
@@ -1026,26 +1048,18 @@ def run_backfill(args: argparse.Namespace) -> int:
     days = date_range(start, end)
     force = bool(args.force_refresh)
 
-    # Monthly providers: full 30-minute archives are preferred where published.
-    # Chubu is fetched separately from its official fiscal-year ZIP files.
+    # Monthly archives are preferred where official area actuals are published.
+    # Hokkaido provides monthly CSVs; Chubu provides monthly ZIPs. The shared
+    # importer detects CSV vs ZIP from downloaded bytes and validates actual
+    # rows/units/intervals using the same provider-specific parser.
     monthly_success = monthly_failures = 0
-    hokkaido_success, hokkaido_failures = download_hokkaido_archives(
-        start, end, index, month_cache, fetched_at, force
-    )
-    monthly_success += hokkaido_success
-    monthly_failures += hokkaido_failures
-    for area in ("東京", "関西", "中国", "四国"):
-        success, failures = download_monthly_area(area, months, index, month_cache, start, end, fetched_at, force)
+    for area in ("北海道", "東京", "中部", "関西", "中国", "四国"):
+        success, failures = download_monthly_area(
+            area, months, index, month_cache, start, end, fetched_at, force
+        )
         monthly_success += success
         monthly_failures += failures
 
-    # Chubu publishes annual ZIP archives; ingest each applicable fiscal year.
-    chubu_success, chubu_failures = download_chubu_archives(months, index, month_cache, start, end, fetched_at, force)
-    monthly_success += chubu_success
-    monthly_failures += chubu_failures
-
-    # Tohoku and Hokuriku are progressed through their date-addressable official CSVs.
-    # Kyushu uses only the actual TSO9 link, never the forecast or BG-plan files.
     daily_success, daily_failures = backfill_daily_areas(
         days, index, month_cache, fetched_at, force, max(1, args.max_days)
     )
@@ -1207,6 +1221,11 @@ def self_test() -> None:
     assert MONTHLY_TEMPLATES["北海道"].format(month="202504") == (
         "https://www.hepco.co.jp/network/con_service/public_document/supply_demand_results/csv/eria_jukyu_202504_01.csv"
     )
+    assert MONTHLY_PAGES["北海道"] == (
+        "https://www.hepco.co.jp/network/con_service/public_document/supply_demand_results/index.html"
+    )
+    assert month_token_matches("2026年1月 ZIP：72KB", "202601")
+    assert MONTHLY_PAGES["中部"] == "https://powergrid.chuden.co.jp/denkiyoho/"
     chubu_archive_links = [
         ("https://example.invalid/2025-04_system_supply.zip", "2025年4月 ZIP"),
         ("https://example.invalid/2025-area-demand.zip", "2025年度 ZIP"),
@@ -1218,6 +1237,22 @@ def self_test() -> None:
     assert DAILY_TEMPLATES["九州"].format(date="20250401") == (
         "https://www.kyuden.co.jp/td_power_usages/csv/kouhyo/imbalance/22110_TSO9_0_20250401.csv"
     )
+    kyushu_history_html = """
+    <table>
+      <tr><th>日付</th><th>エリア需給・発電（予測）</th><th>エリア需給・発電（実績）</th><th>エリア需給・発電（BG計画）</th></tr>
+      <tr><td>2025年4月1日</td><td><a href="/td_power_usages/csv/forecast_20250401.csv">CSV</a></td>
+          <td><a href="/td_power_usages/csv/actual_20250401.csv">CSV</a></td>
+          <td><a href="/td_power_usages/csv/bg_20250401.csv">CSV</a></td></tr>
+    </table>
+    """
+    kyushu_actual_links = kyushu_actual_urls_from_html(
+        kyushu_history_html,
+        "https://www.kyuden.co.jp/td_power_usages/jukyuHistory_202504.html",
+        {"20250401"},
+    )
+    assert kyushu_actual_links == {
+        "20250401": "https://www.kyuden.co.jp/td_power_usages/csv/actual_20250401.csv"
+    }
     # Do not double-count a 60-minute row when two finer 30-minute values cover the same hour.
     mixed = [
         {"area": "東京", "ts": "2025-04-03 00:00", "demand": 100.0,
