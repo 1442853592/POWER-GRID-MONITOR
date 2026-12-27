@@ -68,12 +68,14 @@ PROVIDERS = {
     },
 }
 HOURLY = [
-    "temperature_2m", "relative_humidity_2m", "apparent_temperature",
-    "precipitation_probability", "precipitation", "rain", "showers",
-    "weather_code", "wind_speed_10m", "wind_direction_10m", "wind_gusts_10m",
-    "cloud_cover", "cloud_cover_low", "cloud_cover_mid", "cloud_cover_high",
-    "shortwave_radiation", "direct_radiation", "diffuse_radiation",
-    "direct_normal_irradiance", "sunshine_duration", "is_day",
+    "temperature_2m", "relative_humidity_2m", "dew_point_2m",
+    "apparent_temperature", "precipitation_probability", "precipitation",
+    "rain", "showers", "snowfall", "weather_code", "pressure_msl",
+    "vapour_pressure_deficit", "wind_speed_10m", "wind_direction_10m",
+    "wind_gusts_10m", "cloud_cover", "cloud_cover_low", "cloud_cover_mid",
+    "cloud_cover_high", "et0_fao_evapotranspiration", "shortwave_radiation",
+    "direct_radiation", "diffuse_radiation", "direct_normal_irradiance",
+    "sunshine_duration", "is_day",
 ]
 DAILY = [
     "weather_code", "temperature_2m_max", "temperature_2m_min",
