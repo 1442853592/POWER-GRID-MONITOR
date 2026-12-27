@@ -45,7 +45,6 @@ MONTHLY_PAGES = {
     "関西": "https://www.kansai-td.co.jp/denkiyoho/area-performance/past.html",
     "中国": "https://www.energia.co.jp/nw/jukyuu/eria_jukyu.html",
     "四国": "https://www.yonden.co.jp/nw/supply_demand/data_download.html",
-    "九州": "https://www.kyuden.co.jp/td_area_jukyu/jukyu.html",
 }
 MONTHLY_TEMPLATES = {
     "東京": "https://www4.tepco.co.jp/forecast/html/images/eria_jukyu_{month}_03.csv",
@@ -57,9 +56,9 @@ DAILY_TEMPLATES = {
     "北海道": "https://denkiyoho.hepco.co.jp/area/data/juyo_01_{date}.csv",
     "東北": "https://setsuden.nw.tohoku-epco.co.jp/common/demand/juyo_02_{date}.csv",
     "北陸": "https://www.rikuden.co.jp/nw/denki-yoho/csv/juyo_05_{date}.csv",
+    "九州": "https://www.kyuden.co.jp/td_power_usages/csv/kouhyo/imbalance/22110_TSO9_0_{date}.csv",
 }
 DAILY_FALLBACKS = {
-    "九州": "https://www.kyuden.co.jp/td_power_usages/csv/juyo-hourly-{date}.csv",
 }
 
 def finite(value: Any) -> float | None:
@@ -364,8 +363,6 @@ def find_chubu_annual_link(year: int, links: list[tuple[str, str]]) -> str | Non
 
 def download_chubu_archives(months: list[str], index: dict, month_cache: dict[str, dict],
                             start: date, end: date, fetched_at: str, force: bool) -> tuple[int, int]:
-    if "中部" not in months and False:
-        return 0, 0
     try:
         links = page_links("中部")
     except Exception as exc:
@@ -481,15 +478,29 @@ def build_hourly_records(native_records: list[dict]) -> dict[str, list[dict]]:
         buckets[(row["area"], stamp.replace(minute=0))].append(row)
     output: dict[str, list[dict]] = defaultdict(list)
     for (area, hour), rows in buckets.items():
-        coverage = sum(int(row["nativeIntervalMinutes"]) for row in rows)
+        # Treat each source record as an interval [start, start + native minutes).
+        # Prefer the finest available resolution and never double-count overlaps
+        # such as a 60-minute record alongside two 30-minute records.
+        selected: list[dict] = []
+        occupied_until: datetime | None = None
+        for row in sorted(rows, key=lambda item: (
+            int(item["nativeIntervalMinutes"]), str(item["ts"])
+        )):
+            stamp = datetime.strptime(row["ts"], "%Y-%m-%d %H:%M")
+            interval = int(row["nativeIntervalMinutes"])
+            if occupied_until is not None and stamp < occupied_until:
+                continue
+            selected.append(row)
+            occupied_until = stamp + timedelta(minutes=interval)
+        coverage = sum(int(row["nativeIntervalMinutes"]) for row in selected)
         if coverage < 45:
             continue
-        weighted = sum(float(row["demand"]) * int(row["nativeIntervalMinutes"]) for row in rows)
+        weighted = sum(float(row["demand"]) * int(row["nativeIntervalMinutes"]) for row in selected)
         value = weighted / coverage
-        intervals = sorted({int(row["nativeIntervalMinutes"]) for row in rows})
+        intervals = sorted({int(row["nativeIntervalMinutes"]) for row in selected})
         output[hour.strftime("%Y%m")].append({
             "area": area, "time": hour.strftime("%Y-%m-%dT%H:%M"),
-            "demand": round(value, 3), "sourceSamples": len(rows),
+            "demand": round(value, 3), "sourceSamples": len(selected),
             "coverageMinutes": min(60, coverage),
             "nativeIntervals": intervals, "source": "TSO official historical archive",
         })
@@ -583,7 +594,7 @@ def run_backfill(args: argparse.Namespace) -> int:
 
     # Monthly providers: full 30-minute archives are preferred where published.
     monthly_success = monthly_failures = 0
-    for area in ("東京", "関西", "中国", "四国", "九州"):
+    for area in ("東京", "関西", "中国", "四国"):
         success, failures = download_monthly_area(area, months, index, month_cache, start, end, fetched_at, force)
         monthly_success += success
         monthly_failures += failures
@@ -593,8 +604,9 @@ def run_backfill(args: argparse.Namespace) -> int:
     monthly_success += chubu_success
     monthly_failures += chubu_failures
 
-    # Hokkaido, Tohoku and Hokuriku publish date-addressable CSVs. Continue in
-    # bounded date chunks so this workflow can resume without request storms.
+    # Hokkaido, Tohoku, Hokuriku and Kyushu publish date-addressable CSVs.
+    # Kyushu's public historical link is the actual (TSO9) dataset, not
+    # the forecast or BG-plan columns on the month page.
     daily_success, daily_failures = backfill_daily_areas(
         days, index, month_cache, fetched_at, force, max(1, args.max_days)
     )
@@ -665,13 +677,27 @@ def self_test() -> None:
     )
     assert len(parsed) == 2 and parsed[0]["nativeIntervalMinutes"] == 30
     assert parsed[0]["demand"] == 100.0
-    print("[OK] official demand backfill: parser, native intervals, hourly coverage, and no-interpolation tests")
+    assert DAILY_TEMPLATES["九州"].format(date="20250401") == (
+        "https://www.kyuden.co.jp/td_power_usages/csv/kouhyo/imbalance/22110_TSO9_0_20250401.csv"
+    )
+    # Do not double-count a 60-minute row when two finer 30-minute values cover the same hour.
+    mixed = [
+        {"area": "東京", "ts": "2025-04-03 00:00", "demand": 100.0,
+         "nativeIntervalMinutes": 60, "fetchedAt": "a"},
+        {"area": "東京", "ts": "2025-04-03 00:00", "demand": 90.0,
+         "nativeIntervalMinutes": 30, "fetchedAt": "b"},
+        {"area": "東京", "ts": "2025-04-03 00:30", "demand": 110.0,
+         "nativeIntervalMinutes": 30, "fetchedAt": "b"},
+    ]
+    mixed_hour = build_hourly_records(mixed)["202504"][0]
+    assert mixed_hour["demand"] == 100.0 and mixed_hour["coverageMinutes"] == 60
+    print("[OK] official demand backfill: parser, native intervals, hourly coverage, overlap protection, no interpolation")
 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--start-date", default=START_DATE.isoformat())
     parser.add_argument("--end-date", default=None)
-    parser.add_argument("--max-days", type=int, default=120,
+    parser.add_argument("--max-days", type=int, default=45,
                         help="日別CSVを1エリアあたり何日分進めるか（再開可能）")
     parser.add_argument("--force-refresh", action="store_true")
     parser.add_argument("--self-test", action="store_true")
