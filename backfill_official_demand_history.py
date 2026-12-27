@@ -51,6 +51,7 @@ MONTHLY_TEMPLATES = {
     "関西": "https://www.kansai-td.co.jp/interchange/denkiyoho/area-performance/eria_jukyu_{month}_06.csv",
     "中国": "https://www.energia.co.jp/nw/jukyuu/sys/eria_jukyu_{month}_07.csv",
     "四国": "https://www.yonden.co.jp/nw/supply_demand/csv/eria_jukyu_{month}_08.csv",
+    "北陸": "https://www.rikuden.co.jp/nw/denki-yoho/csv/eria_jukyu_{month}_05.csv",
 }
 DAILY_TEMPLATES = {
     "北海道": "https://denkiyoho.hepco.co.jp/area/data/juyo_01_{date}.csv",
@@ -635,7 +636,7 @@ def run_backfill(args: argparse.Namespace) -> int:
 
     # Monthly providers: full 30-minute archives are preferred where published.
     monthly_success = monthly_failures = 0
-    for area in ("東京", "関西", "中国", "四国"):
+    for area in ("東京", "中部", "北陸", "関西", "中国", "四国"):
         success, failures = download_monthly_area(area, months, index, month_cache, start, end, fetched_at, force)
         monthly_success += success
         monthly_failures += failures
@@ -741,6 +742,9 @@ def self_test() -> None:
     # Daily backfill must prioritize newest records to unlock recent-window validation.
     ordered_days = date_range(date(2025, 4, 1), date(2025, 4, 3))
     assert list(reversed(ordered_days))[0] == date(2025, 4, 3)
+    assert MONTHLY_TEMPLATES["北陸"].format(month="202504") == (
+        "https://www.rikuden.co.jp/nw/denki-yoho/csv/eria_jukyu_202504_05.csv"
+    )
     assert DAILY_TEMPLATES["九州"].format(date="20250401") == (
         "https://www.kyuden.co.jp/td_power_usages/csv/kouhyo/imbalance/22110_TSO9_0_20250401.csv"
     )
