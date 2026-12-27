@@ -116,7 +116,7 @@ jobs:
           retention-days: 90
 
       - name: Commit benchmark results
-        if: success()
+        if: steps.readiness.outputs.ready == 'true'
         shell: bash
         run: |
           set -Eeuo pipefail
