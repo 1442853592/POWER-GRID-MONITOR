@@ -1439,6 +1439,9 @@ def future_weather_by_area(weather_payload: dict, area: str, now: datetime) -> d
     for model in models.values():
         if not isinstance(model, dict) or model.get("status") != "ok":
             continue
+        model_checked = parse_dt(model.get("checkedAt"))
+        if model_checked is None or (now.replace(tzinfo=None) - model_checked).total_seconds() > WEATHER_VINTAGE_MAX_AGE_HOURS * 3600:
+            continue
         for row in model.get("hourly", []) if isinstance(model.get("hourly"), list) else []:
             if not isinstance(row, dict):
                 continue
@@ -1910,6 +1913,14 @@ def self_test() -> None:
     assert metric_check["wape"] == 10.0 and metric_check["bias"] == -5.0
     assert metric_check["smape"] is not None and metric_check["smape"] > 0
     assert haida["trainedHours"] == 24
+    extended_weather = weather_features({
+        "temperature_2m": 31.0, "relative_humidity_2m": 70.0, "dew_point_2m": 24.0,
+        "wind_speed_10m": 4.0, "wind_direction_10m": 180.0, "wind_gusts_10m": 8.0,
+        "cloud_cover_low": 30.0, "cloud_cover_mid": 50.0, "cloud_cover_high": 80.0,
+        "direct_radiation": 100.0, "diffuse_radiation": 50.0,
+        "sunshine_duration": 1800.0, "is_day": 1.0,
+    })
+    assert len(extended_weather) >= 40
     assert haida["trendForm"] in {"additive", "multiplicative"}
     assert set(haida["selectionMetrics"]) == {"additive", "multiplicative"}
 
@@ -1953,10 +1964,63 @@ def self_test() -> None:
     assert validation["baselineMetrics"]["mae"] is not None
     assert validation["skillVsCalendarMaePercent"] is not None
     assert validation["minimumFoldCount"] == 3
+    assert validation["weatherValidation"]["lookAheadWeatherLeakage"] is False
+    assert validation["weatherValidation"]["causalClimatologyFolds"] >= 1
     assert all(min(row[key] for key in ("1-24h", "25-48h", "49-72h")) >= 18
                for row in validation["foldCoverage"])
     assert all(abs(sum(row.values()) - 1.0) < 1e-6 for row in validation["weightsByRegime"].values())
     assert date(2026, 1, 1) in holiday_calendar(date(2026, 1, 1), date(2026, 1, 2))
+    holidays_2019 = holiday_calendar(date(2019, 4, 29), date(2019, 10, 23))
+    assert {date(2019, 4, 30), date(2019, 5, 1), date(2019, 5, 2), date(2019, 10, 22)}.issubset(holidays_2019)
+    holidays_2020 = holiday_calendar(date(2020, 7, 1), date(2020, 10, 31))
+    assert {date(2020, 7, 23), date(2020, 7, 24), date(2020, 8, 10)}.issubset(holidays_2020)
+    assert date(2020, 7, 20) not in holidays_2020 and date(2020, 8, 11) not in holidays_2020 and date(2020, 10, 12) not in holidays_2020
+    holidays_2021 = holiday_calendar(date(2021, 7, 1), date(2021, 10, 31))
+    assert {date(2021, 7, 22), date(2021, 7, 23), date(2021, 8, 8), date(2021, 8, 9)}.issubset(holidays_2021)
+    assert date(2021, 7, 19) not in holidays_2021 and date(2021, 8, 11) not in holidays_2021 and date(2021, 10, 11) not in holidays_2021
+    past_weather = {
+        start + timedelta(hours=i): {"temperature_2m": 10.0 + i / 24.0}
+        for i in range(24 * 30)
+    }
+    causal_origin = start + timedelta(days=30)
+    causal = causal_climatology_forecast(past_weather, causal_origin, 72)
+    assert causal and all(stamp >= causal_origin and stamp not in past_weather for stamp in causal)
+    polluted_weather = dict(past_weather)
+    polluted_weather[causal_origin] = {"temperature_2m": 999.0}
+    assert causal_climatology_forecast(polluted_weather, causal_origin, 72) == causal
+
+    # The archived forecast vintage can only be selected after its actual issue time.
+    original_root = ROOT
+    try:
+        with tempfile.TemporaryDirectory() as temp:
+            ROOT = Path(temp)
+            issue = datetime(2026, 12, 26, 12, 5)
+            wx_rows = []
+            for step in range(80):
+                target = issue.replace(minute=0) + timedelta(hours=step)
+                wx_rows.append({
+                    "time": stamp_text(target), "temperature_2m": 12.0 + step / 10.0,
+                    "relative_humidity_2m": 60.0, "apparent_temperature": 11.0 + step / 10.0,
+                    "precipitation": 0.0, "wind_speed_10m": 2.0, "cloud_cover": 40.0,
+                    "shortwave_radiation": 100.0,
+                })
+            vintage_payload = {"regions": [{
+                "area": area, "sources": {"open_meteo": {"models": {
+                    "jma_msm": {"status": "ok", "checkedAt": issue.isoformat(), "hourly": wx_rows},
+                    "ecmwf": {"status": "ok", "checkedAt": issue.isoformat(), "hourly": wx_rows},
+                }}}
+            } for area in AREAS]}
+            assert archive_weather_forecast_vintage(vintage_payload, issue + timedelta(minutes=5)) == 9
+            vintage_map = load_weather_forecast_vintages(issue + timedelta(hours=1))
+            selected = select_archived_forecast_weather(
+                "東京", issue.replace(minute=0) + timedelta(hours=2), vintage_map
+            )
+            assert selected and selected[issue.replace(minute=0) + timedelta(hours=2)]["temperature_2m"] > 12.0
+            assert not select_archived_forecast_weather(
+                "東京", issue.replace(minute=0) - timedelta(hours=1), vintage_map
+            )
+    finally:
+        ROOT = original_root
 
     # OCCTO fills the long-history gap, while the recent detailed TSO archive
     # must win for overlapping hours.
