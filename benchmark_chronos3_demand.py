@@ -151,7 +151,9 @@ def run_benchmark() -> dict:
     now = datetime.now(JST)
     forecast_payload = json.loads(FORECAST_PATH.read_text(encoding="utf-8"))
     generated_at = parse_dt(forecast_payload.get("generatedAt"))
-    if generated_at is None or (now - generated_at).total_seconds() > 24 * 3600:
+    # demand_forecast_engine.parse_dt normalizes timestamps to naive JST;
+    # compare against a naive JST clock rather than an aware datetime.
+    if generated_at is None or (now.replace(tzinfo=None) - generated_at).total_seconds() > 24 * 3600:
         raise RuntimeError("demand_forecast.json が24時間以上古いため、先に通常の需要予測を更新してください")
 
     demand_series = load_demand_series(now)
