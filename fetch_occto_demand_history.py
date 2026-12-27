@@ -718,7 +718,7 @@ def run_self_test() -> None:
          "areaNngpFrom": "2016/04/01", "areaNngpTo": "2016/12/31"},
     )
     assert ("hkd", "01") in occto_area_fields
-    assert any(item.get("id") == "hkd" for item in form.controls)
+    assert any(item.get("name") == "hkd" for item in form.controls)
     assert ("areaNnd", "01") not in occto_area_fields
     assert parse_attempt_datetime("2026-12-27T18:54:22+09:00") == datetime(2026, 12, 27, 18, 54, 22, tzinfo=JST)
     assert parse_attempt_datetime("2026-12-27T09:54:22Z") == datetime(2026, 12, 27, 18, 54, 22, tzinfo=JST)
