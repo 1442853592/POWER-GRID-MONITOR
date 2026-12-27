@@ -1,0 +1,685 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Resumable backfill of official TSO area-demand actuals from 2025-04 onward.
+
+Native 5/30/60-minute observations are retained unchanged in
+official_demand_history/YYYYMM.json.gz. A separate hourly series with explicit
+coverage is written to demand_history/ for the forecast model. No interpolation
+or OCCTO plan values are used as measured demand.
+"""
+from __future__ import annotations
+
+import argparse
+import concurrent.futures
+import gzip
+import json
+import math
+import re
+import statistics
+import tempfile
+import time
+import urllib.request
+import zipfile
+from collections import defaultdict
+from datetime import date, datetime, time as dt_time, timedelta, timezone
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.parse import urljoin
+from typing import Any
+
+import fetch_official_power as official
+
+JST = timezone(timedelta(hours=9))
+ROOT = Path(__file__).resolve().parent
+AREAS = tuple(area for area, _, _ in official.AREAS)
+START_DATE = date(2025, 4, 1)
+NATIVE_DIR = ROOT / "official_demand_history"
+MODEL_DIR = ROOT / "demand_history"
+INDEX_PATH = NATIVE_DIR / "index.json"
+USER_AGENT = official.USER_AGENT
+
+MONTHLY_PAGES = {
+    "東京": "https://www4.tepco.co.jp/forecast/html/area_jukyu-j.html",
+    "中部": "https://powergrid.chuden.co.jp/denkiyoho/",
+    "北陸": "https://www.rikuden.co.jp/nw_jyukyudata/area_jisseki.html",
+    "関西": "https://www.kansai-td.co.jp/denkiyoho/area-performance/past.html",
+    "中国": "https://www.energia.co.jp/nw/jukyuu/eria_jukyu.html",
+    "四国": "https://www.yonden.co.jp/nw/supply_demand/data_download.html",
+    "九州": "https://www.kyuden.co.jp/td_area_jukyu/jukyu.html",
+}
+MONTHLY_TEMPLATES = {
+    "東京": "https://www4.tepco.co.jp/forecast/html/images/eria_jukyu_{month}_03.csv",
+    "関西": "https://www.kansai-td.co.jp/interchange/denkiyoho/area-performance/eria_jukyu_{month}_06.csv",
+    "中国": "https://www.energia.co.jp/nw/jukyuu/sys/eria_jukyu_{month}_07.csv",
+    "四国": "https://www.yonden.co.jp/nw/supply_demand/csv/eria_jukyu_{month}_08.csv",
+}
+DAILY_TEMPLATES = {
+    "北海道": "https://denkiyoho.hepco.co.jp/area/data/juyo_01_{date}.csv",
+    "東北": "https://setsuden.nw.tohoku-epco.co.jp/common/demand/juyo_02_{date}.csv",
+    "北陸": "https://www.rikuden.co.jp/nw/denki-yoho/csv/juyo_05_{date}.csv",
+}
+DAILY_FALLBACKS = {
+    "九州": "https://www.kyuden.co.jp/td_power_usages/csv/juyo-hourly-{date}.csv",
+}
+
+def finite(value: Any) -> float | None:
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
+
+def load_json(path: Path, default: Any = None) -> Any:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return default
+
+def load_gzip_json(path: Path, default: Any = None) -> Any:
+    try:
+        with gzip.open(path, "rt", encoding="utf-8") as handle:
+            return json.load(handle)
+    except (OSError, EOFError, ValueError):
+        return default
+
+def write_json_atomic(path: Path, payload: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    content = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False) + "\n"
+    with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=path.parent, delete=False) as handle:
+        handle.write(content)
+        temp = handle.name
+    Path(temp).replace(path)
+
+def write_gzip_atomic(path: Path, payload: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    raw = (json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False) + "\n").encode("utf-8")
+    with tempfile.NamedTemporaryFile("wb", dir=path.parent, delete=False) as handle:
+        temp = handle.name
+        with gzip.GzipFile(filename="", mode="wb", fileobj=handle, mtime=0, compresslevel=9) as zipped:
+            zipped.write(raw)
+    Path(temp).replace(path)
+
+def month_keys(first: date, last: date) -> list[str]:
+    result = []
+    cursor = first.replace(day=1)
+    while cursor <= last:
+        result.append(cursor.strftime("%Y%m"))
+        cursor = (cursor.replace(day=28) + timedelta(days=4)).replace(day=1)
+    return result
+
+def date_range(first: date, last: date) -> list[date]:
+    return [first + timedelta(days=i) for i in range((last - first).days + 1)]
+
+def as_of_for(day: date) -> datetime:
+    return datetime.combine(day + timedelta(days=2), dt_time(23, 59))
+
+def fiscal_year(day: date) -> int:
+    return day.year if day.month >= 4 else day.year - 1
+
+def month_token_matches(value: str, month: str) -> bool:
+    compact = re.sub(r"\D", "", value)
+    year, number = int(month[:4]), int(month[4:])
+    if month in compact:
+        return True
+    patterns = (
+        rf"{year}年\s*0?{number}月",
+        rf"{year}[/_-]0?{number}(?:[/_-]|$)",
+        rf"{year}年度[^0-9]*0?{number}月",
+    )
+    return any(re.search(pattern, value) for pattern in patterns)
+
+def page_links(area: str) -> list[tuple[str, str]]:
+    page = MONTHLY_PAGES.get(area)
+    if not page:
+        return []
+    html = official.download_page(page)
+    found: list[tuple[str, str]] = []
+    anchors = re.findall(r"<a\b([^>]*)>(.*?)</a\s*>", html, re.I | re.S)
+    for attrs, inner in anchors:
+        match = re.search(r"""(?:href|data-href|data-url)\s*=\s*["']([^"']+)["']""", attrs, re.I)
+        if not match:
+            continue
+        label = re.sub(r"<[^>]+>", " ", inner)
+        label = re.sub(r"\s+", " ", label).strip()
+        href = urljoin(page, match.group(1).replace("&amp;", "&"))
+        if ".csv" in href.lower() or ".zip" in href.lower() or "download" in href.lower():
+            found.append((href, label))
+    # Some providers keep links inside JavaScript strings rather than anchors.
+    for raw in re.findall(r"""["']([^"']+\.(?:csv|zip)(?:\?[^"']*)?)["']""", html, re.I):
+        href = urljoin(page, raw.replace("&amp;", "&"))
+        if all(existing[0] != href for existing in found):
+            found.append((href, ""))
+    return found
+
+def monthly_url_candidates(area: str, month: str, links: list[tuple[str, str]]) -> list[str]:
+    selected = []
+    for href, label in links:
+        if month_token_matches(href, month) or month_token_matches(label, month):
+            if href not in selected:
+                selected.append(href)
+    template = MONTHLY_TEMPLATES.get(area)
+    if template:
+        fallback = template.format(month=month)
+        if fallback not in selected:
+            selected.append(fallback)
+    return selected
+
+def download_bytes(url: str, referer: str) -> bytes:
+    request = urllib.request.Request(url, headers={
+        "User-Agent": USER_AGENT,
+        "Accept": "application/zip,application/octet-stream,text/csv,*/*;q=0.8",
+        "Accept-Language": "ja-JP,ja;q=0.9,en;q=0.7",
+        "Referer": referer,
+        "Cache-Control": "no-cache",
+    })
+    last_error = None
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(request, timeout=60) as response:
+                body = response.read()
+            if not body:
+                raise RuntimeError("空のダウンロードです")
+            return body
+        except HTTPError as exc:
+            last_error = exc
+            if exc.code not in (403, 429, 500, 502, 503, 504) or attempt == 2:
+                raise
+        except (TimeoutError, OSError) as exc:
+            last_error = exc
+            if attempt == 2:
+                raise
+        time.sleep(1.5 * (attempt + 1))
+    if last_error:
+        raise last_error
+    raise RuntimeError("ダウンロードに失敗しました")
+
+def native_rows_from_csv(area: str, body: str, source_url: str, start: date, end: date,
+                         fetched_at: str) -> list[dict]:
+    parsed = official.parse_official_csv(body, area, now=as_of_for(end))
+    updated = official.extract_source_updated(body)
+    result = []
+    cfg = official.OFFICIAL_SOURCES[area]
+    for stamp, row in parsed:
+        if not (start <= stamp.date() <= end):
+            continue
+        interval = int(row.pop("_intervalMinutes", cfg.get("interval", 60)))
+        if interval not in (5, 30, 60):
+            continue
+        result.append({
+            "ts": stamp.strftime("%Y-%m-%d %H:%M"),
+            "area": area,
+            "demand": round(float(row["demand"]), 3),
+            "measurementInterval": row.get("measurementInterval") or (
+                "1時間値" if interval == 60 else f"{interval}分値"
+            ),
+            "nativeIntervalMinutes": interval,
+            "recordKind": "actual",
+            "source": source_url,
+            "sourceName": cfg["name"],
+            "sourceDataUpdated": updated,
+            "fetchedAt": fetched_at,
+            "defaultSourceUnit": cfg["unit"],
+        })
+    return result
+
+def parse_zip_archive(area: str, body: bytes, source_url: str, start: date, end: date,
+                      fetched_at: str) -> list[dict]:
+    result: list[dict] = []
+    with zipfile.ZipFile(__import__("io").BytesIO(body)) as archive:
+        names = [name for name in archive.namelist() if name.lower().endswith(".csv")]
+        if not names:
+            raise RuntimeError("年度ZIP内にCSVがありません")
+        for name in names:
+            raw = archive.read(name)
+            text = official.decode_csv(raw)
+            try:
+                result.extend(native_rows_from_csv(area, text, f"{source_url}#{name}", start, end, fetched_at))
+            except Exception as exc:
+                print(f"[WARN] {area}: ZIP内CSV解析失敗 {name}: {exc}")
+    if not result:
+        raise RuntimeError("年度ZIP内に対象期間の有効な需要実績がありません")
+    return result
+
+def read_index() -> dict:
+    payload = load_json(INDEX_PATH, {})
+    if not isinstance(payload, dict):
+        payload = {}
+    payload.setdefault("schemaVersion", 1)
+    payload.setdefault("startDate", START_DATE.isoformat())
+    payload.setdefault("areas", {})
+    payload.setdefault("monthlyStatus", {})
+    payload.setdefault("dailyStatus", {})
+    payload.setdefault("lastRun", None)
+    for area in AREAS:
+        payload["areas"].setdefault(area, {})
+        payload["monthlyStatus"].setdefault(area, {})
+        payload["dailyStatus"].setdefault(area, {})
+    return payload
+
+def load_native_month(month: str) -> dict[tuple[str, str], dict]:
+    path = NATIVE_DIR / f"{month}.json.gz"
+    payload = load_gzip_json(path, {})
+    rows = payload.get("records", []) if isinstance(payload, dict) else []
+    merged = {}
+    for row in rows if isinstance(rows, list) else []:
+        if not isinstance(row, dict) or row.get("area") not in AREAS:
+            continue
+        stamp = str(row.get("ts") or "")
+        if len(stamp) != 16:
+            continue
+        merged[(row["area"], stamp)] = dict(row)
+    return merged
+
+def merge_native_rows(incoming: list[dict], month_cache: dict[str, dict]) -> int:
+    changed = 0
+    for row in incoming:
+        month = str(row["ts"][:7]).replace("-", "")
+        cache = month_cache.setdefault(month, load_native_month(month))
+        key = (row["area"], row["ts"])
+        previous = cache.get(key)
+        new_interval = int(row.get("nativeIntervalMinutes") or 60)
+        old_interval = int((previous or {}).get("nativeIntervalMinutes") or 60)
+        if previous is None or new_interval < old_interval or (
+            new_interval == old_interval and str(row.get("fetchedAt") or "") >= str(previous.get("fetchedAt") or "")
+        ):
+            if previous != row:
+                cache[key] = row
+                changed += 1
+    return changed
+
+def save_native_months(month_cache: dict[str, dict], now_text: str) -> int:
+    written = 0
+    for month, rows in month_cache.items():
+        ordered = sorted(rows.values(), key=lambda row: (row["ts"], row["area"]))
+        payload = {
+            "schemaVersion": 1, "month": month, "updatedAt": now_text,
+            "unit": "万kW", "timeBasis": "interval_start",
+            "recordKind": "actual", "records": ordered,
+        }
+        write_gzip_atomic(NATIVE_DIR / f"{month}.json.gz", payload)
+        written += len(ordered)
+    return written
+
+def download_monthly_area(area: str, months: list[str], index: dict,
+                          month_cache: dict[str, dict], start: date, end: date,
+                          fetched_at: str, force: bool) -> tuple[int, int]:
+    if area not in MONTHLY_PAGES:
+        return 0, 0
+    try:
+        links = page_links(area)
+        print(f"[DISCOVER] {area}: {len(links)} official download links")
+    except Exception as exc:
+        links = []
+        print(f"[WARN] {area}: archive page inspection failed: {exc}")
+    successes = failures = 0
+    for month in months:
+        if not force and index["monthlyStatus"][area].get(month, {}).get("status") == "ok":
+            continue
+        first = max(start, date(int(month[:4]), int(month[4:]), 1))
+        last_day = (date(first.year, first.month, 28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
+        last = min(end, last_day)
+        candidates = monthly_url_candidates(area, month, links)
+        downloaded = False
+        errors = []
+        for url in candidates:
+            try:
+                body = official.download_source(url, MONTHLY_PAGES[area])
+                rows = native_rows_from_csv(area, body, url, first, last, fetched_at)
+                if not rows:
+                    raise RuntimeError("対象月の需要実績レコードが0件です")
+                merge_native_rows(rows, month_cache)
+                index["monthlyStatus"][area][month] = {
+                    "status": "ok", "rows": len(rows), "source": url, "fetchedAt": fetched_at,
+                }
+                print(f"[MONTH] {area} {month}: {len(rows)} rows via {url}")
+                successes += 1
+                downloaded = True
+                break
+            except Exception as exc:
+                errors.append(f"{url}: {type(exc).__name__}: {exc}")
+        if not downloaded:
+            index["monthlyStatus"][area][month] = {
+                "status": "error", "attemptedAt": fetched_at, "errors": errors[:4],
+            }
+            print(f"[MISS] {area} {month}: " + " / ".join(errors[:3]))
+            failures += 1
+    return successes, failures
+
+def find_chubu_annual_link(year: int, links: list[tuple[str, str]]) -> str | None:
+    candidates = []
+    for href, label in links:
+        text = href + " " + label
+        if str(year) not in text:
+            continue
+        if ".zip" in href.lower() or "zip" in label.lower():
+            candidates.append(href)
+    if not candidates:
+        # Links with year text but no visible extension may still be ZIP endpoints.
+        for href, label in links:
+            if str(year) in (href + " " + label) and "csv" not in href.lower():
+                candidates.append(href)
+    return candidates[0] if candidates else None
+
+def download_chubu_archives(months: list[str], index: dict, month_cache: dict[str, dict],
+                            start: date, end: date, fetched_at: str, force: bool) -> tuple[int, int]:
+    if "中部" not in months and False:
+        return 0, 0
+    try:
+        links = page_links("中部")
+    except Exception as exc:
+        print(f"[WARN] 中部: archive page inspection failed: {exc}")
+        links = []
+    years = sorted({fiscal_year(date(int(m[:4]), int(m[4:]), 1)) for m in months})
+    success = failures = 0
+    for year in years:
+        key = str(year)
+        if not force and index["monthlyStatus"]["中部"].get(key, {}).get("status") == "ok":
+            continue
+        url = find_chubu_annual_link(year, links)
+        if not url:
+            index["monthlyStatus"]["中部"][key] = {
+                "status": "error", "attemptedAt": fetched_at,
+                "errors": [f"{year}年度の公式ZIPリンクを検出できませんでした"],
+            }
+            print(f"[MISS] 中部 {year}年度: official ZIP link not found")
+            failures += 1
+            continue
+        try:
+            body = download_bytes(url, MONTHLY_PAGES["中部"])
+            fy_start = date(year, 4, 1)
+            fy_end = date(year + 1, 3, 31)
+            rows = parse_zip_archive("中部", body, url, max(start, fy_start), min(end, fy_end), fetched_at)
+            merge_native_rows(rows, month_cache)
+            index["monthlyStatus"]["中部"][key] = {
+                "status": "ok", "rows": len(rows), "source": url, "fetchedAt": fetched_at,
+            }
+            print(f"[ZIP] 中部 {year}年度: {len(rows)} rows via {url}")
+            success += 1
+        except Exception as exc:
+            index["monthlyStatus"]["中部"][key] = {
+                "status": "error", "attemptedAt": fetched_at,
+                "errors": [f"{type(exc).__name__}: {exc}"],
+            }
+            print(f"[MISS] 中部 {year}年度: {exc}")
+            failures += 1
+    return success, failures
+
+def fetch_one_day(area: str, day: date, fetched_at: str) -> tuple[str, list[dict], str | None]:
+    template = DAILY_TEMPLATES.get(area) or DAILY_FALLBACKS.get(area)
+    if not template:
+        return "unsupported", [], None
+    url = template.format(date=day.strftime("%Y%m%d"))
+    try:
+        body = official.download_source(url, official.OFFICIAL_SOURCES[area]["page"])
+        rows = native_rows_from_csv(area, body, url, day, day, fetched_at)
+        if not rows:
+            return "empty", [], url
+        return "ok", rows, url
+    except HTTPError as exc:
+        return ("not-found" if exc.code == 404 else "error"), [], url
+    except Exception as exc:
+        print(f"[DAY-ERROR] {area} {day}: {type(exc).__name__}: {exc}")
+        return "error", [], url
+
+def backfill_daily_areas(days: list[date], index: dict, month_cache: dict[str, dict],
+                         fetched_at: str, force: bool, max_days: int) -> tuple[int, int]:
+    successes = failures = 0
+    daily_areas = list(DAILY_TEMPLATES) + list(DAILY_FALLBACKS)
+    for area in daily_areas:
+        needed = [
+            day for day in days
+            if force or index["dailyStatus"][area].get(day.isoformat(), {}).get("status") not in ("ok", "not-found", "empty")
+        ][:max_days]
+        if not needed:
+            continue
+        print(f"[DAILY] {area}: {len(needed)} days queued")
+        with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+            futures = {pool.submit(fetch_one_day, area, day, fetched_at): day for day in needed}
+            for future in concurrent.futures.as_completed(futures):
+                day = futures[future]
+                try:
+                    status, rows, url = future.result()
+                except Exception as exc:
+                    status, rows, url = "error", [], None
+                    print(f"[DAY-ERROR] {area} {day}: {exc}")
+                index["dailyStatus"][area][day.isoformat()] = {
+                    "status": status, "rows": len(rows), "source": url, "checkedAt": fetched_at,
+                }
+                if rows:
+                    merge_native_rows(rows, month_cache)
+                    successes += 1
+                elif status == "error":
+                    failures += 1
+        print(f"[DAILY] {area}: success={sum(1 for day in needed if index['dailyStatus'][area].get(day.isoformat(),{}).get('status')=='ok')} / checked={len(needed)}")
+    return successes, failures
+
+def build_hourly_records(native_records: list[dict]) -> dict[str, list[dict]]:
+    best: dict[tuple[str, str], dict] = {}
+    for row in native_records:
+        area, stamp_text = row.get("area"), str(row.get("ts") or "")
+        demand = finite(row.get("demand"))
+        interval = row.get("nativeIntervalMinutes")
+        if area not in AREAS or demand is None or demand <= 0 or not isinstance(interval, int):
+            continue
+        if interval not in (5, 30, 60) or len(stamp_text) != 16:
+            continue
+        key = (area, stamp_text)
+        previous = best.get(key)
+        if previous is None or interval < int(previous["nativeIntervalMinutes"]) or (
+            interval == int(previous["nativeIntervalMinutes"])
+            and str(row.get("fetchedAt") or "") >= str(previous.get("fetchedAt") or "")
+        ):
+            best[key] = row
+    buckets: dict[tuple[str, datetime], list[dict]] = defaultdict(list)
+    for row in best.values():
+        try:
+            stamp = datetime.strptime(row["ts"], "%Y-%m-%d %H:%M")
+        except ValueError:
+            continue
+        buckets[(row["area"], stamp.replace(minute=0))].append(row)
+    output: dict[str, list[dict]] = defaultdict(list)
+    for (area, hour), rows in buckets.items():
+        coverage = sum(int(row["nativeIntervalMinutes"]) for row in rows)
+        if coverage < 45:
+            continue
+        weighted = sum(float(row["demand"]) * int(row["nativeIntervalMinutes"]) for row in rows)
+        value = weighted / coverage
+        intervals = sorted({int(row["nativeIntervalMinutes"]) for row in rows})
+        output[hour.strftime("%Y%m")].append({
+            "area": area, "time": hour.strftime("%Y-%m-%dT%H:%M"),
+            "demand": round(value, 3), "sourceSamples": len(rows),
+            "coverageMinutes": min(60, coverage),
+            "nativeIntervals": intervals, "source": "TSO official historical archive",
+        })
+    for month in output:
+        output[month].sort(key=lambda row: (row["time"], row["area"]))
+    return output
+
+def rebuild_model_history(now_text: str) -> tuple[int, int]:
+    all_native = []
+    for path in sorted(NATIVE_DIR.glob("*.json.gz")):
+        payload = load_gzip_json(path, {})
+        rows = payload.get("records", []) if isinstance(payload, dict) else []
+        if isinstance(rows, list):
+            all_native.extend(row for row in rows if isinstance(row, dict))
+    incoming = build_hourly_records(all_native)
+    written_months = total_rows = 0
+    for month, new_rows in incoming.items():
+        path = MODEL_DIR / f"{month}.json.gz"
+        old_payload = load_gzip_json(path, {}) if path.exists() else {}
+        old_rows = old_payload.get("records", []) if isinstance(old_payload, dict) else []
+        merged = {}
+        for row in old_rows if isinstance(old_rows, list) else []:
+            if not isinstance(row, dict):
+                continue
+            area = row.get("area")
+            stamp = str(row.get("time") or "")
+            demand = finite(row.get("demand"))
+            if area in AREAS and len(stamp) >= 16 and demand is not None and demand > 0:
+                merged[(area, stamp[:16])] = dict(row)
+        for row in new_rows:
+            merged[(row["area"], row["time"])] = row
+        ordered = sorted(merged.values(), key=lambda row: (row["time"], row["area"]))
+        payload = {
+            "schemaVersion": 1, "month": month, "updatedAt": now_text,
+            "unit": "万kW", "records": ordered,
+        }
+        if ordered != old_rows or old_payload.get("month") != month:
+            write_gzip_atomic(path, payload)
+            written_months += 1
+        total_rows += len(ordered)
+    return written_months, total_rows
+
+def refresh_coverage(index: dict, start: date, end: date, updated_at: str) -> None:
+    by_area: dict[str, dict] = {
+        area: {"dates": set(), "intervals": defaultdict(int), "rows": 0, "first": None, "last": None}
+        for area in AREAS
+    }
+    for path in sorted(NATIVE_DIR.glob("*.json.gz")):
+        payload = load_gzip_json(path, {})
+        rows = payload.get("records", []) if isinstance(payload, dict) else []
+        for row in rows if isinstance(rows, list) else []:
+            if not isinstance(row, dict) or row.get("area") not in by_area:
+                continue
+            try:
+                stamp = datetime.strptime(str(row.get("ts")), "%Y-%m-%d %H:%M")
+            except ValueError:
+                continue
+            if not (start <= stamp.date() <= end):
+                continue
+            item = by_area[row["area"]]
+            item["rows"] += 1
+            item["dates"].add(stamp.date().isoformat())
+            interval = str(row.get("measurementInterval") or "unknown")
+            item["intervals"][interval] += 1
+            item["first"] = min(item["first"], stamp.date().isoformat()) if item["first"] else stamp.date().isoformat()
+            item["last"] = max(item["last"], stamp.date().isoformat()) if item["last"] else stamp.date().isoformat()
+    for area, item in by_area.items():
+        index["areas"][area] = {
+            "daysWithActuals": len(item["dates"]), "rows": item["rows"],
+            "firstDate": item["first"], "lastDate": item["last"],
+            "intervals": dict(item["intervals"]),
+            "targetDays": (end - start).days + 1,
+            "coveragePercent": round(len(item["dates"]) / max(1, (end - start).days + 1) * 100, 2),
+        }
+    index["updatedAt"] = updated_at
+    index["period"] = {"start": start.isoformat(), "end": end.isoformat()}
+
+def run_backfill(args: argparse.Namespace) -> int:
+    start = date.fromisoformat(args.start_date)
+    end = date.fromisoformat(args.end_date) if args.end_date else datetime.now(JST).date() - timedelta(days=1)
+    if start < START_DATE:
+        raise SystemExit(f"開始日は {START_DATE.isoformat()} 以降にしてください")
+    if end < start:
+        raise SystemExit("終了日が開始日より前です")
+    fetched_at = datetime.now(JST).isoformat(timespec="seconds")
+    index = read_index()
+    month_cache: dict[str, dict] = {}
+    months = month_keys(start, end)
+    days = date_range(start, end)
+    force = bool(args.force_refresh)
+
+    # Monthly providers: full 30-minute archives are preferred where published.
+    monthly_success = monthly_failures = 0
+    for area in ("東京", "関西", "中国", "四国", "九州"):
+        success, failures = download_monthly_area(area, months, index, month_cache, start, end, fetched_at, force)
+        monthly_success += success
+        monthly_failures += failures
+
+    # Chubu publishes annual ZIP archives; ingest each applicable fiscal year.
+    chubu_success, chubu_failures = download_chubu_archives(months, index, month_cache, start, end, fetched_at, force)
+    monthly_success += chubu_success
+    monthly_failures += chubu_failures
+
+    # Hokkaido, Tohoku and Hokuriku publish date-addressable CSVs. Continue in
+    # bounded date chunks so this workflow can resume without request storms.
+    daily_success, daily_failures = backfill_daily_areas(
+        days, index, month_cache, fetched_at, force, max(1, args.max_days)
+    )
+
+    native_rows = save_native_months(month_cache, fetched_at)
+    model_months, model_rows = rebuild_model_history(fetched_at)
+    refresh_coverage(index, start, end, fetched_at)
+    index["lastRun"] = {
+        "fetchedAt": fetched_at, "monthlyArchivesSucceeded": monthly_success,
+        "monthlyArchiveFailures": monthly_failures, "dailyDaysSucceeded": daily_success,
+        "dailyFailures": daily_failures, "nativeRows": native_rows,
+        "modelMonthsWritten": model_months, "modelRows": model_rows,
+    }
+    write_json_atomic(INDEX_PATH, index)
+    print(
+        "[SUMMARY] official native demand: "
+        f"{sum(v['rows'] for v in index['areas'].values())} rows / "
+        f"{sum(v['daysWithActuals'] for v in index['areas'].values())} area-days / "
+        f"monthly {monthly_success} success ({monthly_failures} failures) / "
+        f"daily {daily_success} success ({daily_failures} failures) / "
+        f"model history {model_rows} hourly rows"
+    )
+    for area in AREAS:
+        item = index["areas"][area]
+        print(f"[AREA] {area}: {item['daysWithActuals']}/{item['targetDays']} days "
+              f"({item['coveragePercent']}%) rows={item['rows']} intervals={item['intervals']}")
+    # Individual providers may temporarily block downloads. Preserve the
+    # successful areas and let the scheduled rerun retry unresolved months.
+    return 0
+
+def self_test() -> None:
+    samples = [
+        {"area": "東京", "ts": "2025-04-01 00:00", "demand": 100.0,
+         "nativeIntervalMinutes": 30, "measurementInterval": "30分値", "fetchedAt": "a"},
+        {"area": "東京", "ts": "2025-04-01 00:30", "demand": 120.0,
+         "nativeIntervalMinutes": 30, "measurementInterval": "30分値", "fetchedAt": "a"},
+        {"area": "東京", "ts": "2025-04-01 01:00", "demand": 130.0,
+         "nativeIntervalMinutes": 30, "measurementInterval": "30分値", "fetchedAt": "a"},
+        {"area": "東京", "ts": "2025-04-01 01:30", "demand": 150.0,
+         "nativeIntervalMinutes": 30, "measurementInterval": "30分値", "fetchedAt": "a"},
+    ]
+    hourly = build_hourly_records(samples)
+    assert len(hourly["202504"]) == 2
+    assert hourly["202504"][0]["demand"] == 110.0
+    assert hourly["202504"][0]["coverageMinutes"] == 60
+    assert hourly["202504"][1]["demand"] == 140.0
+    # A single half-hour value is not silently promoted to a complete hourly value.
+    assert build_hourly_records(samples[:1]) == {}
+    five = []
+    for minute in range(0, 60, 5):
+        five.append({
+            "area": "北海道", "ts": f"2025-04-02 {minute // 60:02d}:{minute % 60:02d}",
+            "demand": 50.0 + minute / 10, "nativeIntervalMinutes": 5,
+            "measurementInterval": "5分値", "fetchedAt": "a",
+        })
+    hourly_five = build_hourly_records(five)
+    assert hourly_five["202504"][0]["sourceSamples"] == 12
+    assert hourly_five["202504"][0]["coverageMinutes"] == 60
+    # Parser conversion and native-interval detection use the same official parser as live data.
+    csv_text = (
+        "DATE,TIME,当日実績(30分値)(万kW)\n"
+        "2025/04/01,00:00,100\n"
+        "2025/04/01,00:30,120\n"
+    )
+    parsed = native_rows_from_csv(
+        "北海道", csv_text, "https://example.invalid/test.csv",
+        date(2025, 4, 1), date(2025, 4, 1), "2025-04-02T00:00+09:00"
+    )
+    assert len(parsed) == 2 and parsed[0]["nativeIntervalMinutes"] == 30
+    assert parsed[0]["demand"] == 100.0
+    print("[OK] official demand backfill: parser, native intervals, hourly coverage, and no-interpolation tests")
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--start-date", default=START_DATE.isoformat())
+    parser.add_argument("--end-date", default=None)
+    parser.add_argument("--max-days", type=int, default=120,
+                        help="日別CSVを1エリアあたり何日分進めるか（再開可能）")
+    parser.add_argument("--force-refresh", action="store_true")
+    parser.add_argument("--self-test", action="store_true")
+    args = parser.parse_args()
+    if args.self_test:
+        self_test()
+        return 0
+    return run_backfill(args)
+
+if __name__ == "__main__":
+    raise SystemExit(main())
