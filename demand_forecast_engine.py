@@ -22,9 +22,9 @@ from pathlib import Path
 from typing import Any
 
 try:
-    from lightgbm import LGBMRegressor
+    import lightgbm as lgb
 except ImportError:  # Local/manual runs can still fall back to the native candidates.
-    LGBMRegressor = None
+    lgb = None
 
 JST = timezone(timedelta(hours=9))
 ROOT = Path(__file__).resolve().parent
@@ -781,7 +781,7 @@ def fit_lightgbm(samples: list[dict], demand_map: dict[datetime, float],
                    weather_map: dict[datetime, dict[str, float]],
                    holidays: set[date]) -> dict | None:
     """Fit a regularized LightGBM load model on causal calendar/weather/lag features."""
-    if LGBMRegressor is None:
+    if lgb is None:
         return None
     x_rows, targets = [], []
     # Keep every fold bounded while preserving chronological coverage.
@@ -799,28 +799,34 @@ def fit_lightgbm(samples: list[dict], demand_map: dict[datetime, float],
     minimum_samples = max(300, len(x_rows[0]) * 4)
     if len(x_rows) < minimum_samples:
         return None
-    estimator = LGBMRegressor(
-        objective="regression_l1",
-        boosting_type="gbdt",
-        n_estimators=110,
-        learning_rate=0.035,
-        num_leaves=15,
-        max_depth=5,
-        min_child_samples=32,
-        subsample=0.85,
-        subsample_freq=1,
-        colsample_bytree=0.85,
-        reg_alpha=0.35,
-        reg_lambda=5.0,
-        random_state=42,
-        n_jobs=1,
-        verbosity=-1,
-        deterministic=True,
-        force_col_wise=True,
+    train_data = lgb.Dataset(x_rows, label=targets, free_raw_data=True)
+    estimator = lgb.train(
+        {
+            "objective": "regression_l1",
+            "metric": "l1",
+            "boosting_type": "gbdt",
+            "learning_rate": 0.035,
+            "num_leaves": 15,
+            "max_depth": 5,
+            "min_data_in_leaf": 32,
+            "feature_fraction": 0.85,
+            "feature_fraction_seed": 42,
+            "bagging_fraction": 0.85,
+            "bagging_freq": 1,
+            "bagging_seed": 42,
+            "lambda_l1": 0.35,
+            "lambda_l2": 5.0,
+            "verbosity": -1,
+            "num_threads": 1,
+            "deterministic": True,
+            "force_col_wise": True,
+            "seed": 42,
+        },
+        train_data,
+        num_boost_round=110,
     )
-    estimator.fit(x_rows, targets)
     return {
-        "estimator": estimator,
+        "booster": estimator,
         "trainingSamples": len(x_rows),
         "featureCount": len(x_rows[0]),
         "minimumSamples": minimum_samples,
@@ -832,13 +838,13 @@ def lightgbm_predict(model: dict | None, stamp: datetime,
                      series: dict[datetime, float],
                      weather_map: dict[datetime, dict[str, float]],
                      holidays: set[date], fallback: float) -> float:
-    if not model or model.get("estimator") is None:
+    if not model or model.get("booster") is None:
         return fallback
     vector = series_features(stamp, series, weather_map, holidays)
     if vector is None:
         return fallback
     try:
-        prediction = float(model["estimator"].predict([vector])[0])
+        prediction = float(model["booster"].predict([vector])[0])
     except (ValueError, TypeError, KeyError):
         return fallback
     return max(0.0, prediction) if math.isfinite(prediction) else fallback
