@@ -194,6 +194,45 @@ class OcctoDemandClient:
             raise RuntimeError("OCCTOの需要実績ダウンロード画面からフォーム項目を取得できません")
         self.form_fields = parser.fields
         print("[INFO] OCCTO download form fields: " + ", ".join(name for name, _value in parser.fields))
+
+        # The area selector is dynamically populated by first-party JavaScript.
+        # Capture only the relevant selector logic to make future public-form
+        # changes diagnosable without dumping unrelated page source.
+        script_urls = re.findall(
+            r"""<script\\b[^>]*\\bsrc\\s*=\\s*["']([^"']+)["']""", screen.text, re.I
+        )
+        inspected = 0
+        for script_url in script_urls:
+            absolute = urljoin(SCREEN_URL, script_url)
+            try:
+                script_response = self.session.get(absolute, timeout=self.timeout)
+                script_response.raise_for_status()
+                script_text = script_response.text
+            except Exception:
+                continue
+            if not re.search(r"(?:OCCTO|RP11|area|demand|common)", absolute + script_text[:400], re.I):
+                continue
+            positions = [
+                match.start() for match in re.finditer(
+                    r"areaNndHdn|areaNnd|areaSum|areaDataKnd|allAreaSectDwld", script_text
+                )
+            ]
+            if positions:
+                excerpts = []
+                for position in positions[:8]:
+                    excerpt = re.sub(r"\\s+", " ", script_text[max(0, position - 260):position + 620])
+                    excerpts.append(excerpt[:900])
+                print("[INFO] OCCTO selector JS " + absolute + ": " + json.dumps(excerpts, ensure_ascii=False))
+                inspected += 1
+            if inspected >= 4:
+                break
+        inline_scripts = re.findall(r"<script\\b[^>]*>(.*?)</script\\s*>", screen.text, re.I | re.S)
+        for inline in inline_scripts:
+            if re.search(r"areaNndHdn|areaNnd|areaSum|areaDataKnd", inline):
+                snippets = []
+                for match in list(re.finditer(r"areaNndHdn|areaNnd|areaSum|areaDataKnd", inline))[:8]:
+                    snippets.append(re.sub(r"\\s+", " ", inline[max(0, match.start()-240):match.start()+620])[:900])
+                print("[INFO] OCCTO selector inline JS: " + json.dumps(snippets, ensure_ascii=False))
         focus = [(name, value) for name, value in parser.fields
                  if any(token in name.lower() for token in ("jyyu", "area", "ajax", "request", "download", "transition", "tab"))]
         controls = [item for item in parser.controls
@@ -259,7 +298,28 @@ class OcctoDemandClient:
             "areaNngpFrom": start.strftime("%Y/%m/%d"),
             "areaNngpTo": end.strftime("%Y/%m/%d"),
         })
-        self._post_action(selected, "print")
+        print_body, _print_headers = self._post_action(selected, "print")
+        try:
+            print_payload = decode_json(print_body)
+            print_root = print_payload.get("root", {}) if isinstance(print_payload, dict) else {}
+            print_area_values = find_named_values(
+                print_root, {"areaNnd", "areaNndHdn", "areaNngpFrom", "areaNngpTo", "areaNngp"}
+            )
+            print_area_keys = []
+            def walk_area(value: Any, path: str = "root") -> None:
+                if isinstance(value, dict):
+                    for key, child in value.items():
+                        if any(token in str(key).lower() for token in ("area", "option", "select", "list")):
+                            print_area_keys.append((path + "." + str(key), str(child)[:500]))
+                        walk_area(child, path + "." + str(key))
+                elif isinstance(value, list):
+                    for index, child in enumerate(value[:20]):
+                        walk_area(child, path + f"[{index}]")
+            walk_area(print_root)
+            print("[INFO] OCCTO print selector values: " + json.dumps(print_area_values, ensure_ascii=False))
+            print("[INFO] OCCTO print selector structures: " + json.dumps(print_area_keys[:30], ensure_ascii=False))
+        except Exception as exc:
+            print(f"[WARN] OCCTO print selector diagnostics failed: {exc}")
         ok_body, _ok_headers = self._post_action(selected, "ok")
         payload = decode_json(ok_body)
         root = payload.get("root", {}) if isinstance(payload, dict) else {}
