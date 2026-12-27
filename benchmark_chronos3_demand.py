@@ -166,6 +166,33 @@ def run_benchmark() -> dict:
     if generated_at is None or (now.replace(tzinfo=None) - generated_at).total_seconds() > 24 * 3600:
         raise RuntimeError("demand_forecast.json が24時間以上古いため、先に通常の需要予測を更新してください")
 
+    # The baseline must be generated after the newest measured-demand archive
+    # index. Otherwise the new 2025/2026 history would be available to Chronos
+    # but absent from the deployed ensemble's rolling-origin training windows.
+    source_watermarks: dict[str, str | None] = {}
+    source_updates: list[datetime] = []
+    for source_name, index_path in (
+        ("occto", ROOT / "occto_demand_history" / "index.json"),
+        ("tso", ROOT / "official_demand_history" / "index.json"),
+    ):
+        try:
+            index_payload = json.loads(index_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            index_payload = {}
+        source_time = parse_dt(index_payload.get("updatedAt")) if isinstance(index_payload, dict) else None
+        source_watermarks[source_name] = (
+            index_payload.get("updatedAt") if isinstance(index_payload, dict) else None
+        )
+        if source_time is not None:
+            source_updates.append(source_time)
+    latest_source_update = max(source_updates) if source_updates else None
+    if latest_source_update is not None and generated_at < latest_source_update:
+        raise RuntimeError(
+            "需要実績アーカイブの更新後に基準予測が再生成されていません。"
+            f" forecast={generated_at.isoformat()} sourceIndex={latest_source_update.isoformat()}。"
+            "先に通常の9エリア需要予測更新を完了してください。"
+        )
+
     demand_series = load_demand_series(now)
     values_by_area = build_series_map(demand_series)
     forecast_areas = {row.get("area"): row for row in forecast_payload.get("areas", [])}
@@ -365,6 +392,8 @@ def run_benchmark() -> dict:
         "model": MODEL_ID,
         "modelSize": "46M parameters / 92.9 MB checkpoint",
         "device": "CPU",
+        "sourceArchiveWatermarks": source_watermarks,
+        "baselineForecastGeneratedAt": forecast_payload.get("generatedAt"),
         "status": "completed" if results else "incomplete",
         "protocol": {
             "horizonHours": HORIZON_HOURS,
