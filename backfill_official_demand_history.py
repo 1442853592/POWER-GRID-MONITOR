@@ -164,27 +164,31 @@ def page_links(area: str) -> list[tuple[str, str]]:
         return []
     html = official.download_page(page)
     found: list[tuple[str, str]] = []
+
+    def add(raw_url: str, label: str = "", base_url: str = page) -> None:
+        if not raw_url or raw_url.strip() in ("#", "/", "javascript:void(0)") or raw_url.lower().startswith("javascript:"):
+            return
+        href = urljoin(base_url, raw_url.replace("\\/", "/").replace("&amp;", "&"))
+        archive_label = bool(re.search(r"(?:20\d{2}年度|20\d{2}年|ZIP|CSV|エリア需給実績)", label, re.I))
+        if ".csv" in href.lower() or ".zip" in href.lower() or "download" in href.lower() or archive_label:
+            if all(existing[0] != href for existing in found):
+                found.append((href, label))
+
     anchors = re.findall(r"<a\b([^>]*)>(.*?)</a\s*>", html, re.I | re.S)
     for attrs, inner in anchors:
-        attr_values = re.findall(
+        label = re.sub(r"<[^>]+>", " ", inner)
+        label = re.sub(r"\s+", " ", label).strip()
+        values = re.findall(
             r"""(?:href|data-href|data-url|data-file|data-download|data-link)\s*=\s*["']([^"']+)["']""",
             attrs, re.I
         )
         onclick = re.search(r"""onclick\s*=\s*["']([^"']+)["']""", attrs, re.I)
         if onclick:
-            attr_values.extend(re.findall(r"""["']((?:https?://|/)[^"']+)["']""", onclick.group(1)))
-        label = re.sub(r"<[^>]+>", " ", inner)
-        label = re.sub(r"\s+", " ", label).strip()
-        has_archive_label = bool(re.search(r"(?:20\d{2}年度|20\d{2}年|ZIP|CSV|エリア需給実績)", label, re.I))
-        for raw_href in attr_values:
-            if not raw_href or raw_href.strip() in ("#", "/", "javascript:void(0)") or raw_href.lower().startswith("javascript:"):
-                continue
-            href = urljoin(page, raw_href.replace("&amp;", "&"))
-            if ".csv" in href.lower() or ".zip" in href.lower() or "download" in href.lower() or has_archive_label:
-                if all(existing[0] != href for existing in found):
-                    found.append((href, label))
-    # Chubu embeds some download listings inside an iframe rather than direct
-    # anchors. Inspect those official child pages too.
+            values.extend(re.findall(r"""["']((?:https?://|/)[^"']+)["']""", onclick.group(1)))
+        for value in values:
+            add(value, label)
+
+    # Some providers keep archive links in child iframe pages.
     iframe_urls = re.findall(r"""<iframe\b[^>]*\bsrc\s*=\s*["']([^"']+)["']""", html, re.I)
     for iframe_url in iframe_urls:
         child_url = urljoin(page, iframe_url.replace("&amp;", "&"))
@@ -194,15 +198,39 @@ def page_links(area: str) -> list[tuple[str, str]]:
             print(f"[WARN] {area}: iframe listing unavailable: {exc}")
             continue
         for raw in re.findall(r"""["']([^"']+\.(?:csv|zip)(?:\?[^"']*)?)["']""", child_html, re.I):
-            href = urljoin(child_url, raw.replace("&amp;", "&"))
-            if all(existing[0] != href for existing in found):
-                found.append((href, ""))
-    # Some providers keep links inside JavaScript strings rather than anchors.
+            add(raw, "", child_url)
+        for attrs, inner in re.findall(r"<a\b([^>]*)>(.*?)</a\s*>", child_html, re.I | re.S):
+            label = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", inner)).strip()
+            for raw in re.findall(
+                r"""(?:href|data-href|data-url|data-file|data-download)\s*=\s*["']([^"']+)["']""",
+                attrs, re.I
+            ):
+                add(raw, label, child_url)
+
+    # Links can also be embedded in inline JavaScript.
     for raw in re.findall(r"""["']([^"']+\.(?:csv|zip)(?:\?[^"']*)?)["']""", html, re.I):
-        href = urljoin(page, raw.replace("&amp;", "&"))
-        if all(existing[0] != href for existing in found):
-            found.append((href, ""))
+        add(raw)
+
+    if area == "中部":
+        # Chubu's archive selector is dynamically rendered. Inspect relevant
+        # first-party script assets as the HTML itself may contain no ZIP links.
+        script_urls = re.findall(
+            r"""<script\b[^>]*\bsrc\s*=\s*["']([^"']+)["']""", html, re.I
+        )
+        for script_url in script_urls:
+            absolute = urljoin(page, script_url.replace("&amp;", "&"))
+            if not re.search(r"(?:denki|yoh|power|demand|data|common)", absolute, re.I):
+                continue
+            try:
+                script_text = official.download_page(absolute)
+            except Exception as exc:
+                print(f"[WARN] 中部: script discovery unavailable {absolute}: {exc}")
+                continue
+            for raw in re.findall(r"""["']([^"']+\.(?:csv|zip)(?:\?[^"']*)?)["']""", script_text, re.I):
+                add(raw, "", absolute)
+    print(f"[DISCOVER] {area}: {len(found)} official archive links")
     return found
+
 
 def monthly_url_candidates(area: str, month: str, links: list[tuple[str, str]]) -> list[str]:
     selected = []
@@ -509,10 +537,19 @@ def fetch_one_day(area: str, day: date, fetched_at: str,
         return "error", [], url
 
 def discover_kyushu_daily_urls(days: list[date]) -> dict[str, str]:
-    """Read the official month pages so the date-specific CSV token is retained."""
+    """Read official monthly history pages and linked scripts for dated actual CSV URLs."""
     base = "https://www.kyuden.co.jp/td_power_usages/"
     months = sorted({day.strftime("%Y%m") for day in days})
     urls: dict[str, str] = {}
+
+    def add_candidate(raw: str, source_page: str) -> None:
+        href = urljoin(source_page, raw.replace("\\/", "/").replace("&amp;", "&"))
+        if "/kouhyo/imbalance/22110_TSO9_0_" not in href:
+            return
+        found = re.search(r"22110_TSO9_0_(\d{8})\.csv", href)
+        if found:
+            urls[found.group(1)] = href
+
     for month in months:
         page = f"{base}jukyuHistory_{month}.html"
         try:
@@ -520,20 +557,40 @@ def discover_kyushu_daily_urls(days: list[date]) -> dict[str, str]:
         except Exception as exc:
             print(f"[WARN] 九州 {month}: history page discovery failed: {exc}")
             continue
-        anchors = re.findall(r"<a\b([^>]*)>(.*?)</a\s*>", html, re.I | re.S)
-        for attrs, _inner in anchors:
-            match = re.search(
-                r"""(?:href|data-href|data-url|data-file|onclick)\s*=\s*["']([^"']+)["']""",
+        candidates = []
+        for attrs, _inner in re.findall(r"<a\b([^>]*)>(.*?)</a\s*>", html, re.I | re.S):
+            candidates.extend(re.findall(
+                r"""(?:href|data-href|data-url|data-file|data-download)\s*=\s*["']([^"']+)["']""",
                 attrs, re.I
+            ))
+            onclick = re.search(r"""onclick\s*=\s*["']([^"']+)["']""", attrs, re.I)
+            if onclick:
+                candidates.extend(re.findall(r"""["']([^"']+22110_TSO9_0_[^"']+)["']""", onclick.group(1)))
+        candidates.extend(re.findall(
+            r"""["']([^"']*22110_TSO9_0_\d{8}\.csv(?:\?[^"']*)?)["']""",
+            html, re.I
+        ))
+        for raw in candidates:
+            add_candidate(raw, page)
+
+        # Some Kyushu month pages load tokenized file URLs from a small JS resource.
+        script_urls = re.findall(
+            r"""<script\b[^>]*\bsrc\s*=\s*["']([^"']+)["']""", html, re.I
+        )
+        for script_url in script_urls:
+            absolute = urljoin(page, script_url.replace("&amp;", "&"))
+            if not re.search(r"(?:jukyu|demand|data|common)", absolute, re.I):
+                continue
+            try:
+                script_text = official.download_page(absolute)
+            except Exception:
+                continue
+            candidates = re.findall(
+                r"""["']([^"']*22110_TSO9_0_\d{8}\.csv(?:\?[^"']*)?)["']""",
+                script_text, re.I
             )
-            if not match:
-                continue
-            href = urljoin(page, match.group(1).replace("&amp;", "&"))
-            if "/kouhyo/imbalance/22110_TSO9_0_" not in href:
-                continue
-            found = re.search(r"22110_TSO9_0_(\d{8})\.csv", href)
-            if found:
-                urls[found.group(1)] = href
+            for raw in candidates:
+                add_candidate(raw, absolute)
         count = sum(1 for key in urls if key.startswith(month))
         print(f"[DISCOVER] 九州 {month}: {count} official actual daily links")
     return urls
