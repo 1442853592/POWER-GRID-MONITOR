@@ -47,6 +47,9 @@ jobs:
       - name: Install OCCTO session client
         run: python -m pip install --disable-pip-version-check requests
 
+      - name: Install pinned CPU LightGBM
+        run: python -m pip install --disable-pip-version-check --quiet "lightgbm==4.7.0"
+
       - name: Test importer and forecast-history merge
         run: |
           python fetch_occto_demand_history.py --self-test
