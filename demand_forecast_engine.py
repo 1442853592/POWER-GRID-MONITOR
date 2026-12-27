@@ -1062,7 +1062,8 @@ def predict_path(start: datetime, horizon: int, weather_map: dict[datetime, dict
     return outputs
 
 def rolling_backtest(samples: list[dict], weather_map: dict[datetime, dict[str, float]],
-                     now: datetime) -> dict:
+                     now: datetime, area: str | None = None,
+                     weather_vintages: dict[str, list[dict]] | None = None) -> dict:
     stamps = [parse_dt(row.get("time")) for row in samples]
     valid_stamps = sorted(set(stamp for stamp in stamps if stamp is not None))
     empty = {"status": "insufficient-history", "reason": None, "folds": 0, "samples": 0,
@@ -1121,6 +1122,9 @@ def rolling_backtest(samples: list[dict], weather_map: dict[datetime, dict[str, 
     rows_by_stamp = {parse_dt(row["time"]): row for row in samples if parse_dt(row.get("time")) is not None}
     holidays = holiday_calendar(earliest.date(), latest.date() + timedelta(days=5))
     folds = []
+    weather_vintage_fold_count = 0
+    weather_climatology_fold_count = 0
+    weather_vintage_total_hours = 0
     for origin in origin_days:
         train = [row for row in samples if (stamp := parse_dt(row.get("time"))) is not None and stamp < origin]
         train_recent_count = sum(
@@ -1143,10 +1147,27 @@ def rolling_backtest(samples: list[dict], weather_map: dict[datetime, dict[str, 
         # observed actuals. A single dense first day must not validate 72 hours.
         if len(actuals) < 54 or any(count < 18 for count in horizon_counts.values()):
             continue
-        cal, ridge, haida, demand_map = fit_candidates(train, weather_map, holidays)
-        predictions = predict_path(origin, FORECAST_HOURS, weather_map, holidays, cal, ridge, haida, demand_map)
+        fold_weather, weather_source, vintage_hours = backtest_weather_map(
+            weather_map, origin, area, weather_vintages
+        )
+        if vintage_hours:
+            weather_vintage_fold_count += 1
+            weather_vintage_total_hours += vintage_hours
+        else:
+            weather_climatology_fold_count += 1
+        cal, ridge, haida, demand_map = fit_candidates(train, fold_weather, holidays)
+        predictions = predict_path(origin, FORECAST_HOURS, fold_weather, holidays, cal, ridge, haida, demand_map)
+        fold_regimes = {
+            stamp_text(origin + timedelta(hours=step)): forecast_regime(
+                origin + timedelta(hours=step),
+                lookup_weather(fold_weather, origin + timedelta(hours=step)),
+                holidays,
+            )
+            for step in range(FORECAST_HOURS)
+        }
         folds.append({"origin": stamp_text(origin), "actuals": actuals,
-                      "horizonCounts": horizon_counts,
+                      "horizonCounts": horizon_counts, "weatherSource": weather_source,
+                      "weatherVintageHours": vintage_hours, "regimes": fold_regimes,
                       "predictions": {name: {stamp_text(origin + timedelta(hours=i)): value
                                              for i, value in enumerate(predictions[name])}
                                       for name in MODEL_NAMES}})
@@ -1182,7 +1203,7 @@ def rolling_backtest(samples: list[dict], weather_map: dict[datetime, dict[str, 
                 horizon = int((stamp - origin).total_seconds() // 3600) + 1
                 bucket = "1-24h" if horizon <= 24 else ("25-48h" if horizon <= 48 else "49-72h")
                 candidate_errors_by_horizon[bucket][name].append(abs(actual - prediction))
-                regime = forecast_regime(stamp, lookup_weather(weather_map, stamp), holidays)
+                regime = fold["regimes"].get(key, "normal")
                 candidate_errors_by_regime[regime][name].append(abs(actual - prediction))
         candidate_metrics[name] = metrics(actuals, predictions)
 
@@ -1271,7 +1292,7 @@ def rolling_backtest(samples: list[dict], weather_map: dict[datetime, dict[str, 
                     continue
                 horizon = int((stamp - prior_origin).total_seconds() // 3600) + 1
                 bucket = "1-24h" if horizon <= 24 else ("25-48h" if horizon <= 48 else "49-72h")
-                regime = forecast_regime(stamp, lookup_weather(weather_map, stamp), holidays)
+                regime = fold["regimes"].get(key, "normal")
                 target = prior_recent_by_horizon if prior_index >= recent_origin_cut else prior_older_by_horizon
                 for name in MODEL_NAMES:
                     prediction = prior["predictions"][name].get(key)
@@ -1289,7 +1310,7 @@ def rolling_backtest(samples: list[dict], weather_map: dict[datetime, dict[str, 
                 continue
             horizon = int((stamp - origin).total_seconds() // 3600) + 1
             bucket = "1-24h" if horizon <= 24 else ("25-48h" if horizon <= 48 else "49-72h")
-            regime = forecast_regime(stamp, lookup_weather(weather_map, stamp), holidays)
+            regime = fold["regimes"].get(key, "normal")
 
             # Detect recent performance deterioration using only prior folds.
             recent_errors = [v for values in prior_recent_by_horizon.values()
@@ -1396,6 +1417,13 @@ def rolling_backtest(samples: list[dict], weather_map: dict[datetime, dict[str, 
         "foldOrigins": [fold["origin"] for fold in folds],
         "evaluation": "rolling-origin 72h · strictly forward cross-fitted adaptive weights",
         "intervalMethod": "90% finite-sample conformal absolute residual interval from rolling-origin forecasts",
+        "weatherValidation": {
+            "method": "forecast-vintage archive where available; otherwise train-only causal climatology",
+            "forecastVintageFolds": weather_vintage_fold_count,
+            "causalClimatologyFolds": weather_climatology_fold_count,
+            "forecastVintageHours": weather_vintage_total_hours,
+            "lookAheadWeatherLeakage": False,
+        },
     })
     return result
 
@@ -1434,8 +1462,219 @@ def future_weather_by_area(weather_payload: dict, area: str, now: datetime) -> d
     return result
 
 
+def archive_weather_forecast_vintage(weather_payload: dict, now: datetime) -> int:
+    """Persist one compact regional forecast-vintage snapshot per six-hour issue window."""
+    archive_dir = ROOT / "weather_forecast_history"
+    archive_dir.mkdir(parents=True, exist_ok=True)
+    added = 0
+    regions = weather_payload.get("regions", []) if isinstance(weather_payload, dict) else []
+    for area in AREAS:
+        region = next((row for row in regions if isinstance(row, dict) and row.get("area") == area), None)
+        if not region:
+            continue
+        models = region.get("sources", {}).get("open_meteo", {}).get("models", {})
+        if not isinstance(models, dict):
+            continue
+        issue_candidates = [
+            parse_dt(model.get("checkedAt"))
+            for model in models.values()
+            if isinstance(model, dict) and model.get("status") == "ok" and parse_dt(model.get("checkedAt"))
+        ]
+        if not issue_candidates:
+            continue
+        issued_at = max(issue_candidates)
+        age_hours = (now.replace(tzinfo=None) - issued_at).total_seconds() / 3600.0
+        if age_hours < -0.1 or age_hours > WEATHER_VINTAGE_MAX_AGE_HOURS:
+            continue
+        bucket_hour = (issued_at.hour // WEATHER_VINTAGE_INTERVAL_HOURS) * WEATHER_VINTAGE_INTERVAL_HOURS
+        issue_bucket = issued_at.replace(hour=bucket_hour, minute=0, second=0, microsecond=0)
+        issue_day = issue_bucket.strftime("%Y%m%d")
+        path = archive_dir / f"{issue_day}.json.gz"
+        payload = gzip_json(path, {}) if path.exists() else {}
+        snapshots = payload.get("snapshots", []) if isinstance(payload, dict) else []
+        if not isinstance(snapshots, list):
+            snapshots = []
+        if any(
+            isinstance(item, dict) and item.get("area") == area and item.get("issueBucket") == stamp_text(issue_bucket)
+            for item in snapshots
+        ):
+            continue
+        future = future_weather_by_area(weather_payload, area, now)
+        rows = []
+        first_valid = now.replace(tzinfo=None, minute=0, second=0, microsecond=0)
+        last_valid = issued_at + timedelta(hours=72)
+        for stamp, values in sorted(future.items()):
+            if stamp < first_valid or stamp > last_valid:
+                continue
+            item = {"time": stamp_text(stamp)}
+            for field in WEATHER_FIELDS + ("precipitation_probability",):
+                value = finite(values.get(field))
+                if value is not None:
+                    item[field] = round(value, 4)
+            item["weatherModels"] = int(values.get("weatherModels", 0))
+            ranges = values.get("weatherRanges", {})
+            if isinstance(ranges, dict):
+                item["weatherRanges"] = ranges
+            if len(item) > 2:
+                rows.append(item)
+        if len(rows) < 24:
+            continue
+        snapshots.append({
+            "area": area, "issueBucket": stamp_text(issue_bucket),
+            "issuedAt": stamp_text(issued_at), "forecasts": rows,
+        })
+        write_gzip_json(path, {
+            "schemaVersion": 1, "date": issue_day, "snapshots": snapshots,
+            "updatedAt": now.isoformat(timespec="seconds"),
+        })
+        added += 1
+
+    cutoff = now.replace(tzinfo=None) - timedelta(days=WEATHER_VINTAGE_RETENTION_DAYS)
+    for path in archive_dir.glob("*.json.gz"):
+        try:
+            file_day = datetime.strptime(path.stem, "%Y%m%d")
+        except ValueError:
+            continue
+        if file_day < cutoff.replace(hour=0, minute=0, second=0, microsecond=0):
+            path.unlink(missing_ok=True)
+    return added
+
+
+def load_weather_forecast_vintages(now: datetime) -> dict[str, list[dict]]:
+    """Load recent archived forecasts, grouped by area and sorted by issue time."""
+    archive_dir = ROOT / "weather_forecast_history"
+    result: dict[str, list[dict]] = {area: [] for area in AREAS}
+    cutoff = now.replace(tzinfo=None) - timedelta(days=WEATHER_VINTAGE_RETENTION_DAYS)
+    for path in sorted(archive_dir.glob("*.json.gz")):
+        payload = gzip_json(path, {})
+        snapshots = payload.get("snapshots", []) if isinstance(payload, dict) else []
+        for snapshot in snapshots if isinstance(snapshots, list) else []:
+            if not isinstance(snapshot, dict) or snapshot.get("area") not in result:
+                continue
+            issue = parse_dt(snapshot.get("issuedAt"))
+            if issue is None or issue < cutoff or issue > now.replace(tzinfo=None) + timedelta(minutes=5):
+                continue
+            result[snapshot["area"]].append(snapshot)
+    for area in AREAS:
+        result[area].sort(key=lambda row: row.get("issuedAt", ""))
+    return result
+
+
+def select_archived_forecast_weather(area: str | None, origin: datetime,
+                                     weather_vintages: dict[str, list[dict]] | None) -> dict[datetime, dict]:
+    """Select the most recent forecast snapshot that was genuinely available at origin."""
+    if not area or not weather_vintages:
+        return {}
+    eligible = []
+    for snapshot in weather_vintages.get(area, []):
+        issue = parse_dt(snapshot.get("issuedAt"))
+        if issue is None or issue > origin:
+            continue
+        age = (origin - issue).total_seconds() / 3600.0
+        if 0 <= age <= WEATHER_VINTAGE_MAX_AGE_HOURS:
+            eligible.append((issue, snapshot))
+    if not eligible:
+        return {}
+    _issue, selected = max(eligible, key=lambda pair: pair[0])
+    result = {}
+    rows = selected.get("forecasts", [])
+    for row in rows if isinstance(rows, list) else []:
+        if not isinstance(row, dict):
+            continue
+        stamp = parse_dt(row.get("time"))
+        if stamp is None or not origin <= stamp < origin + timedelta(hours=FORECAST_HOURS):
+            continue
+        result[stamp.replace(minute=0, second=0, microsecond=0)] = {
+            key: value for key, value in row.items() if key != "time"
+        }
+    return result
+
+
+def causal_climatology_forecast(weather_history: dict[datetime, dict[str, float]],
+                                origin: datetime, horizon: int = FORECAST_HOURS) -> dict[datetime, dict[str, float]]:
+    """Forecast weather using only observations strictly before origin."""
+    history = sorted(
+        ((stamp, row) for stamp, row in weather_history.items() if stamp < origin and isinstance(row, dict)),
+        key=lambda item: item[0],
+    )
+    if not history:
+        return {}
+    result: dict[datetime, dict[str, float]] = {}
+    for step in range(horizon):
+        target = origin + timedelta(hours=step)
+        target_doy = target.timetuple().tm_yday
+        output: dict[str, float] = {}
+        for field in WEATHER_FIELDS:
+            observations = [
+                (stamp, finite(row.get(field)))
+                for stamp, row in history
+                if stamp.hour == target.hour and finite(row.get(field)) is not None
+            ]
+            if not observations:
+                continue
+            seasonal = []
+            for stamp, value in observations:
+                if stamp.year >= target.year:
+                    continue
+                distance = abs(stamp.timetuple().tm_yday - target_doy)
+                distance = min(distance, 366 - distance)
+                if distance <= 21:
+                    seasonal.append((stamp, float(value)))
+            if len(seasonal) >= 3:
+                values = seasonal[-15:]
+                weights = [1.0 / (1.0 + max(0, target.year - stamp.year)) for stamp, _ in values]
+            else:
+                recent = [
+                    (stamp, value) for stamp, value in observations
+                    if 0 <= (origin - stamp).days <= 42
+                ]
+                values = recent[-8:] if recent else observations[-4:]
+                weights = [
+                    1.0 / (1.0 + (origin - stamp).total_seconds() / (24.0 * 3600.0 * 14.0))
+                    for stamp, _ in values
+                ]
+            if field == "wind_direction_10m":
+                sin_mean = sum(weight * math.sin(math.radians(value)) for weight, (_, value) in zip(weights, values))
+                cos_mean = sum(weight * math.cos(math.radians(value)) for weight, (_, value) in zip(weights, values))
+                output[field] = (math.degrees(math.atan2(sin_mean, cos_mean)) + 360.0) % 360.0
+            elif field == "weather_code":
+                output[field] = float(statistics.median(value for _, value in values))
+            else:
+                denominator = sum(weights) or 1.0
+                output[field] = sum(weight * value for weight, (_, value) in zip(weights, values)) / denominator
+        if output:
+            result[target] = output
+    return result
+
+
+def backtest_weather_map(weather_history: dict[datetime, dict[str, float]],
+                         origin: datetime, area: str | None,
+                         weather_vintages: dict[str, list[dict]] | None) -> tuple[dict[datetime, dict], str, int]:
+    """Combine pre-origin observations with archived forecasts and causal fallback weather."""
+    past = {stamp: row for stamp, row in weather_history.items() if stamp < origin}
+    climatology = causal_climatology_forecast(weather_history, origin, FORECAST_HOURS)
+    vintage = select_archived_forecast_weather(area, origin, weather_vintages)
+    combined = dict(past)
+    for step in range(FORECAST_HOURS):
+        stamp = origin + timedelta(hours=step)
+        row = dict(climatology.get(stamp, {}))
+        row.update(vintage.get(stamp, {}))
+        if row:
+            combined[stamp] = row
+    vintage_hours = sum(
+        1 for step in range(FORECAST_HOURS)
+        if (row := vintage.get(origin + timedelta(hours=step))) is not None
+        and finite(row.get("temperature_2m")) is not None
+    )
+    source = "archived-forecast-vintage" if vintage_hours >= int(FORECAST_HOURS * 0.75) else (
+        "mixed-vintage-and-causal-climatology" if vintage_hours else "causal-climatology-only"
+    )
+    return combined, source, vintage_hours
+
+
 def forecast_area(area: str, samples: list[dict], weather_history: dict[datetime, dict[str, float]],
-                  weather_payload: dict, now: datetime) -> dict:
+                  weather_payload: dict, now: datetime,
+                  weather_vintages: dict[str, list[dict]] | None = None) -> dict:
     if not samples:
         return {"area": area, "status": "partial", "history": [], "historyDays": 0,
                 "historyHours": 0, "forecasts": [], "forecastHours": 0, "confidence": "low",
@@ -1443,7 +1682,7 @@ def forecast_area(area: str, samples: list[dict], weather_history: dict[datetime
     all_stamps = [parse_dt(row["time"]) for row in samples if parse_dt(row.get("time")) is not None]
     min_date, max_date = min(all_stamps).date(), max(all_stamps).date()
     holidays = holiday_calendar(min_date - timedelta(days=3), max_date + timedelta(days=5))
-    validation = rolling_backtest(samples, weather_history, now)
+    validation = rolling_backtest(samples, weather_history, now, area=area, weather_vintages=weather_vintages)
     weights = validation.get("ensembleWeights") or dict(NEUTRAL_WEIGHTS)
     weights_by_horizon = validation.get("weightsByHorizon") or {}
     calendar_model, ridge_model, haida_model, demand_map = fit_candidates(samples, weather_history, holidays)
@@ -1573,10 +1812,11 @@ def forecast_area(area: str, samples: list[dict], weather_history: dict[datetime
 
 
 def build_forecast(demand: dict[str, list[dict]], weather_maps: dict[str, dict[datetime, dict[str, float]]],
-                   weather_payload: dict, weather_meta: dict, now: datetime) -> dict:
+                   weather_payload: dict, weather_meta: dict, now: datetime,
+                   weather_vintages: dict[str, list[dict]] | None = None) -> dict:
     outputs, national_by_time = [], defaultdict(list)
     for area in AREAS:
-        output = forecast_area(area, demand.get(area, []), weather_maps.get(area, {}), weather_payload, now)
+        output = forecast_area(area, demand.get(area, []), weather_maps.get(area, {}), weather_payload, now, weather_vintages)
         outputs.append(output)
         for row in output.get("forecasts", []):
             national_by_time[row["time"]].append(row["predictedDemand"])
@@ -1623,7 +1863,7 @@ def build_forecast(demand: dict[str, list[dict]], weather_maps: dict[str, dict[d
             "historicalWeatherSource": "Open-Meteo Historical Weather API · ERA5 hourly reanalysis",
             "forecastWeatherSource": "Open-Meteo hourly model median per available model",
             "validation": "rolling-origin 72h with strictly forward meta-weight cross-fitting, horizon-specific adaptive weights and 90% finite-sample conformal residual intervals",
-            "validationWeather": "ERA5 reanalysis; forecast-weather uncertainty is approximated at inference from weather-model spread",
+            "validationWeather": "Archived forecast vintages available at each historical origin; causal train-only hourly climatology fills earlier periods. Future realized ERA5 weather is never used as a backtest input.",
             "limits": [
                 "独自の参考予測であり、一般送配電事業者・OCCTOの公式需要予測ではありません。",
                 "OCCTOの2016年4月以降の1時間需要実績を長期履歴として利用し、最近の公式エリア実績アーカイブと重なる時間は後者を優先します。",
@@ -1763,7 +2003,11 @@ def main() -> int:
         weather_payload = {}
     weather_maps = weather_archive_maps()
     weather_meta, weather_error = refresh_weather_history(weather_payload, demand, weather_maps, now)
-    forecast = build_forecast(demand, weather_maps, weather_payload, weather_meta, now)
+    archived_vintages = archive_weather_forecast_vintage(weather_payload, now)
+    weather_vintages = load_weather_forecast_vintages(now)
+    if archived_vintages:
+        print(f"[OK] weather forecast vintages archived: {archived_vintages} area snapshots")
+    forecast = build_forecast(demand, weather_maps, weather_payload, weather_meta, now, weather_vintages)
     if weather_error:
         forecast["weatherHistoryWarning"] = weather_error
         print(f"[WARN] weather history: {weather_error}")
