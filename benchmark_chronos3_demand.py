@@ -174,6 +174,7 @@ def run_benchmark() -> dict:
     for source_name, index_path in (
         ("occto", ROOT / "occto_demand_history" / "index.json"),
         ("tso", ROOT / "official_demand_history" / "index.json"),
+        ("weather", ROOT / "weather_history.json"),
     ):
         try:
             index_payload = json.loads(index_path.read_text(encoding="utf-8"))
@@ -252,9 +253,28 @@ def run_benchmark() -> dict:
         fold_results = []
         errors = []
 
+        expected_fold_coverage = {
+            local_naive(row.get("origin")): row
+            for row in validation.get("foldCoverage", [])
+            if isinstance(row, dict) and local_naive(row.get("origin")) is not None
+        }
         for origin in origins:
             context = trailing_contiguous_context(values, origin)
             actual_rows = fold_actuals(values, origin)
+            expected_counts = expected_fold_coverage.get(origin)
+            if expected_counts is not None:
+                actual_counts = [0, 0, 0]
+                for stamp, _value in actual_rows:
+                    step = int((stamp - origin).total_seconds() // 3600)
+                    actual_counts[min(2, step // 24)] += 1
+                count_keys = ("1-24h", "25-48h", "49-72h")
+                if any(actual_counts[i] != int(expected_counts.get(key, -1))
+                       for i, key in enumerate(count_keys)):
+                    errors.append({
+                        "origin": origin.isoformat(),
+                        "reason": "基準モデルのfoldごとの実績時刻数と現在の実績が一致しません",
+                    })
+                    continue
             if len(context) < MIN_CONTEXT_HOURS or not has_balanced_horizon_coverage(actual_rows, origin):
                 errors.append({
                     "origin": origin.isoformat(),
@@ -364,6 +384,8 @@ def run_benchmark() -> dict:
             "improvementPercent": {"mae": mae_gain, "wape": wape_gain},
             "beatsCurrentEnsembleOnBoth": beats,
             "foldResults": fold_results,
+            "baselineHistoryDays": int(area_forecast.get("historyDays") or 0),
+            "currentActualHistoryDays": len({stamp.date() for stamp in values}),
         })
         all_chronos_actuals.extend(actuals_all)
         all_chronos_medians.extend(medians_all)
