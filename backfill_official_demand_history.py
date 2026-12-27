@@ -857,10 +857,17 @@ def main() -> int:
     parser.add_argument("--max-days", type=int, default=45,
                         help="日別CSVを1エリアあたり何日分進めるか（再開可能）")
     parser.add_argument("--force-refresh", action="store_true")
+    parser.add_argument("--rebuild-model-history-only", action="store_true",
+                        help="取得済み公式アーカイブのみから需要予測用履歴を再生成する")
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()
     if args.self_test:
         self_test()
+        return 0
+    if args.rebuild_model_history_only:
+        now_text = datetime.now(JST).isoformat(timespec="seconds")
+        months_written, rows_written = rebuild_model_history(now_text)
+        print(f"[MODEL-HISTORY] official native archive merged: {months_written} months / {rows_written} hourly rows")
         return 0
     return run_backfill(args)
 
