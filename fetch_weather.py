@@ -265,6 +265,15 @@ def parse_jma_warning(payload) -> dict:
     }
 
 
+def hourly_fields_for_model(model_id: str) -> list[str]:
+    """Only request hourly variables supported by the selected provider model."""
+    unsupported = {
+        # JMA's forecast model does not publish wind-gust forecasts.
+        "jma_msm": {"wind_gusts_10m"},
+    }
+    return [field for field in HOURLY if field not in unsupported.get(model_id, set())]
+
+
 def parse_open_meteo(payload) -> dict:
     current = payload.get("current") if isinstance(payload, dict) else {}
     hourly = payload.get("hourly") if isinstance(payload, dict) else {}
@@ -510,6 +519,7 @@ def fetch_open_meteo(payload: dict, regions: dict[str, dict]):
         try:
             query = dict(params)
             query["models"] = model_name
+            query["hourly"] = ",".join(hourly_fields_for_model(model_id))
             url = "https://api.open-meteo.com/v1/forecast?" + urllib.parse.urlencode(query)
             response = request_json(url, timeout=28)
             if isinstance(response, dict):
@@ -659,6 +669,9 @@ def build_initial() -> dict:
 
 
 def self_test():
+    assert "wind_gusts_10m" not in hourly_fields_for_model("jma_msm")
+    assert "wind_gusts_10m" in hourly_fields_for_model("ecmwf")
+    assert "dew_point_2m" in hourly_fields_for_model("jma_msm")
     jma_sample = [{
         "publishingOffice": "気象庁",
         "reportDatetime": "2026-12-24T11:00:00+09:00",
