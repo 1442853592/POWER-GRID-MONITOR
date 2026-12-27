@@ -1297,7 +1297,7 @@ def self_test() -> None:
         "https://www.hepco.co.jp/network/con_service/public_document/supply_demand_results/index.html"
     )
     assert month_token_matches("2026年1月 ZIP：72KB", "202601")
-    assert MONTHLY_PAGES["中部"] == "https://powergrid.chuden.co.jp/denkiyoho/"
+    assert MONTHLY_PAGES["中部"] == "https://powergrid.chuden.co.jp/denkiyoho/?cid=t_ma2"
     chubu_monthly_candidates = monthly_url_candidates("中部", "202504", [
         ("https://example.invalid/load_202504.zip", "電力使用状況データ 毎日更新 2025年4月 ZIP"),
         ("https://example.invalid/system_202504.zip", "系統の需給に関する情報 毎日更新 2025年4月 ZIP"),
