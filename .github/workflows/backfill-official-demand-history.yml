@@ -65,6 +65,9 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Install pinned CPU LightGBM
+        run: python -m pip install --disable-pip-version-check --quiet "lightgbm==4.7.0"
+
       - name: Test official parser, interval aggregation and OCCTO audit
         run: |
           python backfill_official_demand_history.py --self-test
