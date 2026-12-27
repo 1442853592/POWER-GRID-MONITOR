@@ -32,8 +32,8 @@ ROOT = Path(__file__).resolve().parent
 AREAS = ("北海道", "東北", "東京", "中部", "北陸", "関西", "中国", "四国", "九州")
 FORECAST_HOURS = 72
 DEMAND_RETENTION_DAYS = 4500
-# ERA5-Seamless recent days can be incomplete at the five-day edge; keep a six-day safety margin.
-WEATHER_DELAY_DAYS = 6
+# ERA5-Seamless recent days can be incomplete at the five-to-seven-day edge; keep an eight-day safety margin.
+WEATHER_DELAY_DAYS = 8
 WEATHER_REFRESH_HOURS = 20
 WEATHER_REFRESH_TAIL_DAYS = 14
 WEATHER_CHUNK_DAYS = 90
