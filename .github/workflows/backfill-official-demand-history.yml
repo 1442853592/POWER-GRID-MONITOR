@@ -22,7 +22,7 @@ on:
       max_days:
         description: "日別CSVを1エリアあたり何日分進めるか"
         required: false
-        default: "45"
+        default: "120"
         type: string
       force_refresh:
         description: "取得済みデータも再取得する"
