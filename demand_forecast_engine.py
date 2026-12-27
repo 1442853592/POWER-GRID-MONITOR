@@ -25,6 +25,7 @@ try:
     import lightgbm as lgb
 except ImportError:  # Local/manual runs can still fall back to the native candidates.
     lgb = None
+import numpy as np
 
 JST = timezone(timedelta(hours=9))
 ROOT = Path(__file__).resolve().parent
@@ -799,7 +800,9 @@ def fit_lightgbm(samples: list[dict], demand_map: dict[datetime, float],
     minimum_samples = max(300, len(x_rows[0]) * 4)
     if len(x_rows) < minimum_samples:
         return None
-    train_data = lgb.Dataset(x_rows, label=targets, free_raw_data=True)
+    feature_matrix = np.asarray(x_rows, dtype=np.float32)
+    target_vector = np.asarray(targets, dtype=np.float32)
+    train_data = lgb.Dataset(feature_matrix, label=target_vector, free_raw_data=True)
     estimator = lgb.train(
         {
             "objective": "regression_l1",
