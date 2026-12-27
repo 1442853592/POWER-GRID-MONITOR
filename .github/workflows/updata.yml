@@ -116,6 +116,9 @@ jobs:
           from pathlib import Path
 
           html = Path("index.html").read_text(encoding="utf-8")
+          workflow_text = Path(".github/workflows/updata.yml").read_text(encoding="utf-8")
+          if not re.search(r'- cron:\\s*["\\']\\*/5 \\* \\* \\* \\*["\\']\\s*\\n\\s*timezone:\\s*["\\']Asia/Tokyo["\\']', workflow_text):
+              raise SystemExit("自動更新スケジュールがJSTの00・05・10分…55分になっていません")
           scripts = re.findall(r"<script[^>]*>(.*?)</script>", html, flags=re.S | re.I)
           if not scripts:
               raise SystemExit("index.html にインラインスクリプトがありません")
@@ -358,6 +361,19 @@ jobs:
               if name not in sw:
                   raise SystemExit(f"Service Worker に {name} がありません")
           html = Path("index.html").read_text(encoding="utf-8")
+          polish_path = Path("site-polish.css")
+          if not polish_path.is_file():
+              raise SystemExit("site-polish.css がありません")
+          polish = polish_path.read_text(encoding="utf-8")
+          for required in ("--pgm-polish-ready:1", "body[data-pgm-theme] #mainTabs.tabs", "@media(max-width:700px)", "prefers-reduced-motion"):
+              if required not in polish:
+                  raise SystemExit(f"サイト全体の仕上げCSSに必要なルールがありません: {required}")
+          if 'site-polish.css?v=20261227-control-room1' not in html or 'site-polish.css?v=20261227-control-room1' not in sw:
+              raise SystemExit("仕上げCSSがHTML／Service Workerの双方で同じ版になっていません")
+          if html.index("site-polish.css") < html.index("site-control-bars.css"):
+              raise SystemExit("仕上げCSSが最終スタイルレイヤーとして読み込まれていません")
+          if 'site-control-bars.css?v=20261225-area-single-select1' not in sw:
+              raise SystemExit("Service WorkerのコントロールバーCSS参照がHTMLと一致しません")
           for name in ("balanceRangeSelect", "balanceDemandToggle", "balanceSupplyToggle", "balanceChartTooltip", "overviewFreshness", "installAppBtn", "connectivityPill", "weatherArea", "weatherAskAI"):
               if f'id="{name}"' not in html:
                   raise SystemExit(f"画面要素 {name} がありません")
