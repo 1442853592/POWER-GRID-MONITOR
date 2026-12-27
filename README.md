@@ -75,7 +75,10 @@ GitHub Pagesで公開する、沖縄を除く全国9エリアの電力需給・�
 - エリア別予備率は参考値として `エリア予備力(MW) ÷ エリア需要(MW) × 100` で算出します。広域予備率はOCCTO公表CSVの値をそのまま表示し、再計算しません。
 - 沖縄のブロック・エリアは表示対象外です。
 - 過去の02履歴は `.github/workflows/backfill-occto-reserve-history.yml` と `backfill_occto_reserve_history.py` で月単位に取得します。1回のCSV要求は31日以内に分割し、`occto_reserve_history/YYYY-MM-DD.json` の `sources.02` に保存します。取得済み月と失敗月を `backfill_02_state.json` に記録し、次回は未完了月から再開します。既存の `sources.05`（翌々日）履歴は上書きしません。
-- 取得済み日付は広域予備率タブの「表示対象日」から選択できます。履歴索引だけを先に読み込み、選択した日付のJSONだけを遅延取得するため、全期間の履歴をブラウザーへ一括ダウンロードしません。
+- 取得済み日付は広域予備率タブの「表示対象日」から選択できます。履歴索引だけを先に読み込み、選択した日付のJSONだけを遅延取得するため、全期間の履歴をブラウザーへ一括ダウンロードしません。画面には保存期間と、480行・10エリア・48コマの整合日数を表示します。
+- 2026年12月27日時点で、情報種別02は **2025年4月1日〜2026年12月27日の636日分**を保存済みです。636日すべてで日付欠損がなく、10エリア×48コマ＝480行の完全性を確認しています。沖縄のCSV行も保存し、表示上は従来どおり沖縄を除外します。
+- 手元で取得したCSVを追加する場合は `occto_reserve_import/` に置いてmainへpushします。`.github/workflows/import-occto-reserve-csv.yml` が自動で取込を実行します。情報種別02が既定で、翌々日05はActionsの手動実行時に選択できます。UTF-8 BOM・引用符付きCSV・先頭のUPDATE行・24:00表記に対応します。
+- 外部CSVの取込では、対象日ごとに480行・10エリア・48コマを検証します。CSVのUPDATE時刻が保存済みデータより古い場合は無視し、同一UPDATE時刻なのに内容が異なる場合はエラーとして上書きを止めます。正常取込後は日別JSONと履歴索引へ統合し、元CSVは既定で削除します。
 - 現行web-kohyoのCSVバックフィルは、公式ダウンロード画面の選択可能期間（前年度4月以降）に限定して実行します。1要求31日以内で月別取得し、全日・全10エリア・48コマ（1日480行）の完全性を検証します。2022〜2023年の過去分は旧「系統情報サービス」に別の公式CSV履歴があり、翌日断面は2020/08/12〜2023/11/06、翌々日断面は2022/03/31〜2023/12/10とマニュアルに記載されています。旧サービスの画面遷移・CSV取得手順を解析中で、現行web-kohyo APIへ旧期間を再試行しないよう分離しています。取得済みの実際の範囲は `backfill_02_state.json` と `occto_reserve_history/index.json` を正とします。
 
 ### 3. インバランス料金（ICS公式）
@@ -93,7 +96,7 @@ GitHub Pagesで公開する、沖縄を除く全国9エリアの電力需給・�
 
 ## 自動更新
 
-`.github/workflows/updata.yml` が5分間隔で実行します。広域予備率02の過去履歴は `.github/workflows/backfill-occto-reserve-history.yml` が時間分割で取得します。
+`.github/workflows/updata.yml` が5分間隔で実行します。広域予備率02の過去履歴は `.github/workflows/backfill-occto-reserve-history.yml` が時間分割で取得します。外部CSVの追加は `.github/workflows/import-occto-reserve-csv.yml` が担当します。
 
 - 9エリアの公式CSVをエリア別に取得・検証（実績間隔は元データを保持）
 - OCCTO公式CSV（情報種別02）を取得・検証
@@ -126,6 +129,8 @@ generation_mix.json              # 採用ソース・鮮度・品質・修正検
 generation_history/YYYY-MM-DD.json # 発電実績の日別履歴と修正履歴
 fetch_occto_reserve.py           # OCCTO公式広域予備率CSV取得
 backfill_occto_reserve_history.py # OCCTO 02広域予備率履歴の月別バックフィル
+import_occto_reserve_csv.py      # 外部取得したOCCTO CSVの安全な取込
+occto_reserve_import/            # CSV取込用フォルダー（取込成功後に元CSVを削除）
 fetch_imbalance.py               # ICS公式インバランスCSV取得
 data.json                        # 9エリアの需給・発電データ
 occto_reserve.json                # OCCTO広域予備率・取得元メタデータ
