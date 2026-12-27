@@ -21,6 +21,11 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+try:
+    from lightgbm import LGBMRegressor
+except ImportError:  # Local/manual runs can still fall back to the native candidates.
+    LGBMRegressor = None
+
 JST = timezone(timedelta(hours=9))
 ROOT = Path(__file__).resolve().parent
 AREAS = ("北海道", "東北", "東京", "中部", "北陸", "関西", "中国", "四国", "九州")
@@ -31,8 +36,10 @@ WEATHER_REFRESH_HOURS = 20
 WEATHER_REFRESH_TAIL_DAYS = 14
 WEATHER_CHUNK_DAYS = 90
 WEATHER_MAX_CHUNKS_PER_RUN = 4
-MODEL_NAMES = ("calendar", "lag", "ridge", "haida")
-NEUTRAL_WEIGHTS = {"calendar": 0.25, "lag": 0.25, "ridge": 0.25, "haida": 0.25}
+MODEL_NAMES = ("calendar", "lag", "ridge", "haida", "lightgbm")
+NEUTRAL_WEIGHTS = {
+    "calendar": 0.20, "lag": 0.20, "ridge": 0.20, "haida": 0.20, "lightgbm": 0.20,
+}
 WEATHER_FIELDS = (
     "temperature_2m", "relative_humidity_2m", "dew_point_2m", "apparent_temperature",
     "precipitation", "rain", "snowfall", "weather_code", "pressure_msl",
@@ -770,6 +777,73 @@ def ridge_predict(model: dict | None, stamp: datetime, series: dict[datetime, fl
     return max(0.0, model["targetMean"] + model["targetScale"] * predicted_z)
 
 
+def fit_lightgbm(samples: list[dict], demand_map: dict[datetime, float],
+                   weather_map: dict[datetime, dict[str, float]],
+                   holidays: set[date]) -> dict | None:
+    """Fit a regularized LightGBM load model on causal calendar/weather/lag features."""
+    if LGBMRegressor is None:
+        return None
+    x_rows, targets = [], []
+    # Keep every fold bounded while preserving chronological coverage.
+    stride = max(1, math.ceil(len(samples) / 1800))
+    for row in samples[::stride]:
+        stamp, value = parse_dt(row.get("time")), finite(row.get("demand"))
+        if stamp is None or value is None:
+            continue
+        vector = series_features(stamp, demand_map, weather_map, holidays)
+        if vector is not None and all(math.isfinite(item) for item in vector):
+            x_rows.append(vector)
+            targets.append(value)
+    if not x_rows:
+        return None
+    minimum_samples = max(300, len(x_rows[0]) * 4)
+    if len(x_rows) < minimum_samples:
+        return None
+    estimator = LGBMRegressor(
+        objective="regression_l1",
+        boosting_type="gbdt",
+        n_estimators=110,
+        learning_rate=0.035,
+        num_leaves=15,
+        max_depth=5,
+        min_child_samples=32,
+        subsample=0.85,
+        subsample_freq=1,
+        colsample_bytree=0.85,
+        reg_alpha=0.35,
+        reg_lambda=5.0,
+        random_state=42,
+        n_jobs=1,
+        verbosity=-1,
+        deterministic=True,
+        force_col_wise=True,
+    )
+    estimator.fit(x_rows, targets)
+    return {
+        "estimator": estimator,
+        "trainingSamples": len(x_rows),
+        "featureCount": len(x_rows[0]),
+        "minimumSamples": minimum_samples,
+        "featureVersion": "calendar+causal-load-lags+thermal-weather-v3",
+    }
+
+
+def lightgbm_predict(model: dict | None, stamp: datetime,
+                     series: dict[datetime, float],
+                     weather_map: dict[datetime, dict[str, float]],
+                     holidays: set[date], fallback: float) -> float:
+    if not model or model.get("estimator") is None:
+        return fallback
+    vector = series_features(stamp, series, weather_map, holidays)
+    if vector is None:
+        return fallback
+    try:
+        prediction = float(model["estimator"].predict([vector])[0])
+    except (ValueError, TypeError, KeyError):
+        return fallback
+    return max(0.0, prediction) if math.isfinite(prediction) else fallback
+
+
 
 def standardized_ridge(x_rows: list[list[float]], targets: list[float], ridge_ratio: float = 0.08) -> dict | None:
     if not x_rows or not targets or len(x_rows) != len(targets):
@@ -1085,7 +1159,7 @@ def metrics(actuals: list[float], predictions: list[float]) -> dict:
             "samples": len(errors)}
 
 def fit_candidates(samples: list[dict], area_weather: dict[datetime, dict[str, float]],
-                   holidays: set[date]) -> tuple[dict, dict | None, dict, dict[datetime, float]]:
+                   holidays: set[date]) -> tuple[dict, dict | None, dict, dict | None, dict[datetime, float]]:
     demand_map: dict[datetime, float] = {}
     for row in samples:
         stamp, value = parse_dt(row.get("time")), finite(row.get("demand"))
@@ -1095,12 +1169,14 @@ def fit_candidates(samples: list[dict], area_weather: dict[datetime, dict[str, f
                                  for row in samples if parse_dt(row.get("time"))])
     ridge = fit_ridge(samples, demand_map, area_weather, holidays)
     haida = fit_haida_hourly(samples, area_weather, holidays)
-    return calendar, ridge, haida, demand_map
+    lightgbm = fit_lightgbm(samples, demand_map, area_weather, holidays)
+    return calendar, ridge, haida, lightgbm, demand_map
 
 
 def predict_path(start: datetime, horizon: int, weather_map: dict[datetime, dict[str, float]],
                  holidays: set[date], calendar_model: dict, ridge_model: dict | None,
-                 haida_model: dict, demand_map: dict[datetime, float]) -> dict[str, list[float]]:
+                 haida_model: dict, lightgbm_model: dict | None,
+                 demand_map: dict[datetime, float]) -> dict[str, list[float]]:
     candidates = {name: dict(demand_map) for name in MODEL_NAMES}
     outputs = {name: [] for name in MODEL_NAMES}
     for step in range(horizon):
@@ -1115,8 +1191,10 @@ def predict_path(start: datetime, horizon: int, weather_map: dict[datetime, dict
                 pred = lag_predict(series, stamp, cal)
             elif name == "ridge":
                 pred = ridge_predict(ridge_model, stamp, series, weather_map, holidays, cal)
-            else:
+            elif name == "haida":
                 pred = haida_predict(haida_model, stamp, weather_map, holidays, cal)
+            else:
+                pred = lightgbm_predict(lightgbm_model, stamp, series, weather_map, holidays, cal)
             outputs[name].append(pred)
             series[stamp] = pred
     return outputs
@@ -1215,8 +1293,10 @@ def rolling_backtest(samples: list[dict], weather_map: dict[datetime, dict[str, 
             weather_vintage_total_hours += vintage_hours
         else:
             weather_climatology_fold_count += 1
-        cal, ridge, haida, demand_map = fit_candidates(train, fold_weather, holidays)
-        predictions = predict_path(origin, FORECAST_HOURS, fold_weather, holidays, cal, ridge, haida, demand_map)
+        cal, ridge, haida, lightgbm, demand_map = fit_candidates(train, fold_weather, holidays)
+        predictions = predict_path(
+            origin, FORECAST_HOURS, fold_weather, holidays, cal, ridge, haida, lightgbm, demand_map
+        )
         fold_regimes = {
             stamp_text(origin + timedelta(hours=step)): forecast_regime(
                 origin + timedelta(hours=step),
@@ -1779,7 +1859,9 @@ def forecast_area(area: str, samples: list[dict], weather_history: dict[datetime
     validation = rolling_backtest(samples, weather_history, now, area=area, weather_vintages=weather_vintages)
     weights = validation.get("ensembleWeights") or dict(NEUTRAL_WEIGHTS)
     weights_by_horizon = validation.get("weightsByHorizon") or {}
-    calendar_model, ridge_model, haida_model, demand_map = fit_candidates(samples, weather_history, holidays)
+    calendar_model, ridge_model, haida_model, lightgbm_model, demand_map = fit_candidates(
+        samples, weather_history, holidays
+    )
     start = now.replace(tzinfo=None, minute=0, second=0, microsecond=0) + timedelta(hours=1)
     weather_future = future_weather_by_area(weather_payload, area, now)
     prediction_weather = dict(weather_history)
@@ -1795,6 +1877,9 @@ def forecast_area(area: str, samples: list[dict], weather_history: dict[datetime
             "lag": lag_predict(series_by_model["lag"], stamp, cal),
             "ridge": ridge_predict(ridge_model, stamp, series_by_model["ridge"], prediction_weather, holidays, cal),
             "haida": haida_predict(haida_model, stamp, prediction_weather, holidays, cal),
+            "lightgbm": lightgbm_predict(
+                lightgbm_model, stamp, series_by_model["lightgbm"], prediction_weather, holidays, cal
+            ),
         }
         horizon_key = "1-24h" if step < 24 else ("25-48h" if step < 48 else "49-72h")
         horizon_weights = weights_by_horizon.get(horizon_key, weights)
@@ -1838,6 +1923,10 @@ def forecast_area(area: str, samples: list[dict], weather_history: dict[datetime
                     "lag": candidates["lag"],
                     "ridge": ridge_predict(ridge_model, stamp, series_by_model["ridge"], {**prediction_weather, stamp: shifted_weather}, holidays, cal),
                     "haida": haida_predict(haida_model, stamp, {**prediction_weather, stamp: shifted_weather}, holidays, cal),
+                    "lightgbm": lightgbm_predict(
+                        lightgbm_model, stamp, series_by_model["lightgbm"],
+                        {**prediction_weather, stamp: shifted_weather}, holidays, cal
+                    ),
                 }
                 shifted_prediction = sum(step_weights.get(name, 0.0) * shifted_candidates[name] for name in MODEL_NAMES)
                 weather_margin = max(weather_margin, abs(shifted_prediction - prediction))
@@ -1907,6 +1996,8 @@ def forecast_area(area: str, samples: list[dict], weather_history: dict[datetime
         warnings.append("ラグ付き回帰の学習件数が不足し、回帰候補は暦・ラグ基準値へフォールバック")
     if haida_model.get("trainedHours", 0) < 24:
         warnings.append(f"論文準拠の時刻別回帰は{haida_model.get('trainedHours', 0)}/24時刻を学習。不足時刻はカレンダーモデルで補完")
+    if lightgbm_model is None:
+        warnings.append("LightGBMは実績件数不足または依存関係未導入のため、暦モデルへフォールバック")
     if validation.get("distributionShiftDetected"):
         warnings.append("直近検証誤差が長期平均より15%以上増加。短期データを重視して配分を調整")
     if validation.get("productionFallback"):
@@ -1927,6 +2018,8 @@ def forecast_area(area: str, samples: list[dict], weather_history: dict[datetime
         "haidaTrainedHours": haida_model.get("trainedHours", 0),
         "ridgeTrainingSamples": ridge_model.get("trainingSamples", 0) if ridge_model else 0,
         "ridgeFeatureCount": ridge_model.get("featureCount", 0) if ridge_model else 0,
+        "lightgbmTrainingSamples": lightgbm_model.get("trainingSamples", 0) if lightgbm_model else 0,
+        "lightgbmFeatureCount": lightgbm_model.get("featureCount", 0) if lightgbm_model else 0,
         "forecastHours": len(forecasts),
         "peak": peak, "minimum": low, "warning": " / ".join(warnings) or None, "forecasts": forecasts,
     }
@@ -1966,13 +2059,15 @@ def build_forecast(demand: dict[str, list[dict]], weather_maps: dict[str, dict[d
             },
         },
         "model": {
-            "name": "Haida hourly regression + adaptive calendar/lag/ridge ensemble",
-            "description": "Four area-specific candidates: calendar, lag-24/168/336, weather-aware ridge regression, and 24 independent Haida-structured hourly regressions. Ridge features add explicit weekday/time bands, nonlinear heating/cooling thresholds, prior-24h/72h thermal memory, causal recent-load means and lag changes, plus time-of-day heating/cooling interactions. The Haida-style candidate estimates WE (nonlinear weather including prior-72h mean temperature), additive weekday DTW, annual TR, and multiplicative non-weekday DTH. It selects additive WE+DTW+TR then DTH versus multiplicative (WE+DTW)*TR*DTH by a chronological inner holdout. Weights adapt by forecast horizon, recent error shift and weather/day-type regime; long archives also use seasonal rolling-origin folds.",
+            "name": "LightGBM + Haida hourly regression + adaptive ensemble",
+            "description": "Five area-specific candidates: calendar, lag-24/168/336, weather-aware ridge regression, 24 independent Haida-structured hourly regressions, and regularized LightGBM gradient-boosted trees over causal lag/calendar/weather features. Each candidate is scored by the same rolling-origin 72-hour backtest; only forward-cross-fitted weights are deployed. Weights adapt by forecast horizon, recent error shift and weather/day-type regime; long archives also use seasonal rolling-origin folds. The LightGBM candidate is deliberately regularized and is not allowed to override the ensemble unless out-of-fold evaluation supports it.",
             "methodReferences": [
                 {"author": "Takeshi Haida", "year": 2009, "title": "Study on Daily Electric Load Curve Forecasting Method based on Regression Type Hourly Load Modeling with Yearly Load Trends, Day-types and Insolations", "doi": "10.1541/ieejpes.129.1477"},
                 {"year": 2025, "title": "Load forecasting under distribution shift: An online quantile ensembling approach", "doi": "10.1016/j.apenergy.2025.126812"},
                 {"year": 2026, "title": "Short-Term Electricity Demand Forecasting: A Comparative Evaluation of Models Based on Performance Criteria and Future Research Directions", "doi": "10.3390/pr14142265"},
-                {"year": 2026, "title": "Short-Term Load Forecasting in Smart Distribution Networks: A Systematic Review of Data Analytics, Clustering Techniques, and Forecasting Models", "doi": "10.3390/en19194571"}
+                {"year": 2026, "title": "Short-Term Load Forecasting in Smart Distribution Networks: A Systematic Review of Data Analytics, Clustering Techniques, and Forecasting Models", "doi": "10.3390/en19194571"},
+                {"year": 2026, "title": "Fair Benchmarking in Short-Term Load Forecasting", "doi": "10.1049/aie2.70011"},
+                {"year": 2025, "title": "Forecasting load consumption: a comprehensive evaluation of deep learning and machine learning techniques", "doi": "10.1016/j.epsr.2025.111834"}
             ],
             "candidates": list(MODEL_NAMES),
             "haidaEquationForms": {
@@ -2019,8 +2114,11 @@ def self_test() -> None:
         samples.append({"time": stamp_text(stamp), "date": stamp.date().isoformat(), "demand": demand})
         stamp += timedelta(hours=1)
     holidays = holiday_calendar(start.date(), now.date() + timedelta(days=5))
-    cal, ridge, haida, demand_map = fit_candidates(samples, weather, holidays)
+    cal, ridge, haida, lightgbm, demand_map = fit_candidates(samples, weather, holidays)
     assert len(cal["hour"]) == 24 and ridge is not None
+    if LGBMRegressor is None:
+        raise AssertionError("LightGBM must be installed for the production forecast validation")
+    assert lightgbm is not None and lightgbm["trainingSamples"] >= lightgbm["minimumSamples"]
     assert ridge["featureCount"] > 60 and ridge["trainingSamples"] >= ridge["minimumSamples"]
     latest_stamp = parse_dt(samples[-1]["time"])
     causal_features = series_features(latest_stamp, demand_map, weather, holidays)
@@ -2062,7 +2160,9 @@ def self_test() -> None:
     assert short_model["selectionMetrics"]["additive"] > 100.0
     assert short_model["selectionMetrics"]["multiplicative"] > 100.0
 
-    predictions = predict_path(now.replace(hour=0) - timedelta(days=3), 72, weather, holidays, cal, ridge, haida, demand_map)
+    predictions = predict_path(
+        now.replace(hour=0) - timedelta(days=3), 72, weather, holidays, cal, ridge, haida, lightgbm, demand_map
+    )
     assert all(len(predictions[name]) == 72 for name in MODEL_NAMES)
     validation = rolling_backtest(samples, weather, now)
     assert validation["status"] == "validated" and validation["folds"] >= 3
