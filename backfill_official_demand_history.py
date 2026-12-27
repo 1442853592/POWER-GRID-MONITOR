@@ -857,7 +857,7 @@ def self_test() -> None:
         date(2025, 4, 1), date(2025, 4, 1), "2025-04-02T00:00+09:00"
     )
     shikoku_archive = native_rows_from_csv(
-        "四国", "DATE,TIME,エリア需要\\n2025/04/01,00:00,2500\\n2025/04/01,00:30,2600\\n",
+        "四国", "\r\n".join(["DATE,TIME,エリア需要", "2025/04/01,00:00,2500", "2025/04/01,00:30,2600"]),
         "https://www.yonden.co.jp/nw/supply_demand/csv/eria_jukyu_202504_08.csv",
         date(2025, 4, 1), date(2025, 4, 1), "2025-04-02T00:00+09:00"
     )
