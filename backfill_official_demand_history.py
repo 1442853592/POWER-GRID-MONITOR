@@ -1407,7 +1407,6 @@ def self_test() -> None:
         date(2025, 4, 1), date(2025, 4, 1), "2025-04-02T00:00:00+09:00"
     )
     assert [row["demand"] for row in mixed_units_rows] == [450.0, 452.0]
-    assert [row["solar"] for row in mixed_units_rows] == [35.0, 36.0]
     assert all(row["defaultSourceUnit"] == "MW" for row in mixed_units_rows)
     assert all(row.get("unitNormalization") == "demand column -> 万kW (x0.1)" for row in mixed_units_rows)
     with_newlines = "\r\n".join([

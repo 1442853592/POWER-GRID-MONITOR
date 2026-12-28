@@ -340,13 +340,15 @@ def column_by_terms(headers: list[str], include: tuple[str, ...], exclude: tuple
     return None
 
 
-def unit_factor(headers: list[str], default_unit: str) -> float:
+def unit_factor(headers: list[str], default_unit: str, interval_duration: int | None = None) -> float:
     label = normalize(" ".join(headers))
     if "万kw" in label or "万キロワット" in label:
         return 1.0
     if "kwh" in label:
-        # Energy per interval needs a duration-aware parser, never treat it as kW.
-        raise ValueError("kWh列は区間電力量用の専用換算処理が必要です")
+        if interval_duration not in (5, 30, 60):
+            raise ValueError("kWh列は観測間隔が分からないため換算できません")
+        # kWh measured over an interval -> average kW -> 万kW.
+        return 60.0 / interval_duration / 10000.0
     if "mw" in label:
         return 0.1
     if "kw" in label:
@@ -417,8 +419,8 @@ def parse_official_csv(text: str, area: str, now: datetime | None = None) -> lis
         if demand_idx is None or (timestamp_idx is None and (date_idx is None or time_idx is None)):
             continue
         parsed_headers += 1
-        demand_factor = unit_factor([headers[demand_idx]], cfg["unit"])
         minutes = interval_minutes(headers, int(cfg["interval"]))
+        demand_factor = unit_factor([headers[demand_idx]], cfg["unit"], minutes)
         interval_label = "1時間値" if minutes == 60 else f"{minutes}分値"
         supply_idx = column_by_terms(headers, ("供給力",), ("需要ピーク", "予備率", "使用率"))
         solar_idx = column_by_terms(headers, ("太陽光",), ("制御", "抑制", "割合", "使用率"))
@@ -463,7 +465,7 @@ def parse_official_csv(text: str, area: str, now: datetime | None = None) -> lis
                 if index is None or index >= len(row):
                     return None
                 value = parse_number(row[index])
-                column_factor = unit_factor([headers[index]], cfg["unit"])
+                column_factor = unit_factor([headers[index]], cfg["unit"], minutes)
                 return None if value is None else round(value * column_factor, 3)
 
             fields = {name: value_at(index) for name, index in columns.items()}
@@ -839,6 +841,12 @@ DATE,TIME,当日実績(5分間隔値)(万kW),太陽光発電実績(5分間隔値
     assert parsed_hokkaido[0][1]["demand"] == 450.0
     assert parsed_hokkaido[0][1]["solar"] == 35.0
     assert parsed_hokkaido[0][1]["measurementInterval"] == "5分値"
+    energy_hokkaido = """DATE,TIME,当日実績(5分間隔値)(kWh),太陽光発電実績(5分間隔値)(万kW)
+2026/12/24,12:00,37500,35
+"""
+    parsed_energy = parse_official_csv(energy_hokkaido, "北海道", now=now)
+    assert parsed_energy[0][1]["demand"] == 45.0
+    assert parsed_energy[0][1]["solar"] == 35.0
 
     tokyo = """DATE,TIME,東京エリア需要,供給力,,,原子力,火力(LNG),火力(石炭),火力(石油),火力(その他),水力,地熱,バイオマス,太陽光発電実績,太陽光出力制御量,風力発電実績,風力出力制御量,揚水,蓄電池,連系線,その他,合計
 2026/12/24,12:00,3300,0,,,0,1000,500,20,10,100,0,5,900,0,20,0,0,0,10,5,2570
