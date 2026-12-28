@@ -39,7 +39,7 @@ const SHELL_FILES=[
  'tepcon-3d.js?v=20261224-fluid1',
  'tepcon-widget.js?v=20261225-mobile-chat-fullscreen1',
  'weather-center.js?v=20261225-weather-ui-refresh1',
- 'demand-forecast.js?v=20261228-forecast-model-gating1',
+ 'demand-forecast.js?v=20261228-raw-demand-priority1',
  'advanced-monitor.js?v=20261225-tab-render-fix1',
  'precision-analytics.js?v=20261224-mapshared1',
  'self-recovery.js',
