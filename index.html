@@ -4142,16 +4142,26 @@ function alignOcctoHighlightTables(){
  const tables=[...document.querySelectorAll('table.occto-history')];
  tables.forEach(table=>{
   const wrapper=table.closest('.occto-scroll-shell');
-  // 日付または表示モードが切り替わった時は、必ず0:00の列から表示する。
-  // 同じ日付のままユーザーが行った横スクロールは維持する。
-  if(!wrapper||wrapper.clientWidth<=0||!wrapper.getClientRects().length)return;
-  const startKey=(occtoMode==='day-after'?'day-after':'next')+'|'+(table.dataset.occtoDateKey||'');
-  if(table.dataset.occtoTimelineStartKey!==startKey){
-   wrapper.scrollLeft=0;
-   table.dataset.occtoTimelineStartKey=startKey;
+  // 表示中の表だけを対象にし、PC・スマホ共通で日付切替時の先頭位置を管理する。
+  if(!wrapper||wrapper.clientWidth<=0||!table.getClientRects().length)return;
+  const dateKey=table.dataset.occtoDateKey||'';
+  if(occtoMode==='day-after'){
+   // 翌々日はjhSybt=05の独立した時間軸。日付が変わった時だけ0:00へ戻す。
+   const startKey='day-after|'+dateKey;
+   if(table.dataset.occtoDayAfterStartKey!==startKey){
+    wrapper.scrollLeft=0;
+    table.dataset.occtoDayAfterStartKey=startKey;
+   }
+   return;
   }
-  // 翌々日は現在時刻のハイライト列へジャンプしない。
-  if(occtoMode==='day-after')return;
+  // 当日・翌日（jhSybt=02）。翌日の日付を選んだ時も必ず0:00から開始する。
+  const nextDayStartKey='next|'+dateKey;
+  if(table.dataset.occtoNextDayStartKey!==nextDayStartKey){
+   wrapper.scrollLeft=0;
+   table.dataset.occtoNextDayStartKey=nextDayStartKey;
+  }
+  // 当日表示に限り、1時間先の対象コマをエリア名の隣へ表示する。
+  // 翌日を選択した場合はanchorKeyが空なので、0:00のまま維持する。
   const anchorKey=table.dataset.occtoAnchorKey||'';
   if(!anchorKey||table.dataset.occtoAnchorAligned===anchorKey)return;
   const header=table.tHead?.rows?.[0];
