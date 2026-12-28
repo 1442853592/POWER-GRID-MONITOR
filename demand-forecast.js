@@ -433,14 +433,16 @@
   function setCompareEmpty(message) {
     const status = $('dfCompareStatus'), summary = $('dfCompareSummary');
     const areaBody = $('dfCompareAreaRows'), detailBody = $('dfCompareRows');
-    if (status) status.textContent = message;
+    const failed = Boolean(state.compareError);
+    if (status) status.textContent = failed ? '履歴取得エラー' : '比較データ蓄積中';
     if (summary) summary.textContent = message;
     [areaBody, detailBody].forEach((body) => {
       if (!body) return;
       body.replaceChildren();
       const row = document.createElement('tr'), cell = document.createElement('td');
       cell.colSpan = body === areaBody ? 5 : 7;
-      cell.textContent = message;
+      cell.textContent = failed ? '比較履歴を読み込めません。再読み込み後も続く場合は取得エラーを確認してください。' :
+        '比較対象となる予測・実績データはまだありません。';
       row.appendChild(cell); body.appendChild(row);
     });
   }
@@ -451,7 +453,12 @@
     const summaryNode = $('dfCompareSummary'), statusNode = $('dfCompareStatus');
     if (!areaBody || !detailBody || !summaryNode) return;
     if (!payload || !Array.isArray(payload.areas)) {
-      setCompareEmpty(state.compareError || '予測履歴を蓄積しています。保存済み予測が実績化すると比較できます。');
+      const waiting = '保存済み予測の対象時刻を迎え、公式実績が公表されると比較日が自動で追加されます。初回は約24時間先の予測から始まり、約48時間先・72時間先の予測はそれぞれ2日後・3日後以降に順次追加されます。';
+      setCompareEmpty(state.compareError || waiting);
+      const note = $('dfCompareNote');
+      if (note && !state.compareError) {
+        note.textContent = waiting + ' 比較対象は導入後に実際に保存した予測版のみです。過去に保存されていない予測値を後から再現することはありません。';
+      }
       return;
     }
     const lead = state.compareLead;
@@ -555,7 +562,7 @@
       state.compareError = '';
       if (!state.compareDate) {
         state.comparePayload = null; renderForecastComparison();
-        if ($('dfCompareStatus')) $('dfCompareStatus').textContent = '比較可能な日付を蓄積中';
+        if ($('dfCompareStatus')) $('dfCompareStatus').textContent = '比較データ蓄積中';
         return;
       }
       await loadComparisonDate(state.compareDate, true);
