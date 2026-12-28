@@ -99,6 +99,11 @@ def main() -> int:
     require('path.name.removesuffix(".json.gz")' in updater
             and "expectedMonth" in updater and 'path.stem' not in updater,
             "compound .json.gz archive month keys must be parsed without Path.stem truncation")
+    archive_check = updater.split(
+        "      - name: Validate committed official demand model archive (read-only)", 1
+    )[1].split("      - name: Fetch and validate OCCTO reserve-rate CSV", 1)[0]
+    require("import math" in archive_check and "math.isfinite(demand)" in archive_check,
+            "the read-only official model archive validator must import its finite-number dependency")
     require("coverageMinutes" in updater,
             "official model-hour archives must verify their hourly interval coverage")
 

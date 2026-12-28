@@ -782,6 +782,7 @@ jobs:
           python - <<'PY'
           import gzip
           import json
+          import math
           from pathlib import Path
 
           root = Path("official_demand_history/hourly")
