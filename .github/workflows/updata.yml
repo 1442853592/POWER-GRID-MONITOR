@@ -775,8 +775,36 @@ jobs:
           python fetch_power_history.py
           python fetch_demand_history.py
 
-      - name: Merge official historical demand into model training history
-        run: python backfill_official_demand_history.py --rebuild-model-history-only
+      - name: Validate committed official demand model archive (read-only)
+        run: |
+          python - <<'PY'
+          import gzip
+          import json
+          from pathlib import Path
+
+          root = Path("official_demand_history/hourly")
+          files = sorted(root.glob("*.json.gz")) if root.is_dir() else []
+          if not files:
+              raise SystemExit("公式実績から作成した予測用時間値アーカイブがありません")
+          areas = set()
+          total = 0
+          for path in files:
+              with gzip.open(path, "rt", encoding="utf-8") as handle:
+                  payload = json.load(handle)
+              if payload.get("month") != path.stem or payload.get("unit") != "万kW":
+                  raise SystemExit(f"{path}: 公式時間値アーカイブの形式が不正です")
+              for row in payload.get("records", []):
+                  if row.get("area") not in {"北海道", "東北", "東京", "中部", "北陸", "関西", "中国", "四国", "九州"}:
+                      raise SystemExit(f"{path}: 不明なエリアが含まれています")
+                  if row.get("demand") is None or float(row["demand"]) <= 0:
+                      raise SystemExit(f"{path}: 需要値が不正です")
+                  areas.add(row["area"])
+                  total += 1
+          expected = {"北海道", "東北", "東京", "中部", "北陸", "関西", "中国", "四国", "九州"}
+          if areas != expected:
+              raise SystemExit(f"公式時間値の対象エリアが不足しています: {sorted(areas)}")
+          print(f"公式時間値アーカイブ読込OK: {total:,} rows / {len(files)} months / read-only")
+          PY
 
       - name: Fetch and validate OCCTO reserve-rate CSV
         shell: bash

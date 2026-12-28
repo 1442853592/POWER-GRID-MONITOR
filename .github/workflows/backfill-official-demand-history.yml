@@ -109,6 +109,8 @@ jobs:
           if set(index.get("areas", {})) != expected:
               raise SystemExit("公式実績アーカイブの9エリア索引が揃っていません")
           total_rows = quarantined_rows = 0
+          hokkaido_stats = {}
+          hokkaido_audit_examples = []
           for path in sorted(Path("official_demand_history").glob("*.json.gz")):
               with gzip.open(path, "rt", encoding="utf-8") as handle:
                   payload = json.load(handle)
@@ -122,12 +124,29 @@ jobs:
                   value = row.get("demand")
                   if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
                       raise SystemExit(f"{path}: 需要値が不正です")
+                  if row.get("area") == "北海道":
+                      interval = str(row.get("nativeIntervalMinutes"))
+                      stat = hokkaido_stats.setdefault(interval, {"valid": [], "quarantined": 0, "sources": {}})
+                      source_name = str(row.get("sourceName") or row.get("source") or "unknown")
+                      stat["sources"][source_name] = stat["sources"].get(source_name, 0) + 1
                   if row.get("qualityStatus") == "quarantined":
                       if row.get("area") != "北海道" or not row.get("qualityReason"):
                           raise SystemExit(f"{path}: 未対応エリアの異常値除外フラグです")
                       quarantined_rows += 1
+                      if row.get("area") == "北海道":
+                          stat["quarantined"] += 1
+                          if len(hokkaido_audit_examples) < 12:
+                              hokkaido_audit_examples.append({
+                                  "time": row.get("ts"), "demand": row.get("demand"),
+                                  "interval": row.get("nativeIntervalMinutes"),
+                                  "unit": row.get("defaultSourceUnit"),
+                                  "normalization": row.get("unitNormalization"),
+                                  "source": row.get("source"),
+                              })
                       continue
                   total_rows += 1
+                  if row.get("area") == "北海道":
+                      stat["valid"].append(float(value))
           if total_rows <= 0:
               raise SystemExit("公式実績データがまだ1件も取得できていません")
 
@@ -168,6 +187,16 @@ jobs:
                   f"公式由来の時間値は9エリアが必要です: {len(hourly_areas)}/9エリア・{hourly_rows}行"
               )
           print(f"公式実績アーカイブ検証OK: {total_rows:,} valid native rows / {quarantined_rows:,} quarantined audit rows")
+          for interval, stat in sorted(hokkaido_stats.items()):
+              values = sorted(stat["valid"])
+              middle = values[len(values) // 2] if values else None
+              print(
+                  f"[HOKKAIDO-INTERVAL] {interval}min: valid={len(values):,}, "
+                  f"quarantined={stat['quarantined']:,}, min={values[0] if values else None}, "
+                  f"median={middle}, max={values[-1] if values else None}, "
+                  f"sources={json.dumps(stat['sources'], ensure_ascii=False)}"
+              )
+          print("[HOKKAIDO-AUDIT-SAMPLE] " + json.dumps(hokkaido_audit_examples, ensure_ascii=False))
           print(f"公式実績から生成した予測用時間値: {hourly_rows:,} rows / {len(hourly_files)} months / 9 areas")
           for area in sorted(expected):
               item = index["areas"][area]

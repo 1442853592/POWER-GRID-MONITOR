@@ -35,6 +35,9 @@ ROOT = Path(__file__).resolve().parent
 AREAS = tuple(area for area, _, _ in official.AREAS)
 START_DATE = date(2025, 4, 1)
 HOKKAIDO_ARCHIVE_START = date(2022, 4, 1)
+# Bump this when interpreting Hokkaido monthly CSV demand units differently.
+HOKKAIDO_MONTHLY_PARSER_VERSION = 2
+HOKKAIDO_MONTHLY_REPROCESS_FROM = "202504"
 HOKKAIDO_QUARTER_PAGE = "https://denkiyoho.hepco.co.jp/area_jukyu_download.html"
 NATIVE_DIR = ROOT / "official_demand_history"
 # Keep official-derived hourly model rows beside the immutable native source archive.
@@ -759,7 +762,13 @@ def download_monthly_area(area: str, months: list[str], index: dict,
         print(f"[WARN] {area}: archive page inspection failed: {exc}")
     successes = failures = 0
     for month in months:
-        if not force and index["monthlyStatus"][area].get(month, {}).get("status") == "ok":
+        previous_status = index["monthlyStatus"][area].get(month, {})
+        hokkaido_reprocess = (
+            area == "北海道"
+            and month >= HOKKAIDO_MONTHLY_REPROCESS_FROM
+            and int(previous_status.get("parserVersion") or 0) < HOKKAIDO_MONTHLY_PARSER_VERSION
+        )
+        if not force and previous_status.get("status") == "ok" and not hokkaido_reprocess:
             continue
         first = max(start, date(int(month[:4]), int(month[4:]), 1))
         last_day = (date(first.year, first.month, 28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
@@ -780,18 +789,29 @@ def download_monthly_area(area: str, months: list[str], index: dict,
                 merge_native_rows(rows, month_cache)
                 index["monthlyStatus"][area][month] = {
                     "status": "ok", "rows": len(rows), "source": url, "fetchedAt": fetched_at,
+                    **({"parserVersion": HOKKAIDO_MONTHLY_PARSER_VERSION} if area == "北海道" else {}),
                 }
-                print(f"[MONTH] {area} {month}: {len(rows)} rows via {url}")
+                print(f"[MONTH] {area} {month}: {len(rows)} rows via {url}" +
+                      (f" / parser v{HOKKAIDO_MONTHLY_PARSER_VERSION}" if area == "北海道" else ""))
                 successes += 1
                 downloaded = True
                 break
             except Exception as exc:
                 errors.append(f"{url}: {type(exc).__name__}: {exc}")
         if not downloaded:
-            index["monthlyStatus"][area][month] = {
-                "status": "error", "attemptedAt": fetched_at, "errors": errors[:4],
-            }
-            print(f"[MISS] {area} {month}: " + " / ".join(errors[:3]))
+            if previous_status.get("status") == "ok":
+                # Keep last good source rows and retry this parser version later.
+                retained = dict(previous_status)
+                retained["lastRefreshAttemptAt"] = fetched_at
+                retained["lastRefreshErrors"] = errors[:4]
+                index["monthlyStatus"][area][month] = retained
+                print(f"[REFRESH-MISS] {area} {month}: previous official rows retained; parser v" +
+                      f"{HOKKAIDO_MONTHLY_PARSER_VERSION} remains pending / " + " / ".join(errors[:2]))
+            else:
+                index["monthlyStatus"][area][month] = {
+                    "status": "error", "attemptedAt": fetched_at, "errors": errors[:4],
+                }
+                print(f"[MISS] {area} {month}: " + " / ".join(errors[:3]))
             failures += 1
     return successes, failures
 
@@ -1371,6 +1391,18 @@ def self_test() -> None:
     )
     assert len(parsed) == 2 and parsed[0]["nativeIntervalMinutes"] == 30
     assert parsed[0]["demand"] == 100.0
+    mixed_units_hokkaido = """DATE,TIME,当日実績(5分間隔値)(MW),太陽光発電実績(5分間隔値)(万kW)
+2025/04/01,12:00,4500,35
+2025/04/01,12:05,4520,36
+"""
+    mixed_units_rows = native_rows_from_csv(
+        "北海道", mixed_units_hokkaido,
+        "https://example.invalid/eria_jukyu_202504_01.csv",
+        date(2025, 4, 1), date(2025, 4, 1), "2025-04-02T00:00:00+09:00"
+    )
+    assert [row["demand"] for row in mixed_units_rows] == [450.0, 452.0]
+    assert [row["solar"] for row in mixed_units_rows] == [35.0, 36.0]
+    assert all(row["defaultSourceUnit"].endswith("(MW)") for row in mixed_units_rows)
     with_newlines = "\r\n".join([
         "DATE,TIME,当日実績(30分値)(万kW)",
         "2025/04/01,00:00,100",
