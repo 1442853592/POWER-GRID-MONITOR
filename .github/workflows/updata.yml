@@ -68,7 +68,9 @@ permissions:
 
 # 同じブランチでの重複実行・push競合を防止
 concurrency:
-  group: update-power-data-v3-${{ github.ref }}
+  # Keep the five-minute scheduled polling lane independent from code pushes and manual runs.
+  # This prevents a burst of push events from replacing the next scheduled refresh.
+  group: update-power-data-v4-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: false
 
 jobs:
@@ -134,6 +136,8 @@ jobs:
           ]
           if ('- cron: "*/5 * * * *"', 'timezone: "Asia/Tokyo"') not in schedule_pairs:
               raise SystemExit("自動更新スケジュールがJSTの00・05・10分…55分になっていません")
+          if 'group: update-power-data-v4-${{ github.ref }}-${{ github.event_name }}' not in workflow_text:
+              raise SystemExit("5分定期更新がpush／手動実行と独立した排他グループになっていません")
           updater_workflow = Path(".github/workflows/updata.yml").read_text(encoding="utf-8")
           if re.search(r"^\s*python\s+backfill_official_demand_history\.py\s+--rebuild-model-history-only(?:\s|$)", updater_workflow, flags=re.MULTILINE):
               raise SystemExit("公式時間値アーカイブはバックフィル専用です。5分更新側から書き込まないでください")
