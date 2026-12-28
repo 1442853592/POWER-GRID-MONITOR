@@ -266,7 +266,9 @@
     setText('dfWeatherFit', area.weatherCalibrated ? '多要素学習済み' : '学習データ蓄積中');
     setText('dfHumidityRange', humidities.length ? number(Math.min(...humidities), 0) + '〜' + number(Math.max(...humidities), 0) + '%' : 'データなし');
     setText('dfWeatherVariables', (state.payload.model?.weatherVariables || []).length + '項目');
-    setText('dfHistoryDays', (area.historyDays || 0) + '日 / ' + (area.historyHours || 0) + '時間');
+    const historyCoverage = Number(area.validation?.historyCoverage?.overallCoveragePercent);
+    const historyLabel = number(area.historyDays || 0, 0) + '日分 / ' + number(area.historyHours || 0, 0) + '時間値';
+    setText('dfHistoryDays', historyLabel + (Number.isFinite(historyCoverage) ? ' · カバー率 ' + number(historyCoverage, 1) + '%' : ''));
     setText('dfTrend', number(area.trendAdjustmentPercent || 0, 1) + '%');
     const horizonText = Object.entries(validation.byHorizon || {}).map(([key, value]) => key + ' MAPE ' + (value.mape == null ? '—' : number(value.mape, 1) + '%')).join(' / ');
     const weatherValidation = validation.weatherValidation || {};
