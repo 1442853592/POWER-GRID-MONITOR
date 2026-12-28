@@ -75,7 +75,8 @@ jobs:
   update:
     name: Fetch and publish power data
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    # A five-minute poll must not remain stuck long enough to block later refreshes.
+    timeout-minutes: 12
     env:
       TZ: Asia/Tokyo
 
