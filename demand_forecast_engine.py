@@ -1364,6 +1364,11 @@ def rolling_backtest(samples: list[dict], weather_map: dict[datetime, dict[str, 
                       "predictions": {name: {stamp_text(origin + timedelta(hours=i)): value
                                              for i, value in enumerate(predictions[name])}
                                       for name in MODEL_NAMES}})
+        print(
+            f"[BACKTEST] {area or 'area'} fold {len(folds)}/{len(origin_days)} "
+            f"origin={stamp_text(origin)} samples={len(actuals)} "
+            f"weather={weather_source} vintageHours={vintage_hours}"
+        )
     if len(folds) < 3:
         empty["status"] = "insufficient-folds"
         empty["reason"] = f"有効な72時間バックテストfoldが不足（{len(folds)}件／最低3件）"
@@ -1400,6 +1405,13 @@ def rolling_backtest(samples: list[dict], weather_map: dict[datetime, dict[str, 
                 candidate_errors_by_regime[regime][name].append(abs(actual - prediction))
         candidate_metrics[name] = metrics(actuals, predictions)
 
+    print(
+        f"[BACKTEST] {area or 'area'} candidate MAPE: " +
+        " / ".join(
+            f"{name}={candidate_metrics[name].get('mape')}"
+            for name in MODEL_NAMES
+        )
+    )
     long_weights = weighted_errors(candidate_errors)
     recent_folds = folds[-3:]
     recent_errors = {name: [] for name in MODEL_NAMES}
@@ -2230,7 +2242,7 @@ def build_forecast(demand: dict[str, list[dict]], weather_maps: dict[str, dict[d
         },
         "model": {
             "name": "LightGBM + Haida hourly regression + adaptive ensemble",
-            "description": "Five area-specific candidates: calendar, lag-24/168/336, weather-aware ridge regression, 24 independent Haida-structured hourly regressions, and regularized LightGBM gradient-boosted trees over causal lag/calendar/weather features. Each candidate is scored by the same rolling-origin 72-hour backtest; only forward-cross-fitted weights are deployed. Weights adapt by forecast horizon, recent error shift and weather/day-type regime; long archives also use seasonal rolling-origin folds. The LightGBM candidate is deliberately regularized and is not allowed to override the ensemble unless out-of-fold evaluation supports it.",
+            "Five area-specific candidates: calendar, lag-24/168/336, weather-aware ridge regression, 24 independent Haida-structured hourly regressions, and regularized LightGBM gradient-boosted trees over causal lag/calendar/weather features. Each candidate is scored by the same rolling-origin 72-hour backtest; only forward-cross-fitted weights are deployed. Weights adapt by forecast horizon, recent error shift and weather/day-type regime; long archives also use seasonal rolling-origin folds. A candidate receives weight only when its out-of-fold MAE is within 20% of the best candidate; materially weaker candidates receive zero weight. If the adaptive ensemble loses to the calendar baseline, the best validated single candidate is deployed instead.",
             "methodReferences": [
                 {"author": "Takeshi Haida", "year": 2009, "title": "Study on Daily Electric Load Curve Forecasting Method based on Regression Type Hourly Load Modeling with Yearly Load Trends, Day-types and Insolations", "doi": "10.1541/ieejpes.129.1477"},
                 {"year": 2025, "title": "Load forecasting under distribution shift: An online quantile ensembling approach", "doi": "10.1016/j.apenergy.2025.126812"},
@@ -2240,6 +2252,12 @@ def build_forecast(demand: dict[str, list[dict]], weather_maps: dict[str, dict[d
                 {"year": 2025, "title": "Forecasting load consumption: a comprehensive evaluation of deep learning and machine learning techniques", "doi": "10.1016/j.epsr.2025.111834"}
             ],
             "candidates": list(MODEL_NAMES),
+            "candidateWeightRule": {
+                "metric": "out-of-fold MAE",
+                "maximumRelativeErrorToBest": WEIGHT_RELATIVE_ERROR_LIMIT,
+                "weakerCandidateWeight": 0.0,
+                "fallback": "best single candidate when adaptive ensemble loses to calendar",
+            },
             "haidaEquationForms": {
                 "additive": "P_h = (WE_h + DTW_h + TR_h) × DTH_h",
                 "multiplicative": "P_h = (WE_h + DTW_h) × TR_h × DTH_h",
