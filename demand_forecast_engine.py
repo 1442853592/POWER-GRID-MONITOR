@@ -933,7 +933,8 @@ def haida_daytype_key(stamp: datetime, holidays: set[date]) -> str:
 
 
 def fit_haida_variant(rows: list[dict], weather_map: dict[datetime, dict[str, float]],
-                      holidays: set[date], trend_form: str) -> dict:
+                      holidays: set[date], trend_form: str,
+                      feature_cache: dict[datetime, list[float]] | None = None) -> dict:
     """Fit 24 hourly WE + DTW + TR equations, then estimate the DTH multiplier."""
     valid = [parse_dt(row.get("time")) for row in rows]
     valid = [stamp for stamp in valid if stamp is not None]
@@ -947,9 +948,10 @@ def fit_haida_variant(rows: list[dict], weather_map: dict[datetime, dict[str, fl
         stamp, demand = parse_dt(row.get("time")), finite(row.get("demand"))
         if stamp is None or demand is None:
             continue
-        by_hour[stamp.hour].append((
-            stamp, demand, haida_weather_features(stamp, weather_map)
-        ))
+        features = feature_cache.get(stamp) if feature_cache is not None else None
+        if features is None:
+            features = haida_weather_features(stamp, weather_map)
+        by_hour[stamp.hour].append((stamp, demand, features))
 
     hourly_models = {}
     for hour, observations in by_hour.items():
@@ -1046,12 +1048,16 @@ def fit_haida_variant(rows: list[dict], weather_map: dict[datetime, dict[str, fl
 
 def haida_predict_variant(model: dict, stamp: datetime,
                           weather_map: dict[datetime, dict[str, float]],
-                          holidays: set[date], fallback: float) -> float:
+                          holidays: set[date], fallback: float,
+                          feature_cache: dict[datetime, list[float]] | None = None) -> float:
     hour_model = model.get("hours", {}).get(str(stamp.hour))
     if not hour_model:
         return fallback
+    features = feature_cache.get(stamp) if feature_cache is not None else None
+    if features is None:
+        features = haida_weather_features(stamp, weather_map)
     weather_value = standardized_predict(
-        hour_model["weatherModel"], haida_weather_features(stamp, weather_map), fallback
+        hour_model["weatherModel"], features, fallback
     )
     dtw = 0.0
     if stamp.weekday() < 5 and stamp.date() not in holidays:
@@ -1090,20 +1096,31 @@ def fit_haida_hourly(samples: list[dict], weather_map: dict[datetime, dict[str, 
         {**row, "holiday": parse_dt(row["time"]).date() in holidays}
         for row in train if parse_dt(row.get("time")) is not None
     ])
+    # Weather features are independent of the additive/multiplicative
+    # trend variant. Compute them once per timestamp and reuse them for both
+    # inner-holdout fits, both full-data fits, and holdout predictions.
+    feature_cache: dict[datetime, list[float]] = {}
+    for row in ordered:
+        stamp = parse_dt(row.get("time"))
+        if stamp is not None and stamp not in feature_cache:
+            feature_cache[stamp] = haida_weather_features(stamp, weather_map)
+
     selection = {}
     for form in ("additive", "multiplicative"):
-        candidate = fit_haida_variant(train, weather_map, holidays, form)
+        candidate = fit_haida_variant(train, weather_map, holidays, form, feature_cache)
         errors = []
         for row in holdout:
             stamp = parse_dt(row["time"])
             actual = float(row["demand"])
             baseline = calendar_predict(inner_calendar, stamp, holidays)
-            prediction = haida_predict_variant(candidate, stamp, weather_map, holidays, baseline)
+            prediction = haida_predict_variant(
+                candidate, stamp, weather_map, holidays, baseline, feature_cache
+            )
             errors.append(abs(actual - prediction))
         selection[form] = statistics.mean(errors) if errors else float("inf")
     selected = min(("additive", "multiplicative"), key=lambda form: selection[form])
     variants = {
-        form: fit_haida_variant(ordered, weather_map, holidays, form)
+        form: fit_haida_variant(ordered, weather_map, holidays, form, feature_cache)
         for form in ("additive", "multiplicative")
     }
     chosen = variants[selected]
