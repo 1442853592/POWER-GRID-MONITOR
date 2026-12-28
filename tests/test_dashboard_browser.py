@@ -1852,5 +1852,141 @@ class DashboardBrowserSmoke(unittest.TestCase):
         self.assertEqual(self.page_errors, [], "uncaught JavaScript exceptions: " + " | ".join(self.page_errors))
 
 
+
+    def test_dashboard_text_is_not_clipped_on_pc_or_iphone(self) -> None:
+        # Text must grow or wrap on narrow screens; only data tables may scroll.
+        for width in (1440, 390, 360):
+            with self.subTest(viewport_width=width):
+                self.page.set_viewport_size({"width": width, "height": 844})
+                self.page.locator('#mainTabs .tab[data-view="weather"]').click()
+                self.page.wait_for_selector("#weatherDaily", timeout=15000)
+
+                metrics = self.page.evaluate("""() => {
+                    const host = document.querySelector('#weatherDaily');
+                    const card = document.createElement('button');
+                    card.type = 'button';
+                    card.className = 'weather-day';
+                    card.style.flex = '0 0 110px';
+                    card.style.width = '110px';
+                    card.style.minWidth = '110px';
+                    const desc = document.createElement('span');
+                    desc.className = 'weather-day-desc';
+                    desc.textContent = '雨のちくもり。午後は一時的に雨が強まる可能性があります。外出時は最新の降水情報を確認してください。';
+                    card.appendChild(desc);
+                    host.appendChild(card);
+
+                    const descStyle = getComputedStyle(desc);
+                    const description = {
+                        text: desc.textContent,
+                        overflowX: descStyle.overflowX,
+                        overflowY: descStyle.overflowY,
+                        textOverflow: descStyle.textOverflow,
+                        whiteSpace: descStyle.whiteSpace,
+                        lineClamp: descStyle.webkitLineClamp || descStyle.lineClamp || 'none',
+                        scrollHeight: desc.scrollHeight,
+                        clientHeight: desc.clientHeight,
+                        fontSize: parseFloat(descStyle.fontSize)
+                    };
+                    card.remove();
+
+                    const buttons = [...document.querySelectorAll('#siteIntelligence .site-ai-actions button')]
+                        .filter(node => node.getClientRects().length > 0);
+                    const actionStats = buttons.map(node => {
+                        const style = getComputedStyle(node);
+                        return {
+                            text: node.textContent.trim(),
+                            overflowX: style.overflowX,
+                            overflowY: style.overflowY,
+                            textOverflow: style.textOverflow,
+                            whiteSpace: style.whiteSpace,
+                            scrollHeight: node.scrollHeight,
+                            clientHeight: node.clientHeight,
+                            fontSize: parseFloat(style.fontSize)
+                        };
+                    });
+
+                    const headings = [...document.querySelectorAll(
+                        '#weather .panel h2, #weather .panel h3, #weather .panel p, #weather .notice'
+                    )].filter(node => node.getClientRects().length && node.textContent.trim());
+                    const clippedHeadings = headings.filter(node => {
+                        const style = getComputedStyle(node);
+                        const clipsX = ['hidden', 'clip'].includes(style.overflowX)
+                            && node.scrollWidth > node.clientWidth + 1;
+                        const clipsY = ['hidden', 'clip'].includes(style.overflowY)
+                            && node.scrollHeight > node.clientHeight + 1;
+                        return clipsX || clipsY || style.textOverflow === 'ellipsis';
+                    }).map(node => node.textContent.trim().slice(0, 50));
+
+                    return {description, actionStats, clippedHeadings};
+                }""")
+
+                desc = metrics["description"]
+                self.assertIn(desc["overflowY"], ("visible", "auto"),
+                              "weekly forecast description must not hide overflowing text")
+                self.assertEqual(desc["textOverflow"], "clip",
+                                 "weekly forecast description must not replace hidden text with ellipsis")
+                self.assertEqual(desc["whiteSpace"], "normal",
+                                 "weekly forecast description must wrap")
+                self.assertNotIn(desc["lineClamp"], ("2", "1"),
+                                 "weekly forecast description must not be limited to a fixed number of lines")
+                self.assertGreaterEqual(desc["fontSize"], 11,
+                                        "weekly forecast description must remain readable")
+                self.assertLessEqual(desc["scrollHeight"], desc["clientHeight"] + 1,
+                                     "the full weekly forecast description must fit its card")
+
+                if width <= 760:
+                    self.assertEqual(len(metrics["actionStats"]), 3)
+                    for action in metrics["actionStats"]:
+                        self.assertEqual(action["whiteSpace"], "normal",
+                                         f"action label must wrap instead of disappearing: {action['text']}")
+                        self.assertEqual(action["textOverflow"], "clip",
+                                         f"action label must not be ellipsized: {action['text']}")
+                        self.assertNotIn(action["overflowX"], ("hidden", "clip"))
+                        self.assertNotIn(action["overflowY"], ("hidden", "clip"))
+                        self.assertLessEqual(action["scrollHeight"], action["clientHeight"] + 2,
+                                             f"complete action label must fit: {action['text']}")
+
+                self.assertEqual(metrics["clippedHeadings"], [],
+                                 f"weather explanatory text was clipped at {width}px")
+
+        # The OCCTO summary remains horizontally scrollable while each label wraps.
+        self.page.set_viewport_size({"width": 390, "height": 844})
+        self.page.locator('#mainTabs .tab[data-view="wide-reserve"]').click()
+        self.page.wait_for_selector("#occtoWideRows", timeout=20000)
+        summary = self.page.evaluate("""() => {
+            const shell = document.querySelector('#wide-reserve .occto-block-summary');
+            const table = shell?.querySelector('table');
+            const cells = [...document.querySelectorAll(
+                '#wide-reserve .occto-compact-summary-shell td, #wide-reserve #occtoWideRows td'
+            )];
+            return {
+                shellWidth: shell?.clientWidth || 0,
+                shellScrollWidth: shell?.scrollWidth || 0,
+                pageWidth: document.documentElement.scrollWidth,
+                cells: cells.slice(0, 40).map(cell => {
+                    const style = getComputedStyle(cell);
+                    return {
+                        text: cell.textContent.trim(),
+                        whiteSpace: style.whiteSpace,
+                        overflowX: style.overflowX,
+                        overflowY: style.overflowY,
+                        textOverflow: style.textOverflow
+                    };
+                })
+            };
+        }""")
+        self.assertLessEqual(summary["pageWidth"], 391,
+                             "wide-reserve tables must not widen the iPhone page")
+        self.assertGreater(summary["shellWidth"], 0)
+        self.assertGreater(summary["shellScrollWidth"], summary["shellWidth"],
+                           "the OCCTO summary should scroll inside its own frame")
+        for cell in summary["cells"]:
+            self.assertEqual(cell["whiteSpace"], "normal",
+                             f"OCCTO summary cell must wrap instead of hiding text: {cell['text']}")
+            self.assertEqual(cell["textOverflow"], "clip",
+                             f"OCCTO summary cell must not be ellipsized: {cell['text']}")
+            self.assertNotIn(cell["overflowX"], ("hidden", "clip"))
+            self.assertNotIn(cell["overflowY"], ("hidden", "clip"))
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
