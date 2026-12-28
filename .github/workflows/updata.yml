@@ -393,8 +393,8 @@ jobs:
           for required in ("--pgm-polish-ready:1", "body[data-pgm-theme] #mainTabs.tabs", "@media(max-width:700px)", "prefers-reduced-motion"):
               if required not in polish:
                   raise SystemExit(f"サイト全体の仕上げCSSに必要なルールがありません: {required}")
-          page_polish = re.search(r'site-polish\.css\?v=[^"\\s]+', html)
-          sw_polish = re.search(r'site-polish\.css\?v=[^"\\s]+', sw)
+          page_polish = re.search(r'site-polish\.css\?v=[^"]+', html)
+          sw_polish = re.search(r'site-polish\.css\?v=[^"]+', sw)
           if not page_polish or not sw_polish or page_polish.group(0) != sw_polish.group(0):
               raise SystemExit("仕上げCSSがHTML／Service Workerの双方で同じ版になっていません")
           if html.index("site-polish.css") < html.index("site-control-bars.css"):
