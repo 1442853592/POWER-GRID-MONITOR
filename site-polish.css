@@ -1292,3 +1292,93 @@ body[data-pgm-theme] #weather .weather-day-desc {
   font-size:max(var(--pgm-read-meta,13px),11px)!important;
   line-height:1.45!important;
 }
+
+/* PGM_PHONE_HEADER_BALANCE_20261229
+   Keep the brand and live status/time in separate, balanced header zones. */
+@media (max-width:700px) {
+  body[data-pgm-theme] header {
+    display:grid!important;
+    grid-template-columns:minmax(0,1fr) auto!important;
+    align-items:center!important;
+    justify-content:initial!important;
+    column-gap:clamp(7px,2vw,12px)!important;
+    padding-inline:clamp(8px,2.3vw,13px)!important;
+  }
+  body[data-pgm-theme] header > .brand {
+    display:flex;
+    flex:initial;
+    min-width:0;
+    max-width:100%;
+    gap:clamp(6px,1.8vw,9px);
+  }
+  body[data-pgm-theme] header > .brand .mark {
+    flex:0 0 32px;
+    width:32px;
+    height:32px;
+  }
+  body[data-pgm-theme] header > .brand > div:last-child {min-width:0}
+  body[data-pgm-theme] header > .brand b {
+    display:block;
+    font-size:clamp(10px,3vw,12px);
+    line-height:1.2;
+    letter-spacing:.02em;
+    white-space:nowrap;
+  }
+  body[data-pgm-theme] header > .brand small {
+    display:block;
+    font-size:clamp(7px,2.1vw,8.5px);
+    line-height:1.2;
+    letter-spacing:.025em;
+    white-space:nowrap;
+  }
+  body[data-pgm-theme] header > .topright {
+    display:grid!important;
+    grid-template-columns:repeat(2,minmax(0,1fr)) minmax(58px,max-content);
+    align-items:center;
+    justify-content:stretch;
+    gap:clamp(4px,1.2vw,7px)!important;
+    width:auto;
+    min-width:0;
+    white-space:nowrap;
+  }
+  body[data-pgm-theme] header > .topright .pill {
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    min-width:0;
+    min-height:24px;
+    margin:0;
+    padding:3px clamp(4px,1.1vw,7px)!important;
+    font-size:clamp(7.5px,2.1vw,9px)!important;
+    letter-spacing:.02em;
+  }
+  body[data-pgm-theme] header > .topright #clock {
+    display:inline-flex!important;
+    align-items:center;
+    justify-content:center;
+    min-width:58px;
+    padding-inline:2px;
+    font-size:clamp(8.5px,2.35vw,10px)!important;
+    letter-spacing:.015em!important;
+    text-align:center;
+    font-variant-numeric:tabular-nums;
+    white-space:nowrap;
+  }
+}
+
+@media (max-width:390px) {
+  body[data-pgm-theme] header {padding-inline:8px!important}
+  body[data-pgm-theme] header > .brand b {font-size:clamp(10px,2.8vw,11px)}
+  body[data-pgm-theme] header > .brand small {font-size:clamp(7px,1.9vw,7.8px)}
+  body[data-pgm-theme] header > .topright {gap:4px!important}
+  body[data-pgm-theme] header > .topright .pill {padding-inline:4px!important}
+  body[data-pgm-theme] header > .topright #clock {min-width:56px}
+}
+
+@media (max-width:360px) {
+  body[data-pgm-theme] header > .topright {
+    grid-template-columns:minmax(0,1fr) minmax(56px,max-content)!important;
+  }
+  body[data-pgm-theme] header > .topright #connectivityPill {display:none!important}
+  body[data-pgm-theme] header > .topright #clock {display:inline-flex!important}
+}
