@@ -2000,7 +2000,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{
 <link rel="stylesheet" href="mobile-experience.css?v=20261225-mobile-final1">
 <link rel="stylesheet" href="device-finish.css?v=20261225-workspace-tabs-hotfix1">
 <link rel="stylesheet" href="site-control-bars.css?v=20261225-area-single-select1">
-<link rel="stylesheet" href="site-polish.css?v=20261227-control-room2">
+<link rel="stylesheet" href="site-polish.css?v=20261228-wide-reserve-ui1">
 </head>
 <body data-pgm-theme="true">
 <a class="pgm-skip-link" href="#main-content">本文へスキップ</a>
@@ -2396,7 +2396,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{
   </div>
   <section class="occto-history-panel">
    <div class="occto-section-heading">
-    <div><span class="occto-kicker">WIDE-AREA RESERVE</span><h2>広域予備率の時間推移</h2><p>30分単位の予備率を時系列で表示します。横にスライドして過去・先の時間帯を確認できます。</p></div>
+    <div><span class="occto-kicker">WIDE-AREA RESERVE</span><h2>広域予備率の時間推移</h2><p>選択した日の0:00から30分刻みで表示します。日付を切り替えると、時系列の先頭（0:00）に戻ります。横スクロールで全時間帯を確認できます。</p></div>
     <span class="occto-live-mark">OCCTO DATA</span>
    </div>
    <div class="occto-toolbar">
@@ -2405,7 +2405,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{
     <span class="status good occto-target-status" id="occtoWideCurrentSlot">対象日：---</span>
     <div class="small" id="occtoArchiveRange" role="status" aria-live="polite" style="flex:1 1 100%;line-height:1.45">OCCTO保存履歴を確認中...</div>
    </div>
-   <div class="occto-table-guide"><span class="occto-guide-current">■ ハイライト：1時間先の対象コマ</span><span>初期表示ではエリア名の右隣に表示</span><span>横スクロールすると他の時間を確認できます</span></div>
+   <div class="occto-table-guide"><span class="occto-guide-start"><b>00:00</b> から表示</span><span>30分刻み・時系列順</span><span>横スクロールで全時間帯を確認</span></div>
    <div class="small occto-table-summary" id="occtoWideHistorySummary">取得した時間断面の公表日別データを確認できます。</div>
    <div class="occto-scroll-shell occto-wide-shell">
     <table class="occto-history occto-wide-history">
