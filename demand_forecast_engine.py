@@ -245,6 +245,7 @@ def load_demand_series(now: datetime) -> dict[str, list[dict]]:
 
     raw_overrides = 0
     raw_gap_fills = 0
+    raw_quarantines = 0
     for (area, hour), rows in raw_hour_buckets.items():
         # Prefer the finest interval and do not double-count overlapping rows.
         selected: list[dict] = []
@@ -259,7 +260,20 @@ def load_demand_series(now: datetime) -> dict[str, list[dict]]:
         coverage = sum(row["interval"] for row in selected)
         if coverage < 45:
             # Do not let a few points from the still-open current hour replace
-            # a complete published hourly observation.
+            # a complete published hourly observation. If those fresh points
+            # disagree with the archived hour by >=25%, quarantine the stale
+            # archive point instead of teaching the model a likely unit error.
+            previous = found[area].get(hour)
+            partial_reference = statistics.median(row["demand"] for row in selected)
+            if previous is not None:
+                archived_value = finite(previous.get("demand"))
+                if archived_value is not None and archived_value > 0:
+                    disagreement = abs(partial_reference - archived_value) / max(
+                        partial_reference, archived_value
+                    )
+                    if disagreement >= 0.25:
+                        found[area].pop(hour, None)
+                        raw_quarantines += 1
             continue
         demand = sum(row["demand"] * row["interval"] for row in selected) / coverage
         previous = found[area].get(hour)
@@ -274,10 +288,10 @@ def load_demand_series(now: datetime) -> dict[str, list[dict]]:
         else:
             raw_overrides += 1
 
-    if raw_overrides or raw_gap_fills:
+    if raw_overrides or raw_gap_fills or raw_quarantines:
         print(
             f"[INFO] raw TSO demand priority: {raw_overrides} archive overlaps corrected / "
-            f"{raw_gap_fills} hourly gaps filled (complete ≥45-minute coverage, last 45 days)"
+            f"{raw_gap_fills} hourly gaps filled / {raw_quarantines} suspect partial-hour archive values quarantined"
         )
     return {area: sorted(found[area].values(), key=lambda row: row["time"]) for area in AREAS}
 
@@ -2620,12 +2634,12 @@ def self_test() -> None:
                         "measurementInterval": "5分値",
                         "fetchedAt": f"2026-12-28T22:{slot:02d}:00+09:00",
                     })
-            # Two readings from the still-open 22:00 hour are insufficient
-            # to replace a complete archived hourly value.
+            # Two fresh readings cannot become an hourly average. When they
+            # are far from a stale archive value, quarantine that archive point.
             raw_records.extend([
-                {"ts": "2026-12-28 22:00", "area": "北海道", "demand": 900.0,
+                {"ts": "2026-12-28 22:00", "area": "北海道", "demand": 418.0,
                  "measurementInterval": "5分値", "fetchedAt": "2026-12-28T22:01:00+09:00"},
-                {"ts": "2026-12-28 22:05", "area": "北海道", "demand": 901.0,
+                {"ts": "2026-12-28 22:05", "area": "北海道", "demand": 416.0,
                  "measurementInterval": "5分値", "fetchedAt": "2026-12-28T22:06:00+09:00"},
             ])
             (raw_dir / "202612.json").write_text(
@@ -2643,8 +2657,7 @@ def self_test() -> None:
             assert hokkaido["2026-12-28T20:00"]["source"] == "TSO raw high-resolution archive"
             assert hokkaido["2026-12-28T21:00"]["demand"] == 435.5
             assert hokkaido["2026-12-28T21:00"]["sourceSamples"] == 12
-            assert hokkaido["2026-12-28T22:00"]["demand"] == 1070.0
-            assert hokkaido["2026-12-28T22:00"]["source"] == "TSO/current archive"
+            assert "2026-12-28T22:00" not in hokkaido
     finally:
         ROOT = original_root
 
