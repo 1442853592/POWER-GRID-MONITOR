@@ -460,13 +460,21 @@ jobs:
               raise SystemExit("HTMLから参照するローカルファイルがありません: " + ", ".join(sorted(set(missing_assets))))
           # The page and offline shell must request the exact same advanced monitor and layout files.
           sw_text = sw
-          for asset in ("advanced-monitor.js", "site-layout-lock.css", "grid-command-center.js", "demand-forecast.js", "demand-forecast.css"):
-              page_match = re.search(r'(?:src|href)="(' + re.escape(asset) + r'\?v=[^"]+)"', html)
-              if not page_match:
-                  raise SystemExit(f"index.html に {asset} のバージョン付き参照がありません")
-              if page_match.group(1) not in sw_text:
-                  raise SystemExit(f"Service Worker の {asset} キャッシュ参照が index.html と一致しません")
-          print("PWA・グラフ操作・鮮度表示の静的検証OK")
+          # Every versioned local CSS/JS URL referenced by the page must also be
+          # present verbatim in the offline shell. This prevents stale PWA assets
+          # after a page-only cache-key update.
+          asset_refs = re.findall(
+              r'(?:src|href)="([^"]+\.(?:js|css)(?:\?v=[^"]+)?)"',
+              html
+          )
+          for asset_ref in asset_refs:
+              if asset_ref.startswith(("https://", "http://", "data:")):
+                  continue
+              if asset_ref not in sw_text:
+                  raise SystemExit(
+                      f"Service Worker のキャッシュ参照が index.html と一致しません: {asset_ref}"
+                  )
+          print(f"PWA・全 {len(asset_refs)} 件のCSS／JavaScript参照・グラフ操作・鮮度表示の静的検証OK")
           PY
 
       - name: Fetch and validate data.json

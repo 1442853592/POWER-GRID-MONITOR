@@ -1,5 +1,5 @@
 'use strict';
-const VERSION='pgm-pwa-v188-forecast-actual-compare';
+const VERSION='pgm-pwa-v189-native-archive-quarantine';
 const SHELL_CACHE=VERSION+'-shell';
 const DATA_CACHE=VERSION+'-data';
 const BASE=self.registration.scope;
@@ -24,7 +24,7 @@ const SHELL_FILES=[
  'grid-command-center.css?v=20261224-pc-responsive1',
  'site-experience.css?v=20261224-pc-responsive1',
  'weather-center.css?v=20261225-weekly-icon-centered-v2',
- 'demand-forecast.css?v=20261227-native-demand-audit2',
+ 'demand-forecast.css?v=20261228-forecast-actual-compare1',
  'site-layout-lock.css?v=20261224-pc-responsive1',
  'site-typography.css?v=20261224-pc-responsive1',
  'site-readability.css?v=20261224-pc-responsive1',
@@ -35,11 +35,11 @@ const SHELL_FILES=[
  'mobile-experience.css?v=20261225-mobile-final1',
  'device-finish.css?v=20261225-workspace-tabs-hotfix1',
  'site-control-bars.css?v=20261225-area-single-select1',
- 'site-polish.css?v=20261228-text-visibility-fix2',
+ 'site-polish.css?v=20261229-mobile-header-balance1',
  'tepcon-3d.js?v=20261224-fluid1',
  'tepcon-widget.js?v=20261225-mobile-chat-fullscreen1',
  'weather-center.js?v=20261225-weather-ui-refresh1',
- 'demand-forecast.js?v=20261228-raw-demand-priority1',
+ 'demand-forecast.js?v=20261228-forecast-actual-compare1',
  'advanced-monitor.js?v=20261225-tab-render-fix1',
  'precision-analytics.js?v=20261224-mapshared1',
  'self-recovery.js',
