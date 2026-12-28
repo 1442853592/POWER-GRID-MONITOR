@@ -616,8 +616,8 @@ def backfill(
     for entry in completed.values():
         if not isinstance(entry, dict):
             continue
-        first_stamp = parse_dt(entry.get("firstTime"))
-        last_stamp = parse_dt(entry.get("lastTime"))
+        first_stamp = parse_attempt_datetime(entry.get("firstTime"))
+        last_stamp = parse_attempt_datetime(entry.get("lastTime"))
         if first_stamp is None or last_stamp is None:
             continue
         actual_from = first_stamp.date().isoformat()
