@@ -914,6 +914,19 @@ DATE,TIME,当日実績(5分間隔値)(万kW),太陽光発電実績(5分間隔値
     assert parsed_mixed_interval[0][1]["demand"] == 450.0
     assert parsed_mixed_interval[0][1]["measurementInterval"] == "30分値"
 
+    # Historical Hokuriku CSVs split demand labels and DATE/TIME units
+    # across adjacent rows. Join corresponding columns by their positions.
+    split_hokuriku_header = """※速報値,,,,,,,,,
+,,エリア需要,原子力,火力,水力,地熱,バイオマス,太陽光実績,太陽光抑制量
+DATE,TIME,MWh,MWh,MWh,MWh,MWh,MWh,MWh,MWh
+2016/4/1,0:00,2929,0,2395,661,0,10,0,0
+"""
+    parsed_split_header = parse_official_csv(
+        split_hokuriku_header, "北陸", now=datetime(2026, 12, 24, 12, 5)
+    )
+    assert len(parsed_split_header) == 1
+    assert parsed_split_header[0][1]["demand"] == 292.9
+
     tokyo = """DATE,TIME,東京エリア需要,供給力,,,原子力,火力(LNG),火力(石炭),火力(石油),火力(その他),水力,地熱,バイオマス,太陽光発電実績,太陽光出力制御量,風力発電実績,風力出力制御量,揚水,蓄電池,連系線,その他,合計
 2026/12/24,12:00,3300,0,,,0,1000,500,20,10,100,0,5,900,0,20,0,0,0,10,5,2570
 """
