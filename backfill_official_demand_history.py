@@ -1260,7 +1260,7 @@ def run_backfill(args: argparse.Namespace) -> int:
     # Remove stale "not found" markers from earlier periods that the official
     # download page does not publish; they are not failed data requests.
     for key in list(index["monthlyStatus"]["北海道"]):
-        if re.fullmatch(r"\\d{6}-\\d{2}", key) and key < "202204-06":
+        if re.fullmatch(r"\d{6}-\d{2}", key) and key < "202204-06":
             index["monthlyStatus"]["北海道"].pop(key, None)
     if hokkaido_archive_start <= hokkaido_archive_end:
         success, failures = download_hokkaido_archives(
