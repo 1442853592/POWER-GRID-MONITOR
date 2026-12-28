@@ -1127,16 +1127,57 @@ def haida_predict(model: dict, stamp: datetime,
     return haida_predict_variant(variant, stamp, weather_map, holidays, fallback)
 
 
+WEIGHT_RELATIVE_ERROR_LIMIT = 1.20
+
+
 def weighted_errors(errors_by_model: dict[str, list[float]]) -> dict[str, float]:
-    usable = {name: statistics.mean(values) for name, values in errors_by_model.items() if values}
+    """Blend only models whose out-of-fold MAE is within 20% of the best model.
+
+    A weak candidate must receive exactly zero weight. A small positive floor
+    makes poor models contaminate every ensemble, even when backtests show
+    they are materially worse than the lag baseline.
+    """
+    usable = {
+        name: statistics.mean(values)
+        for name, values in errors_by_model.items()
+        if values and name in MODEL_NAMES
+    }
     if not usable:
         return dict(NEUTRAL_WEIGHTS)
-    inverse = {name: 1.0 / max(0.5, float(error)) for name, error in usable.items()}
-    total = sum(inverse.values())
-    weights = {name: inverse.get(name, 0.0) / total for name in MODEL_NAMES}
-    weights = {name: max(0.03, min(0.82, value)) for name, value in weights.items()}
-    norm = sum(weights.values())
-    return {name: weights[name] / norm for name in MODEL_NAMES}
+    best_error = min(float(error) for error in usable.values())
+    eligible = {
+        name: float(error)
+        for name, error in usable.items()
+        if float(error) <= best_error * WEIGHT_RELATIVE_ERROR_LIMIT
+    }
+    if not eligible:
+        winner = min(usable, key=usable.get)
+        eligible = {winner: float(usable[winner])}
+    inverse = {
+        name: 1.0 / max(0.5, error)
+        for name, error in eligible.items()
+    }
+    total = sum(inverse.values()) or 1.0
+    return {
+        name: inverse.get(name, 0.0) / total
+        for name in MODEL_NAMES
+    }
+
+
+def best_deployment_fallback(candidate_metrics: dict[str, dict]) -> str:
+    """Choose the best single OOF model; never default to calendar if lag is better."""
+    available = {
+        name: finite(values.get("mae"))
+        for name, values in candidate_metrics.items()
+        if name in MODEL_NAMES and isinstance(values, dict)
+        and finite(values.get("mae")) is not None
+    }
+    if not available:
+        return "calendar"
+    best_name = min(available, key=available.get)
+    calendar_mae = available.get("calendar")
+    best_mae = available[best_name]
+    return best_name if calendar_mae is None or best_mae <= calendar_mae else "calendar"
 
 
 def conformal_abs_quantile(values: list[float], coverage: float = 0.90) -> float | None:
@@ -1511,8 +1552,22 @@ def rolling_backtest(samples: list[dict], weather_map: dict[datetime, dict[str, 
 
         for bucket, errors in fold_errors_by_horizon.items():
             oof_errors_by_horizon[bucket].extend(errors)
-    result = metrics(actual_all, ensemble_all)
+    ensemble_metrics = metrics(actual_all, ensemble_all)
     baseline = metrics(actual_all, baseline_all)
+    best_single_model = min(
+        MODEL_NAMES,
+        key=lambda name: candidate_metrics[name].get("mae")
+        if candidate_metrics[name].get("mae") is not None else float("inf"),
+    )
+    ensemble_skill_vs_calendar = (
+        (baseline["mae"] - ensemble_metrics["mae"]) / baseline["mae"] * 100.0
+        if baseline.get("mae") is not None and baseline["mae"] > 0 and ensemble_metrics.get("mae") is not None
+        else None
+    )
+    production_fallback = ensemble_skill_vs_calendar is None or ensemble_skill_vs_calendar < 0.0
+    fallback_model = best_deployment_fallback(candidate_metrics) if production_fallback else None
+    deployed_metrics = candidate_metrics.get(fallback_model, baseline) if production_fallback else ensemble_metrics
+    result = dict(deployed_metrics)
     interval_by_horizon = {
         key: {
             "targetCoverage": 0.90,
@@ -1532,20 +1587,28 @@ def rolling_backtest(samples: list[dict], weather_map: dict[datetime, dict[str, 
         if baseline.get("mae") is not None and baseline["mae"] > 0 and result.get("mae") is not None
         else None
     )
-    production_fallback = skill_vs_calendar is None or skill_vs_calendar < 0.0
     if production_fallback:
-        # Never deploy a more complicated ensemble that loses to the
-        # calendar-only baseline in strict out-of-fold evaluation.
-        calendar_only = {name: (1.0 if name == "calendar" else 0.0) for name in MODEL_NAMES}
-        production_weights = dict(calendar_only)
-        weights_by_horizon = {bucket: dict(calendar_only) for bucket in horizon_actual}
-        weights_by_regime = {regime: dict(calendar_only) for regime in weights_by_regime}
+        # If the ensemble loses to the calendar baseline, deploy the strongest
+        # single OOF candidate instead of blindly reverting to calendar.
+        fallback_weights = {name: (1.0 if name == fallback_model else 0.0) for name in MODEL_NAMES}
+        production_weights = dict(fallback_weights)
+        weights_by_horizon = {bucket: dict(fallback_weights) for bucket in horizon_actual}
+        weights_by_regime = {regime: dict(fallback_weights) for regime in weights_by_regime}
     result.update({
         "status": "validated", "reason": None, "folds": len(folds),
         "baselineMae": baseline["mae"], "baselineMetrics": baseline,
         "skillVsCalendarMaePercent": round(skill_vs_calendar, 3) if skill_vs_calendar is not None else None,
+        "adaptiveEnsembleMetrics": ensemble_metrics,
+        "adaptiveEnsembleSkillVsCalendarMaePercent": (
+            round(ensemble_skill_vs_calendar, 3) if ensemble_skill_vs_calendar is not None else None
+        ),
+        "bestSingleModel": best_single_model,
         "productionFallback": production_fallback,
-        "productionFallbackReason": "ensemble-did-not-beat-calendar-baseline" if production_fallback else None,
+        "productionFallbackModel": fallback_model,
+        "productionFallbackReason": (
+            f"adaptive-ensemble-did-not-beat-calendar; deployed-{fallback_model}"
+            if production_fallback else None
+        ),
         "historyCoverage": empty["historyCoverage"], "minimumFoldCount": 3,
         "foldCoverage": [{"origin": fold["origin"], **fold["horizonCounts"]} for fold in folds],
         "intervalCalibration": {
@@ -2135,6 +2198,27 @@ def self_test() -> None:
     with_future_value = dict(demand_map)
     with_future_value[latest_stamp + timedelta(hours=1)] = 99999.0
     assert causal_features == series_features(latest_stamp, with_future_value, weather, holidays)
+    # Weak candidates must receive zero weight; do not force a minimum floor.
+    gated_weights = weighted_errors({
+        "lag": [10.0] * 72,
+        "calendar": [11.0] * 72,
+        "haida": [15.0] * 72,
+        "lightgbm": [18.0] * 72,
+        "ridge": [30.0] * 72,
+    })
+    assert abs(sum(gated_weights.values()) - 1.0) < 1e-9
+    assert gated_weights["lag"] > 0 and gated_weights["calendar"] > 0
+    assert gated_weights["haida"] == 0.0
+    assert gated_weights["lightgbm"] == 0.0 and gated_weights["ridge"] == 0.0
+    assert best_deployment_fallback({
+        "calendar": {"mae": 20.0}, "lag": {"mae": 15.0},
+        "ridge": {"mae": 30.0}, "haida": {"mae": 18.0},
+        "lightgbm": {"mae": 27.0},
+    }) == "lag"
+    assert best_deployment_fallback({
+        "calendar": {"mae": 20.0}, "lag": {"mae": 22.0},
+    }) == "calendar"
+
     metric_check = metrics([100.0, 200.0], [110.0, 180.0])
     assert metric_check["wape"] == 10.0 and metric_check["bias"] == -5.0
     assert metric_check["smape"] is not None and metric_check["smape"] > 0
