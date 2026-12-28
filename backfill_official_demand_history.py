@@ -1316,6 +1316,7 @@ def run_backfill(args: argparse.Namespace) -> int:
     return 0
 
 def self_test() -> None:
+    global NATIVE_DIR, MODEL_DIR
     samples = [
         {"area": "東京", "ts": "2025-04-01 00:00", "demand": 100.0,
          "nativeIntervalMinutes": 30, "measurementInterval": "30分値", "fetchedAt": "a"},
