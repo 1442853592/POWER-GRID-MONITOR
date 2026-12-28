@@ -2074,5 +2074,73 @@ class DashboardBrowserSmoke(unittest.TestCase):
                     self.assertFalse(metrics["onlineVisible"],
                                      "the connectivity pill may collapse on very narrow phones")
 
+    def test_mobile_area_and_imbalance_tables_are_compact(self) -> None:
+        self.page.set_viewport_size({"width": 390, "height": 844})
+        self.page.locator('#mainTabs .tab[data-view="area"]').click()
+        self.page.wait_for_selector("#areaUnifiedTable", timeout=20000)
+        self.page.wait_for_timeout(250)
+        area = self.page.evaluate("""() => {
+            const shell = document.querySelector('#area .area-generation-detail-shell');
+            const table = document.querySelector('#area #areaUnifiedTable');
+            const first = table?.querySelector('tbody tr.area-balance-row th');
+            return {
+                shellWidth: shell?.clientWidth || 0,
+                tableWidth: table?.getBoundingClientRect().width || 0,
+                tableMinWidth: parseFloat(getComputedStyle(table).minWidth) || 0,
+                firstColumnWidth: first?.getBoundingClientRect().width || 0,
+                sourceFont: parseFloat(getComputedStyle(table.querySelector('.area-unified-source-meta')).fontSize) || 0,
+                pageWidth: document.documentElement.scrollWidth
+            };
+        }""")
+        self.assertGreater(area["shellWidth"], 0)
+        self.assertLessEqual(area["tableWidth"], area["shellWidth"] + 1,
+                             "area supply table should fit the phone shell without hiding the value columns")
+        self.assertLessEqual(area["tableMinWidth"], area["shellWidth"] + 1,
+                             "area supply table must not enforce a desktop minimum width")
+        self.assertLess(area["firstColumnWidth"], area["shellWidth"] * 0.4,
+                        "the item column must not consume most of the mobile table")
+        self.assertLessEqual(area["pageWidth"], 391,
+                             "area supply table must not widen the phone viewport")
+
+        self.page.locator('#mainTabs .tab[data-view="imbalance"]').click()
+        self.page.wait_for_selector("#imbDetailRows", timeout=20000)
+        imbalance = self.page.evaluate("""() => {
+            const table = document.querySelector('#imbalance .imb-detail-table');
+            const body = table?.tBodies[0];
+            const row = body?.rows[0];
+            return {
+                tableDisplay: getComputedStyle(table).display,
+                bodyDisplay: getComputedStyle(body).display,
+                rowDisplay: getComputedStyle(row).display,
+                rowHeight: row?.getBoundingClientRect().height || 0,
+                pageWidth: document.documentElement.scrollWidth
+            };
+        }""")
+        self.assertEqual(imbalance["tableDisplay"], "table",
+                         "imbalance details should remain a compact data table on phones")
+        self.assertEqual(imbalance["bodyDisplay"], "table-row-group")
+        self.assertEqual(imbalance["rowDisplay"], "table-row",
+                         "each area must not expand into an oversized vertical card")
+        self.assertLessEqual(imbalance["pageWidth"], 391,
+                             "imbalance details must not widen the phone viewport")
+
+    def test_official_hourly_archive_contains_december_29_2025(self) -> None:
+        result = self.page.evaluate("""async () => {
+            const response = await fetch('./official_demand_history/hourly/202512.json.gz', {cache:'no-store'});
+            if (!response.ok || !response.body || typeof DecompressionStream !== 'function') {
+                return {available:false, status:response.status, decompression:typeof DecompressionStream};
+            }
+            const stream = response.body.pipeThrough(new DecompressionStream('gzip'));
+            const payload = await new Response(stream).json();
+            const rows = (payload.records || []).filter(row =>
+                row.area === '東京' && String(row.time || '').startsWith('2025-12-29')
+            );
+            return {available:true, count:rows.length, first:rows[0]?.time || null};
+        }""")
+        self.assertTrue(result["available"], "the official hourly archive should be readable in the browser")
+        self.assertGreater(result["count"], 0,
+                           "Tokyo demand observations for 2025-12-29 must be available to the comparison")
+        self.assertTrue(str(result["first"]).startswith("2025-12-29"))
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
