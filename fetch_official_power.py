@@ -371,6 +371,11 @@ def unit_factor(headers: list[str], default_unit: str, interval_duration: int | 
     label = normalize(" ".join(headers))
     if "万kw" in label or "万キロワット" in label:
         return 1.0
+    if "mwh" in label:
+        if interval_duration not in (5, 30, 60):
+            raise ValueError("MWh列は観測間隔が分からないため換算できません")
+        # MWh per interval -> average MW -> 万kW.
+        return 60.0 / interval_duration / 10.0
     if "kwh" in label:
         if interval_duration not in (5, 30, 60):
             raise ValueError("kWh列は観測間隔が分からないため換算できません")
@@ -387,6 +392,8 @@ def unit_name(headers: list[str], default_unit: str) -> str:
     label = normalize(" ".join(headers))
     if "万kw" in label or "万キロワット" in label:
         return "万kW"
+    if "mwh" in label:
+        return "MWh per interval"
     if "kwh" in label:
         return "kWh per interval"
     if "mw" in label:
@@ -405,6 +412,54 @@ def interval_minutes(header: list[str], default_minutes: int) -> int:
     if "1時間" in label or "1h" in label:
         return 60
     return default_minutes
+
+
+def infer_interval_minutes(
+    rows: list[list[str]], data_start: int, date_idx: int | None,
+    time_idx: int | None, timestamp_idx: int | None, fallback: int,
+) -> int:
+    """Infer 5/30/60-minute cadence from the first usable timestamps."""
+    stamps = []
+    current_date = None
+    for row in rows[data_start:data_start + 48]:
+        stamp = None
+        if timestamp_idx is not None and timestamp_idx < len(row):
+            raw = str(row[timestamp_idx]).strip()
+            stamp = parse_date(raw)
+            if stamp is None:
+                match = re.match(r"(.+?)\\s+(\\d{1,2}:\\d{2})", raw)
+                if match:
+                    day = parse_date(match.group(1))
+                    clock = parse_clock(match.group(2))
+                    if day and clock:
+                        stamp = day.replace(hour=0, minute=0) + timedelta(
+                            days=1 if clock[0] == 24 else 0,
+                            hours=0 if clock[0] == 24 else clock[0],
+                            minutes=clock[1],
+                        )
+        elif date_idx is not None and time_idx is not None:
+            if date_idx < len(row) and str(row[date_idx]).strip():
+                current_date = parse_date(row[date_idx])
+            clock = parse_clock(row[time_idx]) if time_idx < len(row) else None
+            if current_date and clock:
+                stamp = current_date.replace(hour=0, minute=0) + timedelta(
+                    days=1 if clock[0] == 24 else 0,
+                    hours=0 if clock[0] == 24 else clock[0],
+                    minutes=clock[1],
+                )
+        if stamp is not None and (not stamps or stamp > stamps[-1]):
+            stamps.append(stamp)
+        if len(stamps) >= 8:
+            break
+
+    counts = {5: 0, 30: 0, 60: 0}
+    for previous, current in zip(stamps, stamps[1:]):
+        minutes = int((current - previous).total_seconds() // 60)
+        if minutes in counts:
+            counts[minutes] += 1
+    if not any(counts.values()):
+        return fallback
+    return max((5, 30, 60), key=lambda minutes: (counts[minutes], minutes == fallback))
 
 
 def extract_source_updated(text: str) -> str | None:
@@ -474,6 +529,10 @@ def parse_official_csv(text: str, area: str, now: datetime | None = None) -> lis
         # The actual interval belongs to the demand column, not to an unrelated
         # solar/generation column that may advertise a different cadence.
         minutes = interval_minutes([headers[demand_idx]], int(cfg["interval"]))
+        if "mwh" in normalize(headers[demand_idx]) or "kwh" in normalize(headers[demand_idx]):
+            minutes = infer_interval_minutes(
+                rows, data_start, date_idx, time_idx, timestamp_idx, minutes
+            )
         demand_factor = unit_factor([headers[demand_idx]], cfg["unit"], minutes)
         interval_label = "1時間値" if minutes == 60 else f"{minutes}分値"
         supply_idx = column_by_terms(headers, ("供給力",), ("需要ピーク", "予備率", "使用率"))
