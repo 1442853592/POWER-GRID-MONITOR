@@ -1122,3 +1122,158 @@ body[data-pgm-theme] footer{
   z-index:12;
  }
 }
+
+
+/* PGM_TEXT_VISIBILITY_FINAL_20261228
+   Never truncate meaningful dashboard copy. Let explanatory text wrap and grow;
+   wide data tables keep their own horizontal scroll instead of shrinking cells. */
+body[data-pgm-theme] :is(
+  .panel h2,.panel h2 span,.panel h3,.adv-panel-head h2,.imb-section-head h2,
+  .occto-section-heading h2,.occto-section-heading p,.heading .sub,
+  .notice,.data-freshness-banner,.recovery-summary,
+  .view .small,.view .sub,.view .kpi-foot,.view .legend,.view .source small,
+  .view .adv-hint,.view .adv-forecast-meta,.view .adv-subtab-description,
+  .view .site-ai-meta,.view .site-ai-lead,.view .site-ai-answer,
+  .view .imb-help,.view .imb-chart-meta,.view .occto-table-guide,
+  .view .occto-table-summary,.view #occtoHistorySummary,
+  .view .area-generation-meta,.view .area-generation-subline,
+  .view .area-generation-warning,.view .area-unified-note,
+  .view .area-unified-source-meta,.view .solar-source-updated
+) {
+  min-width:0!important;
+  max-width:100%;
+  height:auto!important;
+  max-height:none!important;
+  overflow:visible!important;
+  text-overflow:clip!important;
+  white-space:normal!important;
+  overflow-wrap:anywhere!important;
+}
+
+body[data-pgm-theme] .view :is(
+  .panel,.adv-panel,.imb-control-card,.imb-chart-panel,.imb-detail-panel
+) {
+  min-width:0;
+}
+
+body[data-pgm-theme] #wide-reserve .occto-compact-summary-shell td,
+body[data-pgm-theme] #wide-reserve #occtoWideRows td,
+body[data-pgm-theme] #wide-reserve #occtoAreaRows td {
+  height:auto!important;
+  max-height:none!important;
+  overflow:visible!important;
+  text-overflow:clip!important;
+  white-space:normal!important;
+  overflow-wrap:anywhere!important;
+  line-height:1.4!important;
+}
+body[data-pgm-theme] #wide-reserve .occto-compact-summary-shell td b,
+body[data-pgm-theme] #wide-reserve #occtoWideRows td b,
+body[data-pgm-theme] #wide-reserve #occtoAreaRows td b {
+  white-space:nowrap!important;
+  overflow:visible!important;
+  text-overflow:clip!important;
+}
+
+@media (max-width:760px) {
+  /* Action labels wrap instead of being hidden behind an ellipsis. */
+  body[data-pgm-theme] #siteIntelligence .site-ai-actions button,
+  body[data-pgm-theme] .site-ai-rail button {
+    box-sizing:border-box!important;
+    min-width:0!important;
+    min-height:44px!important;
+    height:auto!important;
+    max-height:none!important;
+    padding:7px 5px!important;
+    font-size:max(var(--pgm-read-button,14px),12px)!important;
+    line-height:1.35!important;
+    white-space:normal!important;
+    overflow:visible!important;
+    text-overflow:clip!important;
+    overflow-wrap:anywhere!important;
+    word-break:normal!important;
+  }
+
+  /* Weekly forecast descriptions use the full card height, not a two-line crop. */
+  body[data-pgm-theme] #weather .weather-day {
+    height:auto!important;
+    min-height:164px!important;
+    overflow:visible!important;
+  }
+  body[data-pgm-theme] #weather .weather-day-desc {
+    display:block!important;
+    height:auto!important;
+    min-height:0!important;
+    max-height:none!important;
+    overflow:visible!important;
+    text-overflow:clip!important;
+    white-space:normal!important;
+    overflow-wrap:anywhere!important;
+    -webkit-line-clamp:unset!important;
+    line-clamp:none!important;
+    -webkit-box-orient:initial!important;
+    font-size:max(var(--pgm-read-meta,13px),11px)!important;
+    line-height:1.4!important;
+  }
+
+  /* Chat notices and footnotes must expand with their actual text. */
+  body[data-pgm-theme] .tepcon-ai-panel :is(.tepcon-ai-notice,.tepcon-ai-foot) {
+    height:auto!important;
+    min-height:0!important;
+    max-height:none!important;
+    overflow:visible!important;
+    text-overflow:clip!important;
+    white-space:normal!important;
+    overflow-wrap:anywhere!important;
+  }
+
+  /* The summary remains a real, horizontally scrollable table. Its cell text
+     wraps inside the wider table instead of being clipped in tiny grid cells. */
+  body[data-pgm-theme] #wide-reserve .occto-compact-summary-shell {
+    max-width:100%!important;
+    overflow-x:auto!important;
+    overflow-y:visible!important;
+    -webkit-overflow-scrolling:touch;
+  }
+  body[data-pgm-theme] #wide-reserve .occto-compact-summary-shell td {
+    min-width:0!important;
+    padding-block:9px!important;
+    font-size:max(var(--pgm-read-table,15px),11.5px)!important;
+  }
+  body[data-pgm-theme] #wide-reserve .occto-compact-summary-shell td .status {
+    display:inline-block!important;
+    white-space:normal!important;
+    overflow:visible!important;
+    text-overflow:clip!important;
+    overflow-wrap:anywhere!important;
+    line-height:1.3!important;
+  }
+
+  /* Keep the text itself readable in narrow summary and metadata cards. */
+  body[data-pgm-theme] .view :is(
+    .quality-area span,.quality-chip span,.solar-outlook-item .small,
+    .solar-outlook-item .status,.area-generation-meta,.area-generation-subline,
+    .area-generation-warning,.area-unified-source-meta,.source small,
+    .weather-day-pop,.weather-day-rain,.weather-hour-pop,.weather-hour-amount,
+    .weather-hour-rainflag,.tepcon-card .tepcon-speech
+  ) {
+    height:auto!important;
+    max-height:none!important;
+    overflow:visible!important;
+    text-overflow:clip!important;
+    white-space:normal!important;
+    overflow-wrap:anywhere!important;
+    line-height:1.45!important;
+  }
+}
+
+@media (min-width:761px) {
+  body[data-pgm-theme] :is(
+    .panel h2,.panel h2 span,.panel h3,.adv-panel-head h2,
+    .imb-section-head h2,.occto-section-heading h2,.heading .sub
+  ) {
+    min-width:0;
+    overflow-wrap:anywhere;
+    white-space:normal;
+  }
+}
