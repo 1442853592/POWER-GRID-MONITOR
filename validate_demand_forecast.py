@@ -39,6 +39,56 @@ def validate_weights(values: Any, label: str) -> None:
             f"{label}: モデル配分の合計が1ではありません")
 
 
+def validate_long_history_areas(areas: list[dict[str, Any]]) -> list[str]:
+    """Reject missing long history, but surface low recent coverage as a warning.
+
+    A region may have >700 days of trustworthy historical observations while
+    its latest 14-day window is temporarily incomplete. That must not block
+    publication for all nine areas, but it must remain explicitly unvalidated.
+    """
+    short_areas = [
+        f"{row.get('area')}={row.get('historyDays')}日"
+        for row in areas if int(row.get("historyDays") or 0) < 700
+    ]
+    recent_coverage_gaps: list[str] = []
+    invalid_unvalidated: list[str] = []
+    for row in areas:
+        name = str(row.get("area") or "不明エリア")
+        validation = row.get("validation", {})
+        if not isinstance(validation, dict):
+            invalid_unvalidated.append(f"{name}(検証情報なし)")
+            continue
+        status = validation.get("status")
+        if status == "validated":
+            continue
+        if status != "insufficient-history":
+            invalid_unvalidated.append(f"{name}(status={status})")
+            continue
+
+        coverage = validation.get("historyCoverage", {})
+        recent = coverage.get("recent14dCoveragePercent") if isinstance(coverage, dict) else None
+        minimum = coverage.get("minimumRecent14dCoveragePercent") if isinstance(coverage, dict) else None
+        reason = validation.get("reason")
+        if (
+            finite_nonnegative(recent)
+            and finite_nonnegative(minimum)
+            and recent < minimum
+            and isinstance(reason, str)
+            and reason.strip()
+        ):
+            recent_coverage_gaps.append(
+                f"{name}={recent:.1f}%（最低{minimum:.1f}%）"
+            )
+        else:
+            invalid_unvalidated.append(f"{name}(最近実績不足以外の検証未完了)")
+    require(
+        not short_areas and not invalid_unvalidated,
+        "OCCTO長期履歴の学習が不足: "
+        f"履歴不足={short_areas} 検証未完了={invalid_unvalidated}",
+    )
+    return recent_coverage_gaps
+
+
 def validate_forecast(root: Path) -> dict[str, Any]:
     forecast_path = root / "demand_forecast.json"
     require(forecast_path.is_file(), "demand_forecast.json が生成されていません")
@@ -62,20 +112,18 @@ def validate_forecast(root: Path) -> dict[str, Any]:
             occto_loaded = int(history_sources.get("OCCTO") or 0)
             require(occto_loaded >= 50000,
                     f"OCCTO過去実績の学習データ取込が不足しています: {occto_loaded:,}行")
-            short_areas = [
-                f"{row.get('area')}={row.get('historyDays')}日"
-                for row in areas if int(row.get("historyDays") or 0) < 700
-            ]
-            unvalidated = [
-                row.get("area") for row in areas
-                if row.get("validation", {}).get("status") != "validated"
-            ]
-            require(not short_areas and not unvalidated,
-                    f"OCCTO長期履歴の学習が不足: 履歴不足={short_areas} 検証未完了={unvalidated}")
+            recent_coverage_gaps = validate_long_history_areas(areas)
             print(
                 f"長期実績の統合検証OK: OCCTO {occto_loaded:,}時間値 / "
-                "9エリアすべて700日以上 / 9エリア時系列検証済み"
+                "9エリアすべて700日以上"
             )
+            if recent_coverage_gaps:
+                print(
+                    "[WARN] 直近実績不足のため時系列検証を保留（予測は公開、"
+                    "当該エリアの精度は未検証）: " + " / ".join(recent_coverage_gaps)
+                )
+            else:
+                print("9エリアすべて時系列検証済み")
 
     for area in areas:
         name = area.get("area")
@@ -204,6 +252,42 @@ def validate_forecast(root: Path) -> dict[str, Any]:
 
 
 def self_test() -> None:
+    long_history_fixture = [
+        {
+            "area": area,
+            "historyDays": 1002,
+            "validation": {"status": "validated"},
+        }
+        for area in sorted(AREAS)
+    ]
+    long_history_fixture[0] = {
+        "area": long_history_fixture[0]["area"],
+        "historyDays": 1002,
+        "validation": {
+            "status": "insufficient-history",
+            "reason": "直近14日間の実績カバレッジが不足（35.4%／最低75%）",
+            "historyCoverage": {
+                "recent14dCoveragePercent": 35.4,
+                "minimumRecent14dCoveragePercent": 75,
+            },
+        },
+    }
+    coverage_warnings = validate_long_history_areas(long_history_fixture)
+    assert len(coverage_warnings) == 1 and "35.4%" in coverage_warnings[0]
+
+    invalid_history_fixture = [dict(row) for row in long_history_fixture]
+    invalid_history_fixture[0] = {
+        "area": invalid_history_fixture[0]["area"],
+        "historyDays": 1002,
+        "validation": {"status": "insufficient-history", "reason": "原因不明"},
+    }
+    try:
+        validate_long_history_areas(invalid_history_fixture)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("an unexplained unvalidated area was accepted")
+
     with TemporaryDirectory() as directory:
         root = Path(directory)
         forecast_rows = [
