@@ -2074,7 +2074,16 @@ def forecast_area(area: str, samples: list[dict], weather_history: dict[datetime
     if validation.get("distributionShiftDetected"):
         warnings.append("直近検証誤差が長期平均より15%以上増加。短期データを重視して配分を調整")
     if validation.get("productionFallback"):
-        warnings.append("アンサンブルが暦基準モデルを上回らず、実運用配分を暦基準モデルへ安全に戻しています")
+        fallback_model = validation.get("productionFallbackModel") or "calendar"
+        fallback_labels = {
+            "calendar": "日種別・暦", "lag": "前日・前週ラグ",
+            "ridge": "気象・需要回帰", "haida": "灰田式24時刻回帰",
+            "lightgbm": "LightGBM決定木",
+        }
+        warnings.append(
+            "アンサンブルが暦基準モデルを上回らなかったため、時系列検証で最良の単独候補"
+            f"（{fallback_labels.get(fallback_model, fallback_model)}）へ切り替えています"
+        )
     return {
         "area": area, "status": "ok", "lastActualTime": samples[-1]["time"],
         "lastActualDemand": samples[-1]["demand"],
