@@ -1230,7 +1230,7 @@ def haida_predict(model: dict, stamp: datetime,
 
 
 WEIGHT_RELATIVE_ERROR_LIMIT = 1.20
-VALIDATION_CACHE_VERSION = "rolling72-five-model-oof-gate-v2"
+VALIDATION_CACHE_VERSION = "rolling72-five-model-oof-horizon-gate-v3"
 
 
 def weighted_errors(errors_by_model: dict[str, list[float]]) -> dict[str, float]:
@@ -1281,6 +1281,15 @@ def best_deployment_fallback(candidate_metrics: dict[str, dict]) -> str:
     calendar_mae = available.get("calendar")
     best_mae = available[best_name]
     return best_name if calendar_mae is None or best_mae <= calendar_mae else "calendar"
+
+
+def best_deployment_by_horizon(candidate_metrics_by_horizon: dict[str, dict[str, dict]]) -> dict[str, str]:
+    """Choose the best validated single model independently for each 24-hour horizon."""
+    buckets = ("1-24h", "25-48h", "49-72h")
+    return {
+        bucket: best_deployment_fallback(candidate_metrics_by_horizon.get(bucket, {}))
+        for bucket in buckets
+    }
 
 
 def conformal_abs_quantile(values: list[float], coverage: float = 0.90) -> float | None:
@@ -1488,6 +1497,13 @@ def rolling_backtest(samples: list[dict], weather_map: dict[datetime, dict[str, 
         for regime in ("normal", "cold", "hot", "holiday")
     }
     candidate_metrics = {}
+    candidate_actuals_by_horizon = {
+        bucket: [] for bucket in ("1-24h", "25-48h", "49-72h")
+    }
+    candidate_predictions_by_horizon = {
+        bucket: {name: [] for name in MODEL_NAMES}
+        for bucket in ("1-24h", "25-48h", "49-72h")
+    }
     for name in MODEL_NAMES:
         actuals, predictions = [], []
         for fold in folds:
@@ -1502,9 +1518,22 @@ def rolling_backtest(samples: list[dict], weather_map: dict[datetime, dict[str, 
                 horizon = int((stamp - origin).total_seconds() // 3600) + 1
                 bucket = "1-24h" if horizon <= 24 else ("25-48h" if horizon <= 48 else "49-72h")
                 candidate_errors_by_horizon[bucket][name].append(abs(actual - prediction))
+                candidate_actuals_by_horizon[bucket].append(actual)
+                candidate_predictions_by_horizon[bucket][name].append(prediction)
                 regime = fold["regimes"].get(key, "normal")
                 candidate_errors_by_regime[regime][name].append(abs(actual - prediction))
         candidate_metrics[name] = metrics(actuals, predictions)
+    candidate_metrics_by_horizon = {
+        bucket: {
+            name: metrics(
+                candidate_actuals_by_horizon[bucket],
+                candidate_predictions_by_horizon[bucket][name],
+            )
+            for name in MODEL_NAMES
+        }
+        for bucket in ("1-24h", "25-48h", "49-72h")
+    }
+    candidate_best_models_by_horizon = best_deployment_by_horizon(candidate_metrics_by_horizon)
 
     print(
         f"[BACKTEST] {area or 'area'} candidate MAPE: " +
@@ -1681,7 +1710,53 @@ def rolling_backtest(samples: list[dict], weather_map: dict[datetime, dict[str, 
     )
     production_fallback = ensemble_skill_vs_calendar is None or ensemble_skill_vs_calendar < 0.0
     fallback_model = best_deployment_fallback(candidate_metrics) if production_fallback else None
-    deployed_metrics = candidate_metrics.get(fallback_model, baseline) if production_fallback else ensemble_metrics
+    fallback_models_by_horizon = candidate_best_models_by_horizon if production_fallback else {}
+    if production_fallback:
+        # A global fallback can hide different winners at 1-24h, 25-48h and
+        # 49-72h. Select each deployed horizon from its own out-of-fold errors.
+        production_weights = {
+            name: (1.0 if name == fallback_model else 0.0)
+            for name in MODEL_NAMES
+        }
+        weights_by_horizon = {
+            bucket: {
+                name: (1.0 if name == fallback_models_by_horizon[bucket] else 0.0)
+                for name in MODEL_NAMES
+            }
+            for bucket in ("1-24h", "25-48h", "49-72h")
+        }
+        # Regime weights were not independently cross-validated after this
+        # horizon-level fallback; do not re-blend them at production time.
+        weights_by_regime = {}
+
+        deployed_actuals, deployed_predictions = [], []
+        deployed_horizon_actuals = {bucket: [] for bucket in ("1-24h", "25-48h", "49-72h")}
+        deployed_horizon_predictions = {bucket: [] for bucket in ("1-24h", "25-48h", "49-72h")}
+        for fold in folds:
+            origin = parse_dt(fold["origin"])
+            for key, actual in fold["actuals"].items():
+                stamp = parse_dt(key)
+                horizon = int((stamp - origin).total_seconds() // 3600) + 1
+                bucket = "1-24h" if horizon <= 24 else ("25-48h" if horizon <= 48 else "49-72h")
+                selected_model = fallback_models_by_horizon[bucket]
+                prediction = fold["predictions"][selected_model].get(key)
+                if prediction is None:
+                    continue
+                deployed_actuals.append(actual)
+                deployed_predictions.append(prediction)
+                deployed_horizon_actuals[bucket].append(actual)
+                deployed_horizon_predictions[bucket].append(prediction)
+        deployed_metrics = metrics(deployed_actuals, deployed_predictions)
+        deployed_by_horizon = {
+            bucket: metrics(deployed_horizon_actuals[bucket], deployed_horizon_predictions[bucket])
+            for bucket in ("1-24h", "25-48h", "49-72h")
+        }
+    else:
+        deployed_metrics = ensemble_metrics
+        deployed_by_horizon = {
+            bucket: metrics(horizon_actual[bucket], horizon_pred[bucket])
+            for bucket in ("1-24h", "25-48h", "49-72h")
+        }
     result = dict(deployed_metrics)
     interval_by_horizon = {
         key: {
@@ -1702,13 +1777,6 @@ def rolling_backtest(samples: list[dict], weather_map: dict[datetime, dict[str, 
         if baseline.get("mae") is not None and baseline["mae"] > 0 and result.get("mae") is not None
         else None
     )
-    if production_fallback:
-        # If the ensemble loses to the calendar baseline, deploy the strongest
-        # single OOF candidate instead of blindly reverting to calendar.
-        fallback_weights = {name: (1.0 if name == fallback_model else 0.0) for name in MODEL_NAMES}
-        production_weights = dict(fallback_weights)
-        weights_by_horizon = {bucket: dict(fallback_weights) for bucket in horizon_actual}
-        weights_by_regime = {regime: dict(fallback_weights) for regime in weights_by_regime}
     result.update({
         "status": "validated", "reason": None, "folds": len(folds),
         "baselineMae": baseline["mae"], "baselineMetrics": baseline,
@@ -1720,8 +1788,9 @@ def rolling_backtest(samples: list[dict], weather_map: dict[datetime, dict[str, 
         "bestSingleModel": best_single_model,
         "productionFallback": production_fallback,
         "productionFallbackModel": fallback_model,
+        "productionFallbackModelsByHorizon": fallback_models_by_horizon,
         "productionFallbackReason": (
-            f"adaptive-ensemble-did-not-beat-calendar; deployed-{fallback_model}"
+            "adaptive-ensemble-did-not-beat-calendar; deployed-horizon-specific-candidates"
             if production_fallback else None
         ),
         "historyCoverage": empty["historyCoverage"], "minimumFoldCount": 3,
@@ -1732,7 +1801,11 @@ def rolling_backtest(samples: list[dict], weather_map: dict[datetime, dict[str, 
             "samples": interval_total, "byHorizon": interval_by_horizon,
             "evaluation": "previous-fold-only residual quantiles",
         },
-        "candidateMetrics": candidate_metrics, "ensembleWeights": production_weights,
+        "candidateMetrics": candidate_metrics,
+        "candidateMetricsByHorizon": candidate_metrics_by_horizon,
+        "candidateBestModelsByHorizon": candidate_best_models_by_horizon,
+        "productionByHorizon": deployed_by_horizon,
+        "ensembleWeights": production_weights,
         "recentWeights": recent_weights, "weightsByHorizon": weights_by_horizon,
         "weightsByRegime": weights_by_regime,
         "regimeSampleCounts": {regime: sum(len(values) for values in errors.values())
@@ -1741,7 +1814,7 @@ def rolling_backtest(samples: list[dict], weather_map: dict[datetime, dict[str, 
         "recentWeightShare": round(recent_share, 3),
         "bestModel": min(MODEL_NAMES, key=lambda name: candidate_metrics[name]["mae"]
                          if candidate_metrics[name]["mae"] is not None else float("inf")),
-        "byHorizon": {key: metrics(horizon_actual[key], horizon_pred[key]) for key in horizon_actual},
+        "byHorizon": deployed_by_horizon,
         "foldOrigins": [fold["origin"] for fold in folds],
         "evaluation": "rolling-origin 72h · strictly forward cross-fitted adaptive weights",
         "intervalMethod": "90% finite-sample conformal absolute residual interval from rolling-origin forecasts",
@@ -2147,7 +2220,10 @@ def forecast_area(area: str, samples: list[dict], weather_history: dict[datetime
         horizon_key = "1-24h" if step < 24 else ("25-48h" if step < 48 else "49-72h")
         horizon_weights = weights_by_horizon.get(horizon_key, weights)
         regime = forecast_regime(stamp, weather, holidays)
-        regime_weights = validation.get("weightsByRegime", {}).get(regime)
+        regime_weights = (
+            None if validation.get("productionFallback")
+            else validation.get("weightsByRegime", {}).get(regime)
+        )
         if regime_weights:
             blended = {name: 0.5 * horizon_weights.get(name, 0.0) + 0.5 * regime_weights.get(name, 0.0)
                        for name in MODEL_NAMES}
@@ -2264,15 +2340,19 @@ def forecast_area(area: str, samples: list[dict], weather_history: dict[datetime
     if validation.get("distributionShiftDetected"):
         warnings.append("直近検証誤差が長期平均より15%以上増加。短期データを重視して配分を調整")
     if validation.get("productionFallback"):
-        fallback_model = validation.get("productionFallbackModel") or "calendar"
         fallback_labels = {
             "calendar": "日種別・暦", "lag": "前日・前週ラグ",
             "ridge": "気象・需要回帰", "haida": "灰田式24時刻回帰",
             "lightgbm": "LightGBM決定木",
         }
+        per_horizon = validation.get("productionFallbackModelsByHorizon") or {}
+        horizon_text = " / ".join(
+            f"{bucket}: {fallback_labels.get(per_horizon.get(bucket, 'calendar'), per_horizon.get(bucket, 'calendar'))}"
+            for bucket in ("1-24h", "25-48h", "49-72h")
+        )
         warnings.append(
-            "アンサンブルが暦基準モデルを上回らなかったため、時系列検証で最良の単独候補"
-            f"（{fallback_labels.get(fallback_model, fallback_model)}）へ切り替えています"
+            "アンサンブルが暦基準モデルを上回らなかったため、予測時間帯ごとに"
+            f"時系列検証で最良の単独候補へ切り替えています（{horizon_text}）"
         )
     return {
         "area": area, "status": "ok", "lastActualTime": samples[-1]["time"],
@@ -2434,6 +2514,11 @@ def self_test() -> None:
     assert best_deployment_fallback({
         "calendar": {"mae": 20.0}, "lag": {"mae": 22.0},
     }) == "calendar"
+    assert best_deployment_by_horizon({
+        "1-24h": {"calendar": {"mae": 20.0}, "lag": {"mae": 12.0}},
+        "25-48h": {"calendar": {"mae": 11.0}, "lag": {"mae": 19.0}},
+        "49-72h": {"calendar": {"mae": 14.0}, "haida": {"mae": 9.0}},
+    }) == {"1-24h": "lag", "25-48h": "calendar", "49-72h": "haida"}
 
     metric_check = metrics([100.0, 200.0], [110.0, 180.0])
     assert metric_check["wape"] == 10.0 and metric_check["bias"] == -5.0
