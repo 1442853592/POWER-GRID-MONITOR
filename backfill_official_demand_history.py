@@ -84,15 +84,40 @@ def normalize_native_row(row: dict) -> bool:
     source = str(row.get("source") or "")
     changed = False
     hokkaido_demand = finite(row.get("demand"))
+    is_hokkaido_monthly_mw = (
+        row.get("area") == "北海道"
+        and "/supply_demand_results/csv/eria_jukyu_" in source
+    )
+    if (
+        is_hokkaido_monthly_mw
+        and hokkaido_demand is not None
+        and 1000 < hokkaido_demand <= 10000
+        and row.get("defaultSourceUnit") == "万kW"
+        and not row.get("unitNormalization")
+    ):
+        # The current Hokkaido monthly archive omits the MW unit token from
+        # some CSV revisions. Older imports therefore treated ~3,000 MW as
+        # ~3,000 万kW and quarantined it. Convert only this exact official
+        # source and only rows still carrying the old 万kW fallback metadata.
+        row["demand"] = round(hokkaido_demand * 0.1, 3)
+        row["defaultSourceUnit"] = "MW (Hokkaido monthly archive; normalized to 万kW)"
+        row["unitNormalization"] = "MW_to_万kW_x0.1"
+        row["nativeIntervalMinutes"] = 30
+        row["measurementInterval"] = "30分値"
+        if row.get("qualityReason") == "hokkaido_actual_exceeds_1000_man_kw":
+            row.pop("qualityStatus", None)
+            row.pop("qualityReason", None)
+        changed = True
+        hokkaido_demand = finite(row.get("demand"))
+
     if (
         row.get("area") == "北海道"
         and hokkaido_demand is not None
         and hokkaido_demand > 1000
         and row.get("qualityStatus") != "quarantined"
     ):
-        # Hokkaido area demand cannot plausibly reach 1,000 万kW.
-        # Retain the original source row, but make it ineligible for learning
-        # and exclude it from coverage metrics.
+        # Keep genuinely implausible values quarantined after source-specific
+        # unit normalization has been applied.
         row["qualityStatus"] = "quarantined"
         row["qualityReason"] = "hokkaido_actual_exceeds_1000_man_kw"
         changed = True
@@ -607,15 +632,23 @@ def native_rows_from_csv(area: str, body: str, source_url: str, start: date, end
     is_shikoku_monthly = (
         area == "四国" and "/supply_demand/csv/eria_jukyu_" in source_url
     )
-    # Some Shikoku monthly archive revisions omit the unit token in the header.
-    # Explicit CSV units still take precedence inside unit_factor().
-    prior_unit = official.OFFICIAL_SOURCES[area]["unit"]
-    if is_shikoku_monthly:
-        official.OFFICIAL_SOURCES[area]["unit"] = "MW"
+    is_hokkaido_monthly = (
+        area == "北海道" and "/supply_demand_results/csv/eria_jukyu_" in source_url
+    )
+    # Some monthly TSO archive revisions omit the unit token in the demand
+    # header. Their documented series is MW; explicit CSV units still win.
+    source_cfg = official.OFFICIAL_SOURCES[area]
+    prior_unit = source_cfg["unit"]
+    prior_interval = source_cfg["interval"]
+    if is_shikoku_monthly or is_hokkaido_monthly:
+        source_cfg["unit"] = "MW"
+    if is_hokkaido_monthly:
+        source_cfg["interval"] = 30
     try:
         parsed = official.parse_official_csv(body, area, now=as_of_for(end))
     finally:
-        official.OFFICIAL_SOURCES[area]["unit"] = prior_unit
+        source_cfg["unit"] = prior_unit
+        source_cfg["interval"] = prior_interval
     updated = official.extract_source_updated(body)
     result = []
     cfg = official.OFFICIAL_SOURCES[area]
@@ -624,12 +657,13 @@ def native_rows_from_csv(area: str, body: str, source_url: str, start: date, end
             continue
         interval = int(row.pop("_intervalMinutes", cfg.get("interval", 60)))
         if (
-            (area == "九州" and "/kouhyo/imbalance/22110_TSO9_0_" in source_url)
+            is_hokkaido_monthly
+            or (area == "九州" and "/kouhyo/imbalance/22110_TSO9_0_" in source_url)
             or (area == "四国" and "/supply_demand/csv/eria_jukyu_" in source_url)
             or (area == "北陸" and "/juyo_05_" in source_url)
         ):
-            # These providers document their historical series as 30-minute
-            # average kW values; some downloadable CSV headers omit the interval.
+            # These providers publish 30-minute average-demand historical rows;
+            # their downloadable CSV revisions may omit the interval label.
             interval = 30
         if interval not in (5, 30, 60):
             continue
@@ -642,6 +676,7 @@ def native_rows_from_csv(area: str, body: str, source_url: str, start: date, end
                     (area == "九州" and "/kouhyo/imbalance/22110_TSO9_0_" in source_url)
                     or (area == "四国" and "/supply_demand/csv/eria_jukyu_" in source_url)
                     or (area == "北陸" and "/juyo_05_" in source_url)
+                    or is_hokkaido_monthly
                 )
                 else row.get("measurementInterval") or ("1時間値" if interval == 60 else f"{interval}分値")
             ),
@@ -657,6 +692,7 @@ def native_rows_from_csv(area: str, body: str, source_url: str, start: date, end
             "fetchedAt": fetched_at,
             "defaultSourceUnit": (
                 "MW (Shikoku monthly archive only)" if is_shikoku_monthly
+                else "MW (Hokkaido monthly archive only)" if is_hokkaido_monthly
                 else row.get("demandSourceUnit") or cfg["unit"]
             ),
             **({
@@ -1422,6 +1458,37 @@ def self_test() -> None:
     assert [row["demand"] for row in mixed_units_rows] == [450.0, 452.0]
     assert all(row["defaultSourceUnit"] == "MW" for row in mixed_units_rows)
     assert all(row.get("unitNormalization") == "demand column -> 万kW (x0.1)" for row in mixed_units_rows)
+    # Hokkaido's current monthly CSV sometimes omits "MW" from the demand
+    # heading. Its official source defaults to MW and publishes 30-minute data.
+    hokkaido_monthly_source = (
+        "https://www.hepco.co.jp/network/con_service/public_document/"
+        "supply_demand_results/csv/eria_jukyu_202504_01.csv"
+    )
+    hokkaido_monthly_csv = """DATE,TIME,当日実績
+2025/04/01,00:00,3450
+2025/04/01,00:30,3500
+"""
+    hokkaido_monthly_rows = native_rows_from_csv(
+        "北海道", hokkaido_monthly_csv, hokkaido_monthly_source,
+        date(2025, 4, 1), date(2025, 4, 1), "2025-04-02T00:00:00+09:00"
+    )
+    assert [row["demand"] for row in hokkaido_monthly_rows] == [345.0, 350.0]
+    assert all(row["nativeIntervalMinutes"] == 30 for row in hokkaido_monthly_rows)
+    assert all(row["defaultSourceUnit"] == "MW (Hokkaido monthly archive only)" for row in hokkaido_monthly_rows)
+    assert all(row.get("unitNormalization") == "demand column -> 万kW (x0.1)" for row in hokkaido_monthly_rows)
+    legacy_hokkaido_monthly = {
+        "area": "北海道", "source": hokkaido_monthly_source,
+        "demand": 3450.0, "defaultSourceUnit": "万kW",
+        "nativeIntervalMinutes": 5, "measurementInterval": "5分値",
+        "qualityStatus": "quarantined",
+        "qualityReason": "hokkaido_actual_exceeds_1000_man_kw",
+    }
+    assert normalize_native_row(legacy_hokkaido_monthly)
+    assert legacy_hokkaido_monthly["demand"] == 345.0
+    assert legacy_hokkaido_monthly["nativeIntervalMinutes"] == 30
+    assert legacy_hokkaido_monthly["measurementInterval"] == "30分値"
+    assert "qualityStatus" not in legacy_hokkaido_monthly
+    assert legacy_hokkaido_monthly["unitNormalization"] == "MW_to_万kW_x0.1"
     mixed_interval_csv = """DATE,TIME,当日実績(30分値)(MW),太陽光発電実績(5分間隔値)(万kW)
 2025/04/01,12:00,4500,35
 """
