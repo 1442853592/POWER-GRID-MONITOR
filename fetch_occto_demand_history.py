@@ -608,6 +608,29 @@ def backfill(
     errors = state.get("lastErrors", {})
     if not isinstance(errors, dict):
         errors = {}
+
+    # Old index entries stored the requested year range, not the actual
+    # first/last observation dates. Normalize them from the parsed CSV bounds
+    # so a partial-year archive is never presented as a full-year history.
+    index_normalized = False
+    for entry in completed.values():
+        if not isinstance(entry, dict):
+            continue
+        first_stamp = parse_dt(entry.get("firstTime"))
+        last_stamp = parse_dt(entry.get("lastTime"))
+        if first_stamp is None or last_stamp is None:
+            continue
+        actual_from = first_stamp.date().isoformat()
+        actual_to = last_stamp.date().isoformat()
+        if entry.get("dateFrom") != actual_from or entry.get("dateTo") != actual_to:
+            entry["dateFrom"] = actual_from
+            entry["dateTo"] = actual_to
+            index_normalized = True
+    if index_normalized:
+        state["completedRequests"] = completed
+        state["updatedAt"] = datetime.now(JST).isoformat(timespec="seconds")
+        write_json_atomic(INDEX_PATH, state)
+
     attempted = successful = failed = changed_months = imported_points = 0
 
     for year in range(start_year, end_date.year + 1):
@@ -650,11 +673,13 @@ def backfill(
                 raw = client.download_area_year(area, range_start, range_end)
                 rows = parse_csv_records(raw, area, range_start, range_end, fetched_at)
                 month_changes, _month_points = archive_records(rows, fetched_at)
+                first_time = min(row["time"] for row in rows)
+                last_time = max(row["time"] for row in rows)
                 completed[key] = {
-                    "area": area, "year": year, "dateFrom": range_start.isoformat(),
-                    "dateTo": range_end.isoformat(), "points": len(rows),
-                    "firstTime": min(row["time"] for row in rows),
-                    "lastTime": max(row["time"] for row in rows),
+                    "area": area, "year": year, "dateFrom": first_time[:10],
+                    "dateTo": last_time[:10], "points": len(rows),
+                    "firstTime": first_time,
+                    "lastTime": last_time,
                     "completedAt": fetched_at,
                 }
                 errors.pop(key, None)
