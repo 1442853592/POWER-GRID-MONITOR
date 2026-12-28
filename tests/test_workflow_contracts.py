@@ -96,9 +96,11 @@ def main() -> int:
             "both updater commit points must fail closed if dedicated archives are modified")
     require("python fetch_demand_forecast.py" not in updater,
             "the 5-minute updater must not run the long 9-area forecast fitting process")
-    require("legacy_metadata" in updater and "coverageMinutes" in updater
-            and "TSO official historical archive" in updater,
-            "legacy model archives must be accepted only with complete official-source and interval evidence")
+    require('path.name.removesuffix(".json.gz")' in updater
+            and "expectedMonth" in updater and 'path.stem' not in updater,
+            "compound .json.gz archive month keys must be parsed without Path.stem truncation")
+    require("coverageMinutes" in updater,
+            "official model-hour archives must verify their hourly interval coverage")
 
     forecast_workflow_path = WORKFLOW_DIR / "demand-forecast-refresh.yml"
     require(forecast_workflow_path.is_file(), "dedicated demand forecast workflow is missing")

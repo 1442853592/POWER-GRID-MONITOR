@@ -793,21 +793,19 @@ jobs:
           for path in files:
               with gzip.open(path, "rt", encoding="utf-8") as handle:
                   payload = json.load(handle)
-              legacy_metadata = (
-                  payload.get("schemaVersion") is None
-                  and payload.get("unit") is None
-                  and payload.get("month") in (None, path.stem)
-              )
-              if payload.get("month") != path.stem and not legacy_metadata:
+              # pathlib.Path.stem strips only the final ".gz" suffix from
+              # a ".json.gz" archive and returns e.g. "201604.json". Use the
+              # full compound extension so it matches payload["month"].
+              month_key = path.name.removesuffix(".json.gz")
+              if (
+                  payload.get("schemaVersion") != 1
+                  or payload.get("month") != month_key
+                  or payload.get("unit") != "万kW"
+              ):
                   raise SystemExit(
-                      f"{path}: 月メタデータが不正です "
-                      f"(schemaVersion={payload.get('schemaVersion')!r}, month={payload.get('month')!r}, "
-                      f"unit={payload.get('unit')!r})"
-                  )
-              if payload.get("unit") != "万kW" and not legacy_metadata:
-                  raise SystemExit(
-                      f"{path}: 単位メタデータが不正です "
-                      f"(schemaVersion={payload.get('schemaVersion')!r}, month={payload.get('month')!r}, "
+                      f"{path}: 公式時間値アーカイブのメタデータが不正です "
+                      f"(schemaVersion={payload.get('schemaVersion')!r}, "
+                      f"month={payload.get('month')!r}, expectedMonth={month_key!r}, "
                       f"unit={payload.get('unit')!r})"
                   )
               records = payload.get("records", [])
@@ -820,17 +818,13 @@ jobs:
                   if isinstance(demand, bool) or not isinstance(demand, (int, float)) or not math.isfinite(demand) or demand <= 0:
                       raise SystemExit(f"{path}: 需要値が不正です")
                   stamp = str(row.get("time") or "")
-                  if len(stamp) != 16 or stamp[:4] + stamp[5:7] != path.stem:
+                  if len(stamp) != 16 or stamp[:4] + stamp[5:7] != month_key:
                       raise SystemExit(f"{path}: 時刻と月別ファイル名が一致しません")
                   coverage = row.get("coverageMinutes")
                   if isinstance(coverage, bool) or not isinstance(coverage, (int, float)) or not 45 <= coverage <= 60:
                       raise SystemExit(f"{path}: 1時間の実績被覆が45〜60分の範囲外です")
-                  if legacy_metadata and row.get("source") != "TSO official historical archive":
-                      raise SystemExit(f"{path}: 旧形式の単位を裏付ける公式履歴ソースがありません")
                   areas.add(row["area"])
                   total += 1
-              if legacy_metadata:
-                  print(f"::warning::{path}: 旧形式のメタデータですが、公式由来・万kW換算済みの時間値として検証しました。次回バックフィルで正規化します。")
           expected = {"北海道", "東北", "東京", "中部", "北陸", "関西", "中国", "四国", "九州"}
           if areas != expected:
               raise SystemExit(f"公式時間値の対象エリアが不足しています: {sorted(areas)}")
