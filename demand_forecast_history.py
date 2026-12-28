@@ -505,12 +505,13 @@ def self_test_forecast_history() -> None:
             row = next(item for item in area["rows"] if item["time"] == stamp)
             assert row[lead]["predictedDemand"] == predicted
             assert row[lead]["difference"] == predicted - actual
-            assert row[lead]["intervalStatus"] == "inside"
+            expected_interval = {"1-24h": "inside", "25-48h": "above", "49-72h": "below"}
+            assert row[lead]["intervalStatus"] == expected_interval[lead]
             metric = area["metrics"][lead]
             assert metric["samples"] == 1
             assert metric["expectedSamples"] == 24
             assert metric["coveragePercent"] == round(100 / 24, 2)
-            assert metric["intervalCoveragePercent"] == 100.0
+            assert metric["intervalCoveragePercent"] == (100.0 if lead == "1-24h" else 0.0)
 
         result = update_forecast_comparisons(actuals, now, root)
         index = json.loads((root / "demand_forecast_comparison" / "index.json").read_text(encoding="utf-8"))
