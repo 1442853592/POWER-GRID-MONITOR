@@ -36,7 +36,7 @@ AREAS = tuple(area for area, _, _ in official.AREAS)
 START_DATE = date(2025, 4, 1)
 HOKKAIDO_ARCHIVE_START = date(2022, 4, 1)
 # Bump this when interpreting Hokkaido monthly CSV demand units differently.
-HOKKAIDO_MONTHLY_PARSER_VERSION = 2
+HOKKAIDO_MONTHLY_PARSER_VERSION = 3
 HOKKAIDO_MONTHLY_REPROCESS_FROM = "202504"
 HOKKAIDO_QUARTER_PAGE = "https://denkiyoho.hepco.co.jp/area_jukyu_download.html"
 NATIVE_DIR = ROOT / "official_demand_history"
