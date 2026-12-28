@@ -1452,7 +1452,7 @@ def rolling_backtest(samples: list[dict], weather_map: dict[datetime, dict[str, 
     if (latest - earliest).days >= 365:
         # For long archives, score the model across multiple seasons as well
         # as the recent month. Otherwise weights would mostly learn one season.
-        seasonal_and_recent_offsets = (330, 255, 180, 105, 45, 28, 21, 14, 7, 3)
+        seasonal_and_recent_offsets = (330, 180, 105, 45, 21, 7)
         for days_back in seasonal_and_recent_offsets:
             candidate = latest.replace(hour=0, minute=0) - timedelta(days=days_back)
             if first_origin <= candidate <= last_origin:
