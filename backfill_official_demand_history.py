@@ -500,7 +500,7 @@ def hokkaido_actual_rows_from_csv(body: str, source_url: str, start: date, end: 
         raise RuntimeError(f"北海道の需要列の単位を判定できません: {header[demand_index]}")
 
     def minutes_of_day(raw: str) -> int:
-        match = re.fullmatch(r"\\s*(\\d{1,2}):(\\d{2})(?::\\d{2})?\\s*", raw)
+        match = re.fullmatch(r"\s*(\d{1,2}):(\d{2})(?::\d{2})?\s*", raw)
         if not match:
             raise ValueError(f"時刻形式が不正です: {raw}")
         hour, minute = int(match.group(1)), int(match.group(2))
@@ -514,8 +514,8 @@ def hokkaido_actual_rows_from_csv(body: str, source_url: str, start: date, end: 
     for index, raw in enumerate(rows[:header_index]):
         if any("ファイル更新日" in str(value) for value in raw) and index + 1 < len(rows):
             values = [str(value).strip() for value in rows[index + 1]]
-            date_value = next((value for value in values if re.fullmatch(r"20\\d{6}", value)), None)
-            time_value = next((value for value in values if re.fullmatch(r"\\d{1,2}:\\d{2}:\\d{2}", value)), None)
+            date_value = next((value for value in values if re.fullmatch(r"20\d{6}", value)), None)
+            time_value = next((value for value in values if re.fullmatch(r"\d{1,2}:\d{2}:\d{2}", value)), None)
             if date_value and time_value:
                 try:
                     source_updated = datetime.strptime(
@@ -530,7 +530,7 @@ def hokkaido_actual_rows_from_csv(body: str, source_url: str, start: date, end: 
         if len(raw) <= max(date_index, start_index, end_index, demand_index):
             continue
         try:
-            date_token = re.sub(r"\\D", "", str(raw[date_index]))
+            date_token = re.sub(r"\D", "", str(raw[date_index]))
             if len(date_token) != 8:
                 continue
             day = datetime.strptime(date_token, "%Y%m%d").date()
@@ -650,7 +650,7 @@ def parse_zip_archive(area: str, body: bytes, source_url: str, start: date, end:
         for name in names:
             # Hokkaido ZIPs contain actual, forecast and BG-plan files with
             # identical layouts. Only *_jisseki.csv is measured demand.
-            if area == "北海道" and not re.search(r"_jisseki\\.csv$", name, re.IGNORECASE):
+            if area == "北海道" and not re.search(r"_jisseki\.csv$", name, re.IGNORECASE):
                 continue
             raw = archive.read(name)
             text = official.decode_csv(raw)
@@ -1420,7 +1420,7 @@ def self_test() -> None:
     assert all(row["nativeIntervalMinutes"] == 30 for row in hokuriku_archive)
     # Hokkaido's legacy ZIP actual CSV uses 30-minute interval energy (kWh),
     # not the modern "当日実績" columns used by the generic parser.
-    hokkaido_actual_csv = "\\r\\n".join([
+    hokkaido_actual_csv = "\r\n".join([
         "ファイル更新日,ファイル更新時間,対象年月日",
         "20250328,23:41:25,20250327",
         "日付,時間コマ,時間帯_自,時間帯_至,エリア総需要量(kWh),エリア総発電量(kWh),エリア風力・太陽光発電量(kWh)",
