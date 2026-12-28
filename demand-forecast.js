@@ -295,11 +295,19 @@
       const regimeLabels = {normal:'通常', cold:'寒冷', hot:'高温', holiday:'祝日・祝前'};
       const activeRegime = area.forecasts?.[0]?.modelRegime;
       const regimeNote = activeRegime ? '先頭予測の状態区分：' + (regimeLabels[activeRegime] || activeRegime) + '。' : '';
+      const fallbackModel = validation.productionFallbackModel;
+      const fallbackNote = validation.productionFallback
+        ? 'アンサンブルは暦基準を上回らず、単独候補「' + (names[fallbackModel] || fallbackModel || '暦モデル') + '」へ切替。'
+        : '';
+      const adaptiveMsp = validation.adaptiveEnsembleMetrics?.mape;
+      const adaptiveNote = validation.productionFallback && adaptiveMsp != null
+        ? '未採用アンサンブルMAPE ' + number(adaptiveMsp, 1) + '%。'
+        : '';
       const trendForm = area.haidaTrendForm === 'multiplicative' ? '乗法トレンド型' : (area.haidaTrendForm === 'additive' ? '加法トレンド型' : '未学習（実績不足）');
       const haidaMetrics = area.haidaSelectionMetrics || {};
       const haidaSelection = '灰田式の内側時系列検証：加法 ' + (haidaMetrics.additive == null ? '—' : number(haidaMetrics.additive, 1) + ' MAE') + ' / 乗法 ' + (haidaMetrics.multiplicative == null ? '—' : number(haidaMetrics.multiplicative, 1) + ' MAE') + '。採用 ' + trendForm + '。時刻別最低学習120件。';
       const ridgeInfo = area.ridgeTrainingSamples ? 'リッジ回帰学習 ' + number(area.ridgeTrainingSamples, 0) + '件 / 特徴量 ' + number(area.ridgeFeatureCount || 0, 0) + '個。' : 'リッジ回帰は実績蓄積中。';
-      summary.textContent = '採用配分：' + mix + '。候補別精度：' + candidateText + '。予測先別：' + (horizonMix || '検証待ち') + '。' + ridgeInfo + regimeNote + haidaSelection + '灰田式は P=(WE+DTW+TR)×DTH または P=(WE+DTW)×TR×DTH を時刻別に比較し、気温・湿度・日射・先行72時間の平均気温・曜日成分を分離します。通常・寒冷・高温・祝日で十分な検証サンプルがある区分は配分を条件別に調整します。';
+      summary.textContent = fallbackNote + adaptiveNote + '採用配分：' + mix + '。候補別精度：' + candidateText + '。予測先別：' + (horizonMix || '検証待ち') + '。' + ridgeInfo + regimeNote + haidaSelection + '灰田式は P=(WE+DTW+TR)×DTH または P=(WE+DTW)×TR×DTH を時刻別に比較し、気温・湿度・日射・先行72時間の平均気温・曜日成分を分離します。通常・寒冷・高温・祝日で十分な検証サンプルがある区分は配分を条件別に調整します。';
     }
     const warning = $('dfAreaWarning');
     if (warning) {
