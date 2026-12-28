@@ -5,10 +5,7 @@ on:
     branches: [main]
     paths:
       - "benchmark_chronos3_demand.py"
-      - "demand_forecast.json"
-      - "occto_demand_history/index.json"
-      - "official_demand_history/index.json"
-      - "weather_history.json"
+      - "demand_forecast_engine.py"
       - ".github/workflows/benchmark-chronos3-demand.yml"
   workflow_dispatch:
   schedule:

@@ -109,7 +109,6 @@ jobs:
           python fetch_solar_outlook.py --self-test
           python build_runtime_data.py --self-test
           python fetch_weather.py --self-test
-          python fetch_demand_forecast.py --self-test
           python analyze_occto_plan_demand.py --self-test
 
       - name: Check dashboard JavaScript syntax
@@ -1107,13 +1106,19 @@ jobs:
           # Python imports create runner-local bytecode; remove it before staging and rebasing.
           find . -type d -name "__pycache__" -prune -exec rm -rf {} +
           # Stage every generated artifact before rebasing; otherwise history files can remain unstaged.
-          official_changes="$(git status --short --untracked-files=all -- official_demand_history/)"
-          if [[ -n "$official_changes" ]]; then
-            echo "::error::5分更新側が公式実績アーカイブを変更しています。書き込みは公式バックフィル専用です。"
-            printf '%s\n' "$official_changes"
+          protected_changes="$(git status --short --untracked-files=all -- official_demand_history/ demand_forecast.json weather_history.json weather_history_archive/ weather_forecast_history/ demand_forecast_history/ demand_forecast_comparison/)"
+          if [[ -n "$protected_changes" ]]; then
+            echo "::error::5分更新側が専用ワークフロー管理の履歴・予測ファイルを変更しています。"
+            printf '%s\n' "$protected_changes"
             exit 1
           fi
-          git add -A -- . ':(exclude)official_demand_history/**' ':(exclude)official_demand_history'
+          git add -A -- . \
+            ':(exclude)official_demand_history/**' ':(exclude)official_demand_history' \
+            ':(exclude)demand_forecast.json' ':(exclude)weather_history.json' \
+            ':(exclude)weather_history_archive/**' ':(exclude)weather_history_archive' \
+            ':(exclude)weather_forecast_history/**' ':(exclude)weather_forecast_history' \
+            ':(exclude)demand_forecast_history/**' ':(exclude)demand_forecast_history' \
+            ':(exclude)demand_forecast_comparison/**' ':(exclude)demand_forecast_comparison'
           echo "先行公開対象の変更:"
           git status --short
 
@@ -1289,156 +1294,8 @@ jobs:
           print("気象データ検証OK: 10地点・6情報源候補")
           PY
 
-      - name: Build and validate weather-assisted 9-area demand forecast
-        run: |
-          python fetch_demand_forecast.py
-          python - <<'PY'
-          import json, math
-          from pathlib import Path
-          expected = {"北海道", "東北", "東京", "中部", "北陸", "関西", "中国", "四国", "九州"}
-          payload = json.loads(Path("demand_forecast.json").read_text(encoding="utf-8"))
-          if payload.get("schemaVersion") != 1 or payload.get("unit") != "万kW":
-              raise SystemExit("demand_forecast.json のスキーマまたは単位が不正です")
-          if payload.get("horizonHours") != 72:
-              raise SystemExit("需要予測の期間が72時間ではありません")
-          areas = payload.get("areas")
-          if not isinstance(areas, list) or {row.get("area") for row in areas} != expected:
-              raise SystemExit("需要予測の9エリアが揃っていません")
-
-          # Once the complete 2025-2026 OCCTO archive is present, prove that
-          # the forecasting engine actually consumed it for every area.
-          # This prevents silently publishing a "9-area" forecast trained only
-          # on the short TSO archives when the long historical source exists.
-          occto_index_path = Path("occto_demand_history/index.json")
-          if occto_index_path.is_file():
-              occto_index = json.loads(occto_index_path.read_text(encoding="utf-8"))
-              completed = occto_index.get("completedRequests", {})
-              required_recent = {
-                  f"{year}:{area}" for year in (2025, 2026) for area in expected
-              }
-              if required_recent.issubset(set(completed)):
-                  history_sources = payload.get("summary", {}).get("demandHistorySources", {})
-                  occto_loaded = int(history_sources.get("OCCTO") or 0)
-                  if occto_loaded < 50000:
-                      raise SystemExit(
-                          f"OCCTO過去実績の学習データ取込が不足しています: {occto_loaded:,}行"
-                      )
-                  short_areas = [
-                      f"{row.get('area')}={row.get('historyDays')}日"
-                      for row in areas if int(row.get("historyDays") or 0) < 700
-                  ]
-                  unvalidated = [
-                      row.get("area") for row in areas
-                      if row.get("validation", {}).get("status") != "validated"
-                  ]
-                  if short_areas or unvalidated:
-                      raise SystemExit(
-                          "OCCTO全9エリア履歴があるのに予測学習へ反映されていません。"
-                          f"履歴不足={short_areas} 検証未完了={unvalidated}"
-                      )
-                  print(
-                      f"長期実績の統合検証OK: OCCTO {occto_loaded:,}時間値 / "
-                      f"9エリアすべて700日以上 / 9エリア時系列検証済み"
-                  )
-
-          for area in areas:
-              if not isinstance(area.get("modelWeights"), dict):
-                  raise SystemExit(f"{area.get('area')}: モデル配分がありません")
-              weights = area["modelWeights"]
-              if set(weights) != {"calendar", "lag", "ridge", "haida", "lightgbm"} or any(
-                  isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0
-                  for value in weights.values()
-              ) or abs(sum(weights.values()) - 1.0) > 1e-5:
-                  raise SystemExit(f"{area.get('area')}: モデル配分の合計・値が不正です")
-              validation = area.get("validation", {})
-              if validation.get("status") == "validated":
-                  weather_validation = validation.get("weatherValidation")
-                  if not isinstance(weather_validation, dict) or weather_validation.get("lookAheadWeatherLeakage") is not False:
-                      raise SystemExit(f"{area.get('area')}: バックテストで将来の実気象を参照していない保証がありません")
-                  if weather_validation.get("method") != "forecast-vintage archive where available; otherwise train-only causal climatology":
-                      raise SystemExit(f"{area.get('area')}: 気象検証方式が想定外です")
-                  if not isinstance(weather_validation.get("forecastVintageFolds"), int) or not isinstance(weather_validation.get("causalClimatologyFolds"), int):
-                      raise SystemExit(f"{area.get('area')}: 気象予報履歴の検証件数が不正です")
-                  if not isinstance(validation.get("folds"), int) or validation["folds"] < 1:
-                      raise SystemExit(f"{area.get('area')}: ローリング検証fold数が不正です")
-                  if not isinstance(validation.get("candidateMetrics"), dict) or set(validation["candidateMetrics"]) != {"calendar", "lag", "ridge", "haida", "lightgbm"}:
-                      raise SystemExit(f"{area.get('area')}: 候補モデルの比較結果がありません")
-                  if not isinstance(validation.get("byHorizon"), dict) or set(validation["byHorizon"]) != {"1-24h", "25-48h", "49-72h"}:
-                      raise SystemExit(f"{area.get('area')}: 予測先別の検証指標がありません")
-                  if not isinstance(validation.get("weightsByHorizon"), dict) or set(validation["weightsByHorizon"]) != {"1-24h", "25-48h", "49-72h"}:
-                      raise SystemExit(f"{area.get('area')}: 予測先別のモデル配分がありません")
-                  for horizon, horizon_weights in validation["weightsByHorizon"].items():
-                      if set(horizon_weights) != {"calendar", "lag", "ridge", "haida", "lightgbm"} or abs(sum(horizon_weights.values()) - 1.0) > 1e-5:
-                          raise SystemExit(f"{area.get('area')}/{horizon}: 予測先別の配分合計が不正です")
-                  regime_weights = validation.get("weightsByRegime", {})
-                  if not isinstance(regime_weights, dict) or not set(regime_weights).issubset({"normal", "cold", "hot", "holiday"}):
-                      raise SystemExit(f"{area.get('area')}: 条件別のモデル配分が不正です")
-                  for regime, values in regime_weights.items():
-                      if set(values) != {"calendar", "lag", "ridge", "haida", "lightgbm"} or abs(sum(values.values()) - 1.0) > 1e-5:
-                          raise SystemExit(f"{area.get('area')}/{regime}: 条件別の配分合計が不正です")
-                  if any(row.get("errorP90") is None for row in validation["byHorizon"].values()):
-                      raise SystemExit(f"{area.get('area')}: 90%目標の残差幅が未計算です")
-                  calibration = validation.get("intervalCalibration")
-                  if not isinstance(calibration, dict) or calibration.get("targetCoverage") != 0.90:
-                      raise SystemExit(f"{area.get('area')}: 予測区間の時系列検証がありません")
-                  observed = calibration.get("observedCoverage")
-                  if observed is None or not 0 <= observed <= 1 or not isinstance(calibration.get("samples"), int):
-                      raise SystemExit(f"{area.get('area')}: 過去foldによる予測区間被覆率が不正です")
-              history = area.get("history")
-              if not isinstance(history, list) or len(history) > 48:
-                  raise SystemExit(f"{area.get('area')}: 直近実績履歴が不正です")
-              prior_history_time = ""
-              for item in history:
-                  stamp = item.get("time")
-                  value = item.get("demand")
-                  if not isinstance(stamp, str) or stamp <= prior_history_time:
-                      raise SystemExit(f"{area.get('area')}: 実績履歴の時刻順が不正です")
-                  if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
-                      raise SystemExit(f"{area.get('area')}: 実績履歴の需要値が不正です")
-                  prior_history_time = stamp
-              rows = area.get("forecasts")
-              if not isinstance(rows, list) or len(rows) != 72:
-                  raise SystemExit(f"{area.get('area')}: 72時間の予測値が揃っていません")
-              previous = ""
-              for index, row in enumerate(rows):
-                  stamp = row.get("time")
-                  if not isinstance(stamp, str) or stamp <= previous:
-                      raise SystemExit(f"{area.get('area')}: 予測時刻の順序が不正です")
-                  previous = stamp
-                  for key in ("predictedDemand", "lowerBound", "upperBound"):
-                      value = row.get(key)
-                      if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
-                          raise SystemExit(f"{area.get('area')} {stamp}: {key} が不正です")
-                  if not row["lowerBound"] <= row["predictedDemand"] <= row["upperBound"]:
-                      raise SystemExit(f"{area.get('area')} {stamp}: 予測幅と予測値の大小関係が不正です")
-          national = payload.get("national")
-          if not isinstance(national, list) or len(national) != 72:
-              raise SystemExit("全国合計の72時間予測が揃っていません")
-          comparison_index_path = Path("demand_forecast_comparison/index.json")
-          if not comparison_index_path.is_file():
-              raise SystemExit("demand_forecast_comparison/index.json が生成されていません")
-          comparison_index = json.loads(comparison_index_path.read_text(encoding="utf-8"))
-          if comparison_index.get("schemaVersion") != 1 or not isinstance(comparison_index.get("dates"), list):
-              raise SystemExit("demand_forecast_comparison/index.json の形式が不正です")
-          if set(comparison_index.get("areas", [])) != expected:
-              raise SystemExit("予測・実績比較の対象9エリアが揃っていません")
-          for comparison_date in comparison_index["dates"]:
-              if not isinstance(comparison_date, str) or len(comparison_date) != 10:
-                  raise SystemExit(f"比較日付の形式が不正です: {comparison_date}")
-              comparison_path = Path("demand_forecast_comparison") / (comparison_date.replace("-", "") + ".json")
-              if not comparison_path.is_file():
-                  raise SystemExit(f"比較履歴ファイルがありません: {comparison_path}")
-              daily = json.loads(comparison_path.read_text(encoding="utf-8"))
-              if daily.get("schemaVersion") != 1 or daily.get("date") != comparison_date or {row.get("area") for row in daily.get("areas", [])} != expected:
-                  raise SystemExit(f"比較履歴の構造または9エリアが不正です: {comparison_date}")
-          print(f"予測と実績の比較履歴検証OK: {len(comparison_index['dates'])}日 / 9エリア")
-
-          calibrated = sum(1 for area in areas if area.get("weatherCalibrated") is True)
-          print(
-              f"需要予測検証OK: 9/9エリア / 72時間×9 / 全国72時間 / "
-              f"複数気象要素の学習データあり {calibrated}/9エリア"
-          )
-          PY
+      # Forecast fitting and validation run in demand-forecast-refresh.yml,
+      # keeping the five-minute telemetry path independent of model training.
 
       - name: Fetch official imbalance prices and basis data
         run: python fetch_imbalance.py
@@ -1510,13 +1367,19 @@ jobs:
           rm -f imbalance_data.json
           # Keep Python bytecode out of generated-data commits, even on older runner checkouts.
           find . -type d -name "__pycache__" -prune -exec rm -rf {} +
-          official_changes="$(git status --short --untracked-files=all -- official_demand_history/)"
-          if [[ -n "$official_changes" ]]; then
-            echo "::error::5分更新側が公式実績アーカイブを変更しています。書き込みは公式バックフィル専用です。"
-            printf '%s\n' "$official_changes"
+          protected_changes="$(git status --short --untracked-files=all -- official_demand_history/ demand_forecast.json weather_history.json weather_history_archive/ weather_forecast_history/ demand_forecast_history/ demand_forecast_comparison/)"
+          if [[ -n "$protected_changes" ]]; then
+            echo "::error::5分更新側が専用ワークフロー管理の履歴・予測ファイルを変更しています。"
+            printf '%s\n' "$protected_changes"
             exit 1
           fi
-          git add -A -- . ':(exclude)official_demand_history/**' ':(exclude)official_demand_history'
+          git add -A -- . \
+            ':(exclude)official_demand_history/**' ':(exclude)official_demand_history' \
+            ':(exclude)demand_forecast.json' ':(exclude)weather_history.json' \
+            ':(exclude)weather_history_archive/**' ':(exclude)weather_history_archive' \
+            ':(exclude)weather_forecast_history/**' ':(exclude)weather_forecast_history' \
+            ':(exclude)demand_forecast_history/**' ':(exclude)demand_forecast_history' \
+            ':(exclude)demand_forecast_comparison/**' ':(exclude)demand_forecast_comparison'
 
           if git diff --cached --quiet; then
             echo "データに変更がないためコミットをスキップします。"

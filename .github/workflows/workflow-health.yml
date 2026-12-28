@@ -82,6 +82,7 @@ jobs:
           python build_runtime_data.py --self-test
           python fetch_weather.py --self-test
           python fetch_demand_forecast.py --self-test
+          python validate_demand_forecast.py --self-test
           python analyze_occto_plan_demand.py --self-test
           python benchmark_chronos3_demand.py --self-test
 

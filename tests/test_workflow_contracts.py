@@ -84,11 +84,32 @@ def main() -> int:
     require(official_path.is_file(), "official demand backfill workflow is missing")
 
     updater = updater_path.read_text(encoding="utf-8")
-    expected_exclusion = "git add -A -- . ':(exclude)official_demand_history/**' ':(exclude)official_demand_history'"
-    require(updater.count(expected_exclusion) == 2,
+    expected_official_exclusion = ":(exclude)official_demand_history/**"
+    expected_forecast_exclusion = ":(exclude)demand_forecast.json"
+    require(updater.count("git add -A -- .") == 2,
+            "both updater commit points must stage generated live data")
+    require(updater.count(expected_official_exclusion) == 2,
             "both updater commit points must exclude the official demand archive")
-    require(updater.count("git status --short --untracked-files=all -- official_demand_history/") == 2,
-            "both updater commit points must fail closed if the official archive is modified")
+    require(updater.count(expected_forecast_exclusion) == 2,
+            "both updater commit points must exclude forecast-owned output")
+    require(updater.count("git status --short --untracked-files=all -- official_demand_history/ demand_forecast.json") == 2,
+            "both updater commit points must fail closed if dedicated archives are modified")
+    require("python fetch_demand_forecast.py" not in updater,
+            "the 5-minute updater must not run the long 9-area forecast fitting process")
+
+    forecast_workflow_path = WORKFLOW_DIR / "demand-forecast-refresh.yml"
+    require(forecast_workflow_path.is_file(), "dedicated demand forecast workflow is missing")
+    forecast_workflow = forecast_workflow_path.read_text(encoding="utf-8")
+    require("python fetch_demand_forecast.py" in forecast_workflow
+            and "python validate_demand_forecast.py" in forecast_workflow,
+            "the forecast workflow must fit and validate the production forecast")
+    require("7,37 * * * *" in forecast_workflow
+            and 'timezone: "Asia/Tokyo"' in forecast_workflow,
+            "the forecast workflow must refresh twice hourly in Japan time")
+    for protected in ("weather_history_archive", "weather_forecast_history",
+                      "demand_forecast_history", "demand_forecast_comparison"):
+        require(protected in forecast_workflow,
+                f"the forecast workflow must own its output tree: {protected}")
 
     # Check for a real shell invocation, not the regex string inside this guard.
     rebuild_invocation = re.compile(
@@ -120,7 +141,8 @@ def main() -> int:
 
     print(f"[OK] workflow contracts: {len(files)} workflows parsed; triggers, jobs, action pins and permissions verified")
     print("[OK] writer isolation: official native/hourly history is written only by the official backfill workflow")
-    print("[OK] five-minute updater: JST schedule, no official archive writes, excluded staging and fail-closed guards")
+    print("[OK] five-minute updater: JST schedule, no long forecast fit, dedicated archives excluded from staging")
+    print("[OK] forecast owner: standalone 30-minute workflow builds, validates and commits forecast history")
     print("[OK] browser smoke workflow is connected to its test suite")
     return 0
 
