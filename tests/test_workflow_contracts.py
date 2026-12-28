@@ -113,9 +113,9 @@ def main() -> int:
     require("python fetch_demand_forecast.py" in forecast_workflow
             and "python validate_demand_forecast.py" in forecast_workflow,
             "the forecast workflow must fit and validate the production forecast")
-    require("7,37 * * * *" in forecast_workflow
+    require('- cron: "7 * * * *"' in forecast_workflow
             and 'timezone: "Asia/Tokyo"' in forecast_workflow,
-            "the forecast workflow must refresh twice hourly in Japan time")
+            "the forecast workflow must refresh hourly in Japan time")
     for protected in ("weather_history_archive", "weather_forecast_history",
                       "demand_forecast_history", "demand_forecast_comparison"):
         require(protected in forecast_workflow,
@@ -177,7 +177,7 @@ def main() -> int:
     print(f"[OK] workflow contracts: {len(files)} workflows parsed; triggers, jobs, action pins and permissions verified")
     print("[OK] writer isolation: official native/hourly history is written only by the official backfill workflow")
     print("[OK] five-minute updater: JST schedule, no long forecast fit, dedicated archives excluded from staging")
-    print("[OK] forecast owner: standalone 30-minute workflow builds, validates and commits forecast history")
+    print("[OK] forecast owner: standalone hourly workflow builds, validates and commits forecast history")
     print("[OK] browser smoke workflow is connected to its test suite")
     return 0
 
