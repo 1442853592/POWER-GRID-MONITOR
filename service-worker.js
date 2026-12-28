@@ -1,10 +1,10 @@
 'use strict';
-const VERSION='pgm-pwa-v187-forecast-model-gating';
+const VERSION='pgm-pwa-v188-forecast-actual-compare';
 const SHELL_CACHE=VERSION+'-shell';
 const DATA_CACHE=VERSION+'-data';
 const BASE=self.registration.scope;
 
-// Offline datasets cached on demand: data.json, generation_mix.json, occto_generation.json, solar_outlook.json, demand_forecast.json, occto_plan_demand_analysis.json, tepcon_snapshot.json, imbalance_index.json, monthly price files and OCCTO per-day reserve archives.
+// Offline datasets cached on demand: data.json, generation_mix.json, occto_generation.json, solar_outlook.json, demand_forecast.json, demand_forecast_comparison daily/index JSON, occto_plan_demand_analysis.json, tepcon_snapshot.json, imbalance_index.json, monthly price files and OCCTO per-day reserve archives.
 
 // weather.json is cached on demand by the SMALL_DATA network-first data strategy.
 // Cache the exact versioned assets requested by index.html.
@@ -57,6 +57,7 @@ const SHELL_FILES=[
 const SMALL_DATA=/^(data[.]json|generation_mix[.]json|occto_generation[.]json|solar_outlook[.]json|demand_forecast[.]json|occto_plan_demand_analysis[.]json|tepcon_snapshot[.]json|imbalance_index[.]json|weather[.]json)$/;
 const MONTHLY_DATA=/^imbalance_data\/[0-9]{6}[.]json$/;
 const OCCTO_DAILY_DATA=/^occto_reserve_history\/(?:index|[0-9]{4}-[0-9]{2}-[0-9]{2})[.]json$/;
+const FORECAST_COMPARISON_DATA=/^demand_forecast_comparison\/(?:index|[0-9]{8})[.]json$/;
 function inScope(url){return url.origin===self.location.origin&&url.pathname.startsWith(new URL(BASE).pathname)}
 self.addEventListener('install',event=>{
  event.waitUntil(caches.open(SHELL_CACHE)
@@ -101,7 +102,7 @@ self.addEventListener('fetch',event=>{
   event.respondWith(networkFirst(request,SHELL_CACHE,()=>true).catch(async()=>await caches.match(new URL('index.html',BASE).href)));
   return;
  }
- if(SMALL_DATA.test(relative)||MONTHLY_DATA.test(relative)||OCCTO_DAILY_DATA.test(relative)){
+ if(SMALL_DATA.test(relative)||MONTHLY_DATA.test(relative)||OCCTO_DAILY_DATA.test(relative)||FORECAST_COMPARISON_DATA.test(relative)){
   event.respondWith(networkFirst(request,DATA_CACHE,response=>{
    const length=Number(response.headers.get('content-length')||0);return !length||length<2500000;
   }).catch(()=>new Response(JSON.stringify({offline:true,error:'このデータはまだ端末に保存されていません。オンライン時に再読み込みしてください。'}),{status:503,headers:{'Content-Type':'application/json; charset=utf-8'}})));

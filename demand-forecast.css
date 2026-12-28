@@ -90,3 +90,35 @@
  .df-plan-audit-area{padding:9px}
  .df-plan-audit-area b{font-size:13px}
 }
+
+
+.df-compare-panel{min-width:0;padding:15px}
+.df-compare-controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:4px 0 12px}
+.df-compare-controls label{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:12px;font-weight:600}
+.df-compare-controls select{min-width:145px;padding:7px 30px 7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text);font:inherit}
+.df-compare-status{margin-left:auto;color:var(--muted);font-size:11px}
+.df-compare-summary{display:grid;gap:4px;margin:6px 0 12px;padding:11px 12px;border:1px solid var(--line);border-radius:8px;background:#0b1a2a66}
+.df-compare-summary-line{font-size:13px;font-weight:700;color:#e5f1fb;font-variant-numeric:tabular-nums}
+.df-compare-summary small{color:var(--muted);font-size:10px;line-height:1.5}
+.df-compare-section{margin-top:13px;min-width:0}
+.df-compare-section h3{margin:0 0 8px;font-size:13px;color:#dbe8f4}
+.df-compare-table-scroll{max-height:430px;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.df-compare-table{width:100%;border-collapse:collapse;min-width:520px;font-variant-numeric:tabular-nums}
+.df-compare-table--detail{min-width:790px}
+.df-compare-table th,.df-compare-table td{padding:8px 9px;border-bottom:1px solid var(--line);font-size:11px;white-space:nowrap}
+.df-compare-table th{position:sticky;top:0;z-index:1;background:#13243a;color:#afc2d5;text-align:left}
+.df-compare-table .num{text-align:right}
+.df-compare-table tr.is-selected td{background:#1e405766}
+.df-compare-over{color:#ffbf8b}
+.df-compare-under{color:#88d6bd}
+.df-compare-note{margin:10px 0 0;color:var(--muted);font-size:10px;line-height:1.6}
+@media(max-width:680px){
+ .df-compare-panel{padding:11px}
+ .df-compare-controls{align-items:stretch;gap:8px}
+ .df-compare-controls label{width:100%;justify-content:space-between}
+ .df-compare-controls select{flex:1;max-width:220px}
+ .df-compare-status{width:100%;margin-left:0}
+ .df-compare-summary{padding:9px}
+ .df-compare-summary-line{font-size:12px;line-height:1.55}
+ .df-compare-table th,.df-compare-table td{padding:7px 8px;font-size:10px}
+}

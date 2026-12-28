@@ -4,7 +4,7 @@
 
   const $ = (id) => document.getElementById(id);
   const AREAS = ['北海道', '東北', '東京', '中部', '北陸', '関西', '中国', '四国', '九州'];
-  const state = { payload: null, planAudit: null, planAuditError: '', area: '東京', hours: 24, loading: false, lastLoad: 0, error: '' };
+  const state = { payload: null, planAudit: null, planAuditError: '', compareIndex: null, comparePayload: null, compareDate: '', compareLead: '1-24h', compareError: '', area: '東京', hours: 24, loading: false, lastLoad: 0, error: '' };
   const number = (value, digits = 1) => {
     const n = Number(value);
     return Number.isFinite(n) ? n.toLocaleString('ja-JP', {
@@ -329,6 +329,7 @@
     const historyRows = Array.isArray(area.history) ? area.history.slice(-48) : [];
     drawChart(historyRows, rows);
     renderTable(rows);
+    renderForecastComparison();
     document.querySelectorAll('.df-horizon').forEach((button) => {
       const selected = Number(button.dataset.hours) === state.hours;
       button.classList.toggle('is-active', selected);
@@ -411,6 +412,143 @@
     }
   }
 
+
+  function setCompareEmpty(message) {
+    const status = $('dfCompareStatus'), summary = $('dfCompareSummary');
+    const areaBody = $('dfCompareAreaRows'), detailBody = $('dfCompareRows');
+    if (status) status.textContent = message;
+    if (summary) summary.textContent = message;
+    [areaBody, detailBody].forEach((body) => {
+      if (!body) return;
+      body.replaceChildren();
+      const row = document.createElement('tr'), cell = document.createElement('td');
+      cell.colSpan = body === areaBody ? 5 : 7;
+      cell.textContent = message;
+      row.appendChild(cell); body.appendChild(row);
+    });
+  }
+
+  function renderForecastComparison() {
+    const payload = state.comparePayload;
+    const areaBody = $('dfCompareAreaRows'), detailBody = $('dfCompareRows');
+    const summaryNode = $('dfCompareSummary'), statusNode = $('dfCompareStatus');
+    if (!areaBody || !detailBody || !summaryNode) return;
+    if (!payload || !Array.isArray(payload.areas)) {
+      setCompareEmpty(state.compareError || '予測履歴を蓄積しています。保存済み予測が実績化すると比較できます。');
+      return;
+    }
+    const lead = state.compareLead;
+    const labels = {'1-24h':'約24時間前', '25-48h':'約48時間前', '49-72h':'約72時間前'};
+    const overall = payload.summary?.[lead] || {};
+    const fmt = (value, digits = 2, suffix = '') =>
+      value == null || !Number.isFinite(Number(value)) ? '—' : number(value, digits) + suffix;
+    summaryNode.replaceChildren();
+    const line = document.createElement('div');
+    line.className = 'df-compare-summary-line';
+    line.textContent = labels[lead] + 'に出した予測の全エリア集計 · WAPE ' + fmt(overall.wape, 2, '%') +
+      ' · MAE ' + fmt(overall.mae, 1, ' 万kW') + ' · 平均偏差 ' +
+      (Number(overall.bias) > 0 ? '+' : '') + fmt(overall.bias, 1, ' 万kW') +
+      ' · 比較 ' + number(overall.samples || 0, 0) + '時間分';
+    summaryNode.appendChild(line);
+    const sub = document.createElement('small');
+    sub.textContent = '差分は予測−実績。＋は過大予測、−は過小予測。WAPEは9エリアの全時間値を合算して計算します。';
+    summaryNode.appendChild(sub);
+    if (statusNode) statusNode.textContent = payload.date + ' · 更新 ' + stampLabel(payload.generatedAt);
+    areaBody.replaceChildren();
+    payload.areas.forEach((area) => {
+      const row = document.createElement('tr');
+      if (area.area === state.area) row.className = 'is-selected';
+      const metric = area.metrics?.[lead] || {};
+      addCell(row, area.area);
+      addCell(row, metric.wape == null ? '—' : number(metric.wape, 2) + '%', 'num');
+      addCell(row, metric.mae == null ? '—' : number(metric.mae, 1), 'num');
+      addCell(row, metric.bias == null ? '—' : (metric.bias > 0 ? '+' : '') + number(metric.bias, 1), 'num');
+      addCell(row, number(metric.samples || 0, 0), 'num');
+      areaBody.appendChild(row);
+    });
+    const selectedArea = payload.areas.find((item) => item.area === state.area);
+    const detailTitle = $('dfCompareDetailTitle');
+    if (detailTitle) detailTitle.textContent = (selectedArea?.area || state.area) + ' · ' + labels[lead] + 'の予測';
+    detailBody.replaceChildren();
+    const rows = Array.isArray(selectedArea?.rows) ? selectedArea.rows : [];
+    let matched = 0;
+    rows.forEach((item) => {
+      const comparison = item[lead];
+      if (comparison) matched++;
+      const row = document.createElement('tr');
+      addCell(row, stampLabel(item.time));
+      addCell(row, comparison ? number(comparison.predictedDemand) : '—', 'num');
+      addCell(row, number(item.actualDemand), 'num');
+      const diff = comparison?.difference;
+      const diffClass = diff == null ? 'num' : (diff > 0 ? 'num df-compare-over' : (diff < 0 ? 'num df-compare-under' : 'num'));
+      addCell(row, diff == null ? '—' : (diff > 0 ? '+' : '') + number(diff), diffClass);
+      addCell(row, comparison ? (comparison.percentageError > 0 ? '+' : '') + number(comparison.percentageError, 2) + '%' : '—', 'num');
+      addCell(row, comparison ? stampLabel(comparison.forecastIssuedAt) : '—');
+      addCell(row, comparison ? number(comparison.leadHours, 1) + 'h' : '—', 'num');
+      detailBody.appendChild(row);
+    });
+    if (!rows.length || !matched) {
+      const row = document.createElement('tr'), cell = document.createElement('td');
+      cell.colSpan = 7;
+      cell.textContent = !rows.length ? '選択日の実績がまだ公開されていません。' :
+        'このリードタイムの保存済み予測がまだありません。別の日付またはリードタイムを選択してください。';
+      row.appendChild(cell); detailBody.appendChild(row);
+    }
+    const note = $('dfCompareNote');
+    if (note) note.textContent = '比較履歴は導入後に実際に保存した予測版だけを使用します。各対象時刻について約24・48・72時間前の発表版から最も近い値を選択し、発表時刻と先行時間を残します。以前に保存されていない予測値を後から再現したものではありません。';
+  }
+
+  async function loadComparisonDate(date, force = false) {
+    if (!date) { state.comparePayload = null; renderForecastComparison(); return; }
+    if (!force && state.comparePayload?.date === date) { renderForecastComparison(); return; }
+    try {
+      const key = date.replaceAll('-', '');
+      const response = await fetch('./demand_forecast_comparison/' + key + '.json', {cache:'no-store'});
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      const payload = await response.json();
+      if (payload?.schemaVersion !== 1 || payload.date !== date || !Array.isArray(payload.areas))
+        throw new Error('比較データの形式が不正です');
+      state.comparePayload = payload; state.compareError = '';
+    } catch (error) {
+      state.comparePayload = null;
+      state.compareError = '予測・実績比較を取得できません：' + (error?.message || String(error));
+    }
+    renderForecastComparison();
+  }
+
+  async function loadComparisonIndex() {
+    try {
+      const response = await fetch('./demand_forecast_comparison/index.json', {cache:'no-store'});
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      const payload = await response.json();
+      if (payload?.schemaVersion !== 1 || !Array.isArray(payload.dates))
+        throw new Error('比較履歴インデックスの形式が不正です');
+      state.compareIndex = payload;
+      const dates = payload.dates.filter((value) => /^\d{4}-\d{2}-\d{2}$/.test(value));
+      const select = $('dfCompareDate');
+      if (select) {
+        select.replaceChildren();
+        dates.forEach((value) => {
+          const option = document.createElement('option');
+          option.value = value; option.textContent = value.replaceAll('-', '/'); select.appendChild(option);
+        });
+        if (!dates.includes(state.compareDate)) state.compareDate = dates[0] || '';
+        select.value = state.compareDate;
+      }
+      state.compareError = '';
+      if (!state.compareDate) {
+        state.comparePayload = null; renderForecastComparison();
+        if ($('dfCompareStatus')) $('dfCompareStatus').textContent = '比較可能な日付を蓄積中';
+        return;
+      }
+      await loadComparisonDate(state.compareDate, true);
+    } catch (error) {
+      state.compareIndex = null; state.comparePayload = null;
+      state.compareError = '比較履歴を取得できません：' + (error?.message || String(error));
+      renderForecastComparison();
+    }
+  }
+
   async function loadPlanAudit() {
     try {
       const response = await fetch('./occto_plan_demand_analysis.json', { cache: 'no-store' });
@@ -443,6 +581,7 @@
       state.error = '';
       render();
       await loadPlanAudit();
+      await loadComparisonIndex();
     } catch (error) {
       state.error = error?.message || String(error);
       showMessage('予測データを取得できません：' + state.error, true);
@@ -457,6 +596,14 @@
     $('dfAreaSelect')?.addEventListener('change', (event) => {
       state.area = event.target.value;
       render();
+    });
+    $('dfCompareDate')?.addEventListener('change', (event) => {
+      state.compareDate = event.target.value;
+      loadComparisonDate(state.compareDate, true);
+    });
+    $('dfCompareLead')?.addEventListener('change', (event) => {
+      state.compareLead = event.target.value;
+      renderForecastComparison();
     });
     document.querySelectorAll('.df-horizon').forEach((button) => {
       button.addEventListener('click', () => {

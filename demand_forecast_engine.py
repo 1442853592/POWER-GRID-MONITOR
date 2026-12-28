@@ -22,6 +22,8 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+from demand_forecast_history import archive_forecast_vintage, update_forecast_comparisons, self_test_forecast_history
+
 try:
     import lightgbm as lgb
 except ImportError:  # Local/manual runs can still fall back to the native candidates.
@@ -2746,6 +2748,7 @@ def self_test() -> None:
     finally:
         ROOT = original_root
 
+    self_test_forecast_history()
     print(f"[OK] forecast engine self-test: {validation['folds']} folds / {validation['samples']} samples / MAPE {validation['mape']}%")
 
 
@@ -2778,6 +2781,12 @@ def main() -> int:
         forecast["weatherHistoryWarning"] = weather_error
         print(f"[WARN] weather history: {weather_error}")
     write_json(ROOT / "demand_forecast.json", forecast)
+    archived_forecast_areas = archive_forecast_vintage(forecast, now, ROOT)
+    comparison_status = update_forecast_comparisons(demand, now, ROOT)
+    if archived_forecast_areas:
+        print(f"[OK] operational demand forecast vintage archived: {archived_forecast_areas}/9 areas")
+    print(f"[OK] forecast-vs-actual comparison: {comparison_status['availableDays']} days / "
+          f"{comparison_status['samplesWritten']} lead-time comparisons refreshed")
     print(f"[OK] demand forecast ensemble: {forecast['summary']['availableAreaCount']}/9 areas / "
           f"{forecast['summary']['totalForecastPoints']} hours / "
           f"weather calibrated {forecast['summary']['weatherCalibratedAreaCount']}/9 / "

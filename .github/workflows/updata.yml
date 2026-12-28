@@ -35,6 +35,7 @@ on:
       - "fetch_demand_forecast.py"
       - "analyze_occto_plan_demand.py"
       - "demand_forecast_engine.py"
+      - "demand_forecast_history.py"
       - "fetch_demand_history.py"
       - "fetch_occto_demand_history.py"
       - "occto_demand_history/**"
@@ -172,7 +173,7 @@ jobs:
               "advForecastConfidence", "advForecastSummary", "advForecastTable",
               "recoveryChecks", "recoveryCheck", "recoveryHistory",
               "weatherArea", "weatherAlerts", "weatherNow", "weatherModelRows", "weatherHourly", "weatherDaily", "weatherSourceCards", "weatherLastUpdated",
-              "dfStatus", "dfAreaSelect", "dfChart", "dfRows", "dfAccuracy", "dfValidation", "dfPlanAuditStatus", "dfPlanAuditSummary", "dfPlanAuditAreas", "dfPlanAuditNote",
+              "dfStatus", "dfAreaSelect", "dfChart", "dfRows", "dfAccuracy", "dfValidation", "dfPlanAuditStatus", "dfPlanAuditSummary", "dfPlanAuditAreas", "dfPlanAuditNote", "dfCompareDate", "dfCompareLead", "dfCompareStatus", "dfCompareSummary", "dfCompareAreaRows", "dfCompareRows", "dfCompareDetailTitle", "dfCompareNote",
               "advOpsCards", "advOpsInsights", "advAreaBalanceRows", "advCommandUpdated",
               "advPanelVisibility", "advPanelOrder", "advShowAllPanels", "advBasicPanels",
           ]
@@ -282,14 +283,16 @@ jobs:
               raise SystemExit("インバランスの日付選択がエリア別データに連動していません")
           forecast_js = Path("demand-forecast.js").read_text(encoding="utf-8")
           forecast_css = Path("demand-forecast.css").read_text(encoding="utf-8")
-          for required in ["function renderPlanAudit()", "async function loadPlanAudit()", "occto_plan_demand_analysis.json"]:
+          for required in ["function renderPlanAudit()", "async function loadPlanAudit()", "occto_plan_demand_analysis.json", "function renderForecastComparison()", "async function loadComparisonIndex()", "demand_forecast_comparison/index.json"]:
               if required not in forecast_js:
                   raise SystemExit(f"OCCTO 02需要照合パネルの処理がありません: {required}")
-          for required in [".df-plan-audit-panel", ".df-plan-audit-grid", ".df-plan-audit-area"]:
+          for required in [".df-plan-audit-panel", ".df-plan-audit-grid", ".df-plan-audit-area", ".df-compare-panel", ".df-compare-table", ".df-compare-over"]:
               if required not in forecast_css:
                   raise SystemExit(f"OCCTO 02需要照合パネルのスタイルがありません: {required}")
           if "occto_plan_demand_analysis.json" not in Path("service-worker.js").read_text(encoding="utf-8"):
               raise SystemExit("OCCTO 02需要照合レポートがPWAのデータキャッシュ対象にありません")
+          if "FORECAST_COMPARISON_DATA" not in Path("service-worker.js").read_text(encoding="utf-8"):
+              raise SystemExit("予測・実績比較の履歴JSONがPWAのデータキャッシュ対象にありません")
           if "desktop-optimization.css" not in html or "responsive-layout.css" not in html or "self-recovery.js" not in html:
               raise SystemExit("PC用表示CSS／自動復旧スクリプトの読み込みがありません")
           if not Path("desktop-optimization.css").is_file() or not Path("responsive-layout.css").is_file() or not Path("self-recovery.js").is_file():
@@ -1366,6 +1369,25 @@ jobs:
           national = payload.get("national")
           if not isinstance(national, list) or len(national) != 72:
               raise SystemExit("全国合計の72時間予測が揃っていません")
+          comparison_index_path = Path("demand_forecast_comparison/index.json")
+          if not comparison_index_path.is_file():
+              raise SystemExit("demand_forecast_comparison/index.json が生成されていません")
+          comparison_index = json.loads(comparison_index_path.read_text(encoding="utf-8"))
+          if comparison_index.get("schemaVersion") != 1 or not isinstance(comparison_index.get("dates"), list):
+              raise SystemExit("demand_forecast_comparison/index.json の形式が不正です")
+          if set(comparison_index.get("areas", [])) != expected:
+              raise SystemExit("予測・実績比較の対象9エリアが揃っていません")
+          for comparison_date in comparison_index["dates"]:
+              if not isinstance(comparison_date, str) or len(comparison_date) != 10:
+                  raise SystemExit(f"比較日付の形式が不正です: {comparison_date}")
+              comparison_path = Path("demand_forecast_comparison") / (comparison_date.replace("-", "") + ".json")
+              if not comparison_path.is_file():
+                  raise SystemExit(f"比較履歴ファイルがありません: {comparison_path}")
+              daily = json.loads(comparison_path.read_text(encoding="utf-8"))
+              if daily.get("schemaVersion") != 1 or daily.get("date") != comparison_date or {row.get("area") for row in daily.get("areas", [])} != expected:
+                  raise SystemExit(f"比較履歴の構造または9エリアが不正です: {comparison_date}")
+          print(f"予測と実績の比較履歴検証OK: {len(comparison_index['dates'])}日 / 9エリア")
+
           calibrated = sum(1 for area in areas if area.get("weatherCalibrated") is True)
           print(
               f"需要予測検証OK: 9/9エリア / 72時間×9 / 全国72時間 / "

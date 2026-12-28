@@ -1988,7 +1988,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{
 <link rel="stylesheet" href="grid-command-center.css?v=20261224-pc-responsive1">
 <link rel="stylesheet" href="site-experience.css?v=20261224-pc-responsive1">
 <link rel="stylesheet" href="weather-center.css?v=20261225-weekly-icon-centered-v2">
-<link rel="stylesheet" href="demand-forecast.css?v=20261227-native-demand-audit2">
+<link rel="stylesheet" href="demand-forecast.css?v=20261228-forecast-actual-compare1">
 <link rel="stylesheet" href="site-layout-lock.css?v=20261224-pc-responsive1">
 <link rel="stylesheet" href="site-typography.css?v=20261224-pc-responsive1">
 <link rel="stylesheet" href="site-readability.css?v=20261224-pc-responsive1">
@@ -2137,6 +2137,24 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{
   <div id="dfPlanAuditSummary" class="df-plan-audit-summary">02履歴と実績の照合状況を確認しています。</div>
   <div id="dfPlanAuditAreas" class="df-plan-audit-grid"><div class="df-plan-audit-empty">エリア別照合結果を読み込み中です。</div></div>
   <p id="dfPlanAuditNote" class="df-plan-audit-note">02データは計画需要として扱い、実績需要の代わりには使用しません。検証が済むまで現行予測には混ぜません。</p>
+ </article>
+ <article class="panel df-compare-panel">
+  <div class="df-panel-heading"><div><h2>過去の予測と実績の比較</h2><p>実際に保存した予測版を、対象日の公式需要実績と照合します。全9エリアの精度と、選択エリアの時間別差分を確認できます。</p></div><span id="dfCompareStatus">比較履歴を読み込み中</span></div>
+  <div class="df-compare-controls">
+   <label for="dfCompareDate">対象日<select id="dfCompareDate"><option value="">比較可能な日付を蓄積中</option></select></label>
+   <label for="dfCompareLead">予測を出した時点<select id="dfCompareLead"><option value="1-24h">約24時間前の予測</option><option value="25-48h">約48時間前の予測</option><option value="49-72h">約72時間前の予測</option></select></label>
+   <span class="df-compare-status">詳細エリアは上部の対象エリアと連動</span>
+  </div>
+  <div id="dfCompareSummary" class="df-compare-summary">予測履歴と実績の照合データを確認しています。</div>
+  <div class="df-compare-section">
+   <h3>9エリア別の精度</h3>
+   <div class="df-compare-table-scroll"><table class="df-compare-table"><thead><tr><th>エリア</th><th class="num">WAPE</th><th class="num">MAE（万kW）</th><th class="num">平均差分（万kW）</th><th class="num">比較時間</th></tr></thead><tbody id="dfCompareAreaRows"><tr><td colspan="5">比較履歴を読み込み中</td></tr></tbody></table></div>
+  </div>
+  <div class="df-compare-section">
+   <h3 id="dfCompareDetailTitle">選択エリア · 時間別の予測と実績</h3>
+   <div class="df-compare-table-scroll"><table class="df-compare-table df-compare-table--detail"><thead><tr><th>対象時刻</th><th class="num">予測（万kW）</th><th class="num">実績（万kW）</th><th class="num">差分（万kW）</th><th class="num">差分率</th><th>予測発表時刻</th><th class="num">先行時間</th></tr></thead><tbody id="dfCompareRows"><tr><td colspan="7">比較履歴を読み込み中</td></tr></tbody></table></div>
+  </div>
+  <p id="dfCompareNote" class="df-compare-note">差分＝予測−実績。正の値は過大予測、負の値は過小予測です。過去に保存されていない予測値は再現しません。</p>
  </article>
  <article class="panel df-table-panel">
   <div class="df-panel-heading"><div><h2>時間別予測一覧</h2><p>時刻・需要予測・90%目標の予測幅・気象モデル間の差を確認できます。</p></div><span id="dfTableCount">—</span></div>
@@ -5077,7 +5095,7 @@ window.addEventListener('resize',()=>{
 <script src="tepcon-3d.js?v=20261224-fluid1"></script>
 <script src="tepcon-widget.js?v=20261225-mobile-chat-fullscreen1"></script>
 <script src="weather-center.js?v=20261225-weather-ui-refresh1"></script>
-<script src="demand-forecast.js?v=20261228-raw-demand-priority1"></script>
+<script src="demand-forecast.js?v=20261228-forecast-actual-compare1"></script>
 <script src="advanced-monitor.js?v=20261225-tab-render-fix1"></script>
 <script src="precision-analytics.js?v=20261224-mapshared1"></script>
 <script src="self-recovery.js"></script>
