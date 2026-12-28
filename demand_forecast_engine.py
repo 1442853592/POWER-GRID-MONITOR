@@ -156,13 +156,17 @@ def mean_or_none(values: list[float]) -> float | None:
 
 
 def load_demand_series(now: datetime) -> dict[str, list[dict]]:
-    """Merge OCCTO's long hourly history with the more detailed recent TSO archive.
+    """Merge long OCCTO history, hourly archives, and verified recent TSO observations.
 
-    OCCTO fills historical gaps; demand_history has priority on overlapping
-    timestamps because it is the monitor's newer, higher-resolution source.
+    OCCTO fills historical gaps. The monthly TSO-derived archive replaces it
+    where available, while complete recent raw intervals have final priority.
+    Rebuilding the hourly model archive must never hide a newer, finer-grained
+    demand observation or preserve a unit-scale anomaly over the source data.
     """
-    cutoff = now.replace(tzinfo=None) - timedelta(days=DEMAND_RETENTION_DAYS)
-    upper = now.replace(tzinfo=None) + timedelta(hours=2)
+    now_naive = now.replace(tzinfo=None)
+    cutoff = now_naive - timedelta(days=DEMAND_RETENTION_DAYS)
+    raw_cutoff = max(cutoff, now_naive - timedelta(days=45))
+    upper = now_naive + timedelta(hours=2)
     found: dict[str, dict[datetime, dict]] = {area: {} for area in AREAS}
 
     def load_archive(directory: Path, source: str, *, overwrite: bool) -> None:
@@ -186,29 +190,95 @@ def load_demand_series(now: datetime) -> dict[str, list[dict]]:
                 else:
                     found[row["area"]].setdefault(stamp, item)
 
-    # Historical OCCTO hourly values are used only where the current archive
-    # has no value. The recent TSO-derived archive is intentionally loaded last.
     load_archive(ROOT / "occto_demand_history", "OCCTO", overwrite=False)
     load_archive(ROOT / "demand_history", "TSO/current archive", overwrite=True)
 
-    # Fill any remaining holes from the original records on a cold start.
-    if any(not found[area] for area in AREAS):
-        sources = [ROOT / "data.json"] + sorted((ROOT / "power_history").glob("*.json"))
-        raw: dict[tuple[str, datetime], list[float]] = defaultdict(list)
-        for path in sources:
-            payload = safe_json(path, {})
-            rows = payload.get("records", []) if isinstance(payload, dict) else []
-            for row in rows if isinstance(rows, list) else []:
-                if not isinstance(row, dict) or row.get("area") not in found:
-                    continue
-                stamp, demand = parse_dt(row.get("ts")), finite(row.get("demand"))
-                if stamp and cutoff <= stamp <= upper and demand is not None and demand > 0:
-                    raw[(row["area"], stamp.replace(minute=0, second=0, microsecond=0))].append(demand)
-        for (area, stamp), values in raw.items():
-            found[area].setdefault(stamp, {
-                "time": stamp_text(stamp), "date": stamp.date().isoformat(),
-                "demand": float(statistics.median(values)), "source": "raw fallback",
-            })
+    # Re-aggregate the newest raw TSO records after the monthly archives.
+    # These are the source observations used by the dashboard and are a safer
+    # authority for recent overlaps than a rebuilt/converted hourly archive.
+    raw_by_timestamp: dict[tuple[str, datetime], dict] = {}
+    raw_sources = [ROOT / "data.json"] + sorted((ROOT / "power_history").glob("*.json"))
+    for path in raw_sources:
+        payload = safe_json(path, {})
+        rows = payload.get("records", []) if isinstance(payload, dict) else []
+        for row in rows if isinstance(rows, list) else []:
+            if not isinstance(row, dict) or row.get("area") not in found:
+                continue
+            stamp = parse_dt(row.get("ts"))
+            demand = finite(row.get("demand"))
+            if stamp is None or not (raw_cutoff <= stamp <= upper) or demand is None or demand <= 0:
+                continue
+
+            interval = row.get("nativeIntervalMinutes")
+            if not isinstance(interval, int) or interval not in (5, 30, 60):
+                label = str(row.get("measurementInterval") or "")
+                if "分" in label:
+                    prefix = label.split("分", 1)[0]
+                    try:
+                        interval = int(prefix)
+                    except ValueError:
+                        interval = None
+                elif "時間" in label:
+                    interval = 60
+                else:
+                    interval = None
+            if not isinstance(interval, int) or interval not in (5, 30, 60):
+                continue
+
+            key = (row["area"], stamp)
+            fetched_at = str(row.get("fetchedAt") or row.get("sourceUpdated") or "")
+            previous = raw_by_timestamp.get(key)
+            if (
+                previous is None
+                or interval < previous["interval"]
+                or (interval == previous["interval"] and fetched_at >= previous["fetchedAt"])
+            ):
+                raw_by_timestamp[key] = {
+                    "stamp": stamp, "demand": demand, "interval": interval,
+                    "fetchedAt": fetched_at,
+                }
+
+    raw_hour_buckets: dict[tuple[str, datetime], list[dict]] = defaultdict(list)
+    for (area, stamp), row in raw_by_timestamp.items():
+        hour = stamp.replace(minute=0, second=0, microsecond=0)
+        raw_hour_buckets[(area, hour)].append(row)
+
+    raw_overrides = 0
+    raw_gap_fills = 0
+    for (area, hour), rows in raw_hour_buckets.items():
+        # Prefer the finest interval and do not double-count overlapping rows.
+        selected: list[dict] = []
+        occupied_until: datetime | None = None
+        for row in sorted(rows, key=lambda item: (item["interval"], item["stamp"])):
+            stamp, interval = row["stamp"], row["interval"]
+            if occupied_until is not None and stamp < occupied_until:
+                continue
+            selected.append(row)
+            occupied_until = stamp + timedelta(minutes=interval)
+
+        coverage = sum(row["interval"] for row in selected)
+        if coverage < 45:
+            # Do not let a few points from the still-open current hour replace
+            # a complete published hourly observation.
+            continue
+        demand = sum(row["demand"] * row["interval"] for row in selected) / coverage
+        previous = found[area].get(hour)
+        item = {
+            "time": stamp_text(hour), "date": hour.date().isoformat(),
+            "demand": round(demand, 3), "source": "TSO raw high-resolution archive",
+            "sourceSamples": len(selected), "coverageMinutes": min(60, coverage),
+        }
+        found[area][hour] = item
+        if previous is None:
+            raw_gap_fills += 1
+        else:
+            raw_overrides += 1
+
+    if raw_overrides or raw_gap_fills:
+        print(
+            f"[INFO] raw TSO demand priority: {raw_overrides} archive overlaps corrected / "
+            f"{raw_gap_fills} hourly gaps filled (complete ≥45-minute coverage, last 45 days)"
+        )
     return {area: sorted(found[area].values(), key=lambda row: row["time"]) for area in AREAS}
 
 def weather_archive_maps() -> dict[str, dict[datetime, dict[str, float]]]:
@@ -2504,8 +2574,8 @@ def self_test() -> None:
     finally:
         ROOT = original_root
 
-    # OCCTO fills the long-history gap, while the recent detailed TSO archive
-    # must win for overlapping hours.
+    # OCCTO fills long-history gaps, monthly TSO archives replace it, and
+    # complete recent raw TSO intervals have final priority over rebuilt hours.
     assert TARGET_WEATHER_HISTORY_MODEL == "era5_seamless"
     assert WEATHER_DELAY_DAYS >= 6
     assert WEATHER_MAX_CHUNKS_PER_RUN >= 1
@@ -2515,6 +2585,8 @@ def self_test() -> None:
             ROOT = Path(temp)
             occto_dir = ROOT / "occto_demand_history"
             current_dir = ROOT / "demand_history"
+            raw_dir = ROOT / "power_history"
+            raw_dir.mkdir(parents=True, exist_ok=True)
             write_gzip_json(occto_dir / "202001.json.gz", {
                 "records": [
                     {"area": "東京", "time": "2020-01-01T00:00", "demand": 100.0},
@@ -2526,12 +2598,53 @@ def self_test() -> None:
                     {"area": "東京", "time": "2020-01-01T00:00", "demand": 98.0},
                 ]
             })
-            loaded = load_demand_series(datetime(2026, 12, 26, 14, 30))
-            by_time = {row["time"]: row for row in loaded["東京"]}
-            assert by_time["2020-01-01T00:00"]["demand"] == 98.0
-            assert by_time["2020-01-01T00:00"]["source"] == "TSO/current archive"
-            assert by_time["2020-01-01T01:00"]["demand"] == 105.0
-            assert by_time["2020-01-01T01:00"]["source"] == "OCCTO"
+            write_gzip_json(occto_dir / "202612.json.gz", {
+                "records": [
+                    {"area": "北海道", "time": "2026-12-28T20:00", "demand": 420.0},
+                    {"area": "北海道", "time": "2026-12-28T21:00", "demand": 421.0},
+                ]
+            })
+            write_gzip_json(current_dir / "202612.json.gz", {
+                "records": [
+                    {"area": "北海道", "time": "2026-12-28T20:00", "demand": 1099.0},
+                    {"area": "北海道", "time": "2026-12-28T21:00", "demand": 1090.0},
+                    {"area": "北海道", "time": "2026-12-28T22:00", "demand": 1070.0},
+                ]
+            })
+            raw_records = []
+            for hour, base in ((20, 440.0), (21, 430.0)):
+                for slot in range(12):
+                    raw_records.append({
+                        "ts": f"2026-12-28 {hour:02d}:{slot * 5:02d}",
+                        "area": "北海道", "demand": base + slot,
+                        "measurementInterval": "5分値",
+                        "fetchedAt": f"2026-12-28T22:{slot:02d}:00+09:00",
+                    })
+            # Two readings from the still-open 22:00 hour are insufficient
+            # to replace a complete archived hourly value.
+            raw_records.extend([
+                {"ts": "2026-12-28 22:00", "area": "北海道", "demand": 900.0,
+                 "measurementInterval": "5分値", "fetchedAt": "2026-12-28T22:01:00+09:00"},
+                {"ts": "2026-12-28 22:05", "area": "北海道", "demand": 901.0,
+                 "measurementInterval": "5分値", "fetchedAt": "2026-12-28T22:06:00+09:00"},
+            ])
+            (raw_dir / "202612.json").write_text(
+                json.dumps({"records": raw_records}), encoding="utf-8"
+            )
+
+            loaded = load_demand_series(datetime(2026, 12, 28, 22, 10))
+            tokyo = {row["time"]: row for row in loaded["東京"]}
+            hokkaido = {row["time"]: row for row in loaded["北海道"]}
+            assert tokyo["2020-01-01T00:00"]["demand"] == 98.0
+            assert tokyo["2020-01-01T00:00"]["source"] == "TSO/current archive"
+            assert tokyo["2020-01-01T01:00"]["demand"] == 105.0
+            assert tokyo["2020-01-01T01:00"]["source"] == "OCCTO"
+            assert hokkaido["2026-12-28T20:00"]["demand"] == 445.5
+            assert hokkaido["2026-12-28T20:00"]["source"] == "TSO raw high-resolution archive"
+            assert hokkaido["2026-12-28T21:00"]["demand"] == 435.5
+            assert hokkaido["2026-12-28T21:00"]["sourceSamples"] == 12
+            assert hokkaido["2026-12-28T22:00"]["demand"] == 1070.0
+            assert hokkaido["2026-12-28T22:00"]["source"] == "TSO/current archive"
     finally:
         ROOT = original_root
 
