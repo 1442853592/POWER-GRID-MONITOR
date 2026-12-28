@@ -142,7 +142,10 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           find . -type d -name "__pycache__" -prune -exec rm -rf {} +
-          git add official_demand_history/ demand_history/
+          # Publish only immutable/native-resolution source archives here.
+          # demand_history/*.json.gz is concurrently maintained by the five-minute
+          # updater; committing it from both workflows causes binary rebase conflicts.
+          git add official_demand_history/
           if git diff --cached --quiet; then
             echo "公式実績アーカイブに新しい変更はありません。"
             exit 0
@@ -168,101 +171,6 @@ jobs:
             echo "::error::公式需要実績アーカイブの保存に失敗しました。"
             exit 1
           fi
-
-      - name: Rebuild and validate forecast from saved official history
-        shell: bash
-        run: |
-          set -Eeuo pipefail
-          python fetch_demand_forecast.py
-          python - <<'PY'
-          import json
-          from pathlib import Path
-
-          expected = {"北海道", "東北", "東京", "中部", "北陸", "関西", "中国", "四国", "九州"}
-          payload = json.loads(Path("demand_forecast.json").read_text(encoding="utf-8"))
-          areas = payload.get("areas", [])
-          if {row.get("area") for row in areas} != expected or payload.get("horizonHours") != 72:
-              raise SystemExit("再生成された需要予測の9エリア／72時間形式が不正です")
-          sources = payload.get("summary", {}).get("demandHistorySources", {})
-          occto_rows = int(sources.get("OCCTO") or 0)
-          index_path = Path("occto_demand_history/index.json")
-          if index_path.exists():
-              index = json.loads(index_path.read_text(encoding="utf-8"))
-              completed = index.get("completedRequests", {})
-              required = {f"{year}:{area}" for year in (2025, 2026) for area in expected}
-              if required.issubset(completed) and occto_rows < 50000:
-                  raise SystemExit(f"OCCTO実績が予測学習に反映されていません: {occto_rows:,}件")
-          states = {row.get("area"): row.get("validation", {}).get("status") for row in areas}
-          validated = sum(value == "validated" for value in states.values())
-          if validated < 6:
-              raise SystemExit(f"最低6エリアのローリング検証が成立していません: {states}")
-          if occto_rows >= 50000:
-              short = {
-                  row.get("area"): row.get("historyDays")
-                  for row in areas if int(row.get("historyDays") or 0) < 700
-              }
-              unvalidated = [area for area, status in states.items() if status != "validated"]
-              if short or unvalidated:
-                  raise SystemExit(
-                      f"長期OCCTO履歴と予測検証の不整合: short={short}, unvalidated={unvalidated}"
-                  )
-          print(
-              f"需要予測再生成OK: OCCTO={occto_rows:,}時間値 / "
-              f"検証済み={validated}/9 / 72時間×9エリア"
-          )
-          for row in areas:
-              validation = row.get("validation", {})
-              print(
-                  f"[FORECAST] {row.get('area')}: days={row.get('historyDays')} "
-                  f"status={validation.get('status')} MAPE={validation.get('mape')}"
-              )
-          PY
-
-      - name: Commit refreshed forecast and weather archives
-        shell: bash
-        run: |
-          set -Eeuo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          find . -type d -name "__pycache__" -prune -exec rm -rf {} +
-          git add demand_forecast.json weather_history.json weather_history_archive/ weather_forecast_history/
-          if git diff --cached --quiet; then
-            echo "需要予測・気象履歴に新しい変更はありません。"
-            exit 0
-          fi
-          git commit -m "data: refit nine-area demand forecast from official history"
-          pushed=0
-          for attempt in 1 2 3; do
-            git fetch origin main
-            if git rebase origin/main && git push origin HEAD:main; then
-              pushed=1
-              break
-            fi
-            git rebase --abort || true
-            echo "予測データのPush競合。再試行 $attempt/3"
-            sleep $((attempt * 5))
-          done
-          if [[ "$pushed" -ne 1 ]]; then
-            echo "::error::再生成した需要予測の保存に失敗しました。"
-            exit 1
-          fi
-
-      - name: Verify published forecast includes official history
-        run: |
-          python - <<'PY'
-          import json
-          from pathlib import Path
-          payload = json.loads(Path("demand_forecast.json").read_text(encoding="utf-8"))
-          history = payload.get("summary", {}).get("demandHistorySources", {})
-          if int(history.get("OCCTO") or 0) < 50000:
-              raise SystemExit("OCCTO実績が需要予測に取り込まれていません")
-          if len(payload.get("areas", [])) != 9 or sum(
-              row.get("validation", {}).get("status") == "validated"
-              for row in payload["areas"]
-          ) < 6:
-              raise SystemExit("9エリアの予測・時系列検証の検査に失敗しました")
-          print("需要予測の履歴統合検証OK")
-          PY
 
       - name: Hand off native history to the five-minute forecast updater
         run: |
