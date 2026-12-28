@@ -1946,7 +1946,8 @@ def validation_input_fingerprint(
     latest = max(valid_stamps)
     latest_day = latest.replace(hour=0, minute=0, second=0, microsecond=0)
     latest_fold_origin = latest_day - timedelta(hours=72)
-    digest.update(f"|{stamp_text(earliest)}|{stamp_text(latest)}|{stamp_text(latest_day)}".encode())
+    # Intraday updates on the current day do not change fold origins; only the day boundary matters.
+    digest.update(f"|{stamp_text(earliest)}|{latest_day.date().isoformat()}".encode())
 
     for row in samples:
         stamp = parse_dt(row.get("time"))
