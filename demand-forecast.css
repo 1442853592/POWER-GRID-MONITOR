@@ -102,7 +102,7 @@
 .df-compare-summary small{color:var(--muted);font-size:10px;line-height:1.5}
 .df-compare-section{margin-top:13px;min-width:0}
 .df-compare-section h3{margin:0 0 8px;font-size:13px;color:#dbe8f4}
-.df-compare-table-scroll{max-height:430px;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.df-compare-table-scroll{max-height:430px;max-width:100%;overflow:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:8px}
 .df-compare-table{width:100%;border-collapse:collapse;min-width:520px;font-variant-numeric:tabular-nums}
 .df-compare-table--detail{min-width:790px}
 .df-compare-table th,.df-compare-table td{padding:8px 9px;border-bottom:1px solid var(--line);font-size:11px;white-space:nowrap}
@@ -116,9 +116,42 @@
  .df-compare-panel{padding:11px}
  .df-compare-controls{align-items:stretch;gap:8px}
  .df-compare-controls label{width:100%;justify-content:space-between}
- .df-compare-controls select{flex:1;max-width:220px}
+ .df-compare-controls select{flex:1;max-width:220px;min-width:0}
  .df-compare-status{width:100%;margin-left:0}
  .df-compare-summary{padding:9px}
  .df-compare-summary-line{font-size:12px;line-height:1.55}
- .df-compare-table th,.df-compare-table td{padding:7px 8px;font-size:10px}
+
+ /* Nine-area accuracy becomes compact cards instead of a clipped wide table. */
+ .df-compare-table:not(.df-compare-table--detail){width:100%;min-width:0}
+ .df-compare-table:not(.df-compare-table--detail) thead{display:none}
+ .df-compare-table:not(.df-compare-table--detail) tbody{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;padding:6px}
+ .df-compare-table:not(.df-compare-table--detail) tbody tr{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;min-width:0;padding:8px 9px;border:1px solid var(--line);border-radius:8px;background:#0b1a2a66}
+ .df-compare-table:not(.df-compare-table--detail) tbody td{display:flex;justify-content:space-between;gap:5px;min-width:0;padding:5px 0;border-bottom:1px solid #263b5277;font-size:10px;white-space:normal;overflow-wrap:anywhere}
+ .df-compare-table:not(.df-compare-table--detail) tbody td:first-child{font-weight:700;color:#e6f4ff;border-bottom-color:var(--line)}
+ .df-compare-table:not(.df-compare-table--detail) tbody td:nth-child(2)::before{content:"WAPE";color:var(--muted)}
+ .df-compare-table:not(.df-compare-table--detail) tbody td:nth-child(3)::before{content:"MAE";color:var(--muted)}
+ .df-compare-table:not(.df-compare-table--detail) tbody td:nth-child(4)::before{content:"平均差分";color:var(--muted)}
+ .df-compare-table:not(.df-compare-table--detail) tbody td:nth-child(5)::before{content:"比較時間";color:var(--muted)}
+ .df-compare-table:not(.df-compare-table--detail) tbody tr:has(>td[colspan]){grid-column:1/-1;display:block}
+ .df-compare-table:not(.df-compare-table--detail) tbody td[colspan]{display:block;text-align:center;border:0}
+
+ /* Hourly detail is rendered as readable two-column cards on phones. */
+ .df-compare-table--detail{width:100%;min-width:0;border-collapse:separate;border-spacing:0 7px}
+ .df-compare-table--detail thead{display:none}
+ .df-compare-table--detail tbody{display:grid;gap:7px;padding:6px}
+ .df-compare-table--detail tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 11px;min-width:0;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:#0b1a2a66}
+ .df-compare-table--detail tbody td{display:flex;justify-content:space-between;align-items:baseline;gap:6px;min-width:0;padding:5px 0;border-bottom:1px solid #263b5277;font-size:10px;white-space:normal;overflow-wrap:anywhere}
+ .df-compare-table--detail tbody td::before{flex:0 0 auto;color:var(--muted);font-size:9px}
+ .df-compare-table--detail tbody td:nth-child(1){grid-column:1/-1;justify-content:flex-start;font-weight:700;color:#e6f4ff;border-bottom-color:var(--line)}
+ .df-compare-table--detail tbody td:nth-child(1)::before{content:"対象時刻"}
+ .df-compare-table--detail tbody td:nth-child(2)::before{content:"予測"}
+ .df-compare-table--detail tbody td:nth-child(3)::before{content:"実績"}
+ .df-compare-table--detail tbody td:nth-child(4)::before{content:"差分"}
+ .df-compare-table--detail tbody td:nth-child(5)::before{content:"差分率"}
+ .df-compare-table--detail tbody td:nth-child(6){grid-column:1/-1}
+ .df-compare-table--detail tbody td:nth-child(6)::before{content:"予測発表"}
+ .df-compare-table--detail tbody td:nth-child(7)::before{content:"先行時間"}
+ .df-compare-table--detail tbody tr:has(>td[colspan]){display:block;padding:10px;border-style:dashed}
+ .df-compare-table--detail tbody td[colspan]{display:block;text-align:center;border:0}
+ .df-compare-table--detail tbody td[colspan]::before{content:none}
 }
