@@ -340,6 +340,15 @@ def column_by_terms(headers: list[str], include: tuple[str, ...], exclude: tuple
     return None
 
 
+def finite(value: Any, default: float | None = None) -> float | None:
+    """Return a finite float or a safe fallback for optional source metadata."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return default
+    return number if math.isfinite(number) else default
+
+
 def unit_factor(headers: list[str], default_unit: str, interval_duration: int | None = None) -> float:
     label = normalize(" ".join(headers))
     if "万kw" in label or "万キロワット" in label:
@@ -821,6 +830,11 @@ def build_payload(
 
 
 def self_test() -> None:
+    assert finite(0.25) == 0.25
+    assert finite("1.5") == 1.5
+    assert finite("nan", 1.0) == 1.0
+    assert finite("inf", 1.0) == 1.0
+    assert finite("invalid", 1.0) == 1.0
     now = datetime(2026, 12, 24, 12, 5)
     chubu = """2026/12/24 12:07 UPDATE
 DATE,TIME,当日実績(万kW),予測値(万kW),使用率(%),供給力(万kW)
