@@ -166,7 +166,8 @@ def main() -> int:
             and "DecompressionStream('gzip')" in advanced_js,
             "historical comparisons must load the official hourly gzip archive")
     require("_archiveResolutionMinutes:60" in advanced_js
-            and "hourStart" in advanced_js,
+            and "hourStart" in advanced_js
+            and "hourlyAverage" in advanced_js,
             "historical demand comparisons must align to the same hour")
     require("#area #areaUnifiedTable" in device_css
             and "#imbalance .imb-detail-table tbody tr" in device_css

@@ -330,11 +330,31 @@ function latestPowerRow(area,rows){
  const list=(rows||powerPayload?.records||[]).filter(r=>!area||r.area===area);
  return list.sort((a,b)=>String(b.ts).localeCompare(String(a.ts)))[0]||null;
 }
-function getDayMetric(rows,area,metric,clock){
+function getDayMetric(rows,area,metric,clock,hourlyAverage=false){
  const chosen=(rows||[]).filter(r=>!area||area==='全国計'||r.area===area);
  if(!chosen.length)return {value:null,clock:null,count:0};
  let times=[...new Set(chosen.map(r=>String(r.ts||'').slice(11,16)).filter(Boolean))].sort();
  let target=clock;
+ if(hourlyAverage&&target){
+  const hour=String(target).slice(0,2);
+  const atHour=chosen.filter(r=>String(r.ts||'').slice(11,13)===hour);
+  if(!atHour.length)return {value:null,clock:hour+':00',count:0};
+  const valueOf=r=>{
+   if(metric==='demand')return Number(r.demand);
+   if(metric==='generation')return Number(r.generation);
+   if(metric==='renewables')return (Number(r.solar)||0)+(Number(r.wind)||0);
+   return null;
+  };
+  const byTime=new Map();
+  atHour.forEach(row=>{
+   const stamp=String(row.ts||'').slice(11,16),value=valueOf(row);
+   if(!Number.isFinite(value))return;
+   if(!byTime.has(stamp))byTime.set(stamp,[]);
+   byTime.get(stamp).push(value);
+  });
+  const intervalTotals=[...byTime.values()].map(values=>values.reduce((a,b)=>a+b,0));
+  return {value:intervalTotals.length?intervalTotals.reduce((a,b)=>a+b,0)/intervalTotals.length:null,clock:hour+':00',count:intervalTotals.length};
+ }
  if(!target||!times.includes(target)){
   if(target&&times.length){
    const hourlyArchive=chosen.some(row=>Number(row._archiveResolutionMinutes)===60);
@@ -396,7 +416,7 @@ async function metricAt(day,area,metric,clock,period){
  }
  const rows=await powerRowsForDay(day);
  if(!rows.length)return {value:null,reason:'需給アーカイブ未蓄積'};
- const result=getDayMetric(rows,area,metric,clock);
+ const result=getDayMetric(rows,area,metric,clock,metric==='demand');
  return Object.assign(result,{reason:result.value==null?'対象時刻のデータなし':'同じ時刻で比較'});
 }
 async function renderComparison(){
@@ -413,11 +433,11 @@ async function renderComparison(){
   period=areaRows.length?Math.max(...areaRows.map(r=>Number(r.period)||0)):null;
  }else{
   const latest=latestPowerRow(area,currentRows);
-  clock=latest?String(latest.ts).slice(11,16):null;
+  clock=latest?(metric==='demand'?String(latest.ts).slice(11,13)+':00':String(latest.ts).slice(11,16)):null;
  }
  const current=isImbalance
   ?imbalanceMetricForDay((currentImb?.records||[]).filter(r=>r.date===baseDay),area,metric==='imbalanceSurplus'?'surplus':metric==='imbalanceShortage'?'shortage':'volume',period)
-  :getDayMetric(currentRows,area,metric,clock);
+  :getDayMetric(currentRows,area,metric,clock,metric==='demand');
  $('advCompareCurrent').textContent=labelMap[metric]+'：'+(current.value==null?'データなし':fmt(current.value,metric==='imbalanceVolume'?0:2)+' '+unit);
  $('advCompareBasis').textContent='基準日 '+baseDay+(isImbalance?' / 第'+(period||'—')+'コマ':' / '+(clock||'時刻不明'));
  const bases=[{label:'前日',days:-1},{label:'前週',days:-7},{label:'前年同日',days:-365}];
