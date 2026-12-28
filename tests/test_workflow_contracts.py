@@ -162,7 +162,7 @@ def main() -> int:
     # Add contracts for the phone table layout and archived same-hour comparison.
     advanced_js = (ROOT / "advanced-monitor.js").read_text(encoding="utf-8")
     device_css = (ROOT / "device-finish.css").read_text(encoding="utf-8")
-    require("official_demand_history/hourly/'+ym+'.json.gz" in advanced_js
+    require("'official_demand_history/hourly/'+ym+'.json.gz'" in advanced_js
             and "DecompressionStream('gzip')" in advanced_js,
             "historical comparisons must load the official hourly gzip archive")
     require("_archiveResolutionMinutes:60" in advanced_js
