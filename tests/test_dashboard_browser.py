@@ -1999,5 +1999,61 @@ class DashboardBrowserSmoke(unittest.TestCase):
             self.assertFalse(cell["clippedY"],
                              f"OCCTO summary cell clips vertical text: {cell['text']}")
 
+
+    def test_mobile_header_brand_and_live_clock_are_balanced(self) -> None:
+        for width in (320, 360, 390, 430, 700):
+            with self.subTest(width=width):
+                self.page.set_viewport_size({"width": width, "height": 844})
+                self.page.wait_for_timeout(80)
+                metrics = self.page.evaluate("""() => {
+                    const rect = node => {
+                        const box = node.getBoundingClientRect();
+                        return {left: box.left, right: box.right, width: box.width};
+                    };
+                    const header = document.querySelector('header');
+                    const brand = header?.querySelector(':scope > .brand');
+                    const status = header?.querySelector(':scope > .topright');
+                    const mode = document.querySelector('#modePill');
+                    const online = document.querySelector('#connectivityPill');
+                    const clock = document.querySelector('#clock');
+                    const visible = node => !!node && node.getClientRects().length > 0
+                        && getComputedStyle(node).display !== 'none';
+                    return {
+                        header: rect(header),
+                        brand: rect(brand),
+                        status: rect(status),
+                        mode: rect(mode),
+                        online: rect(online),
+                        clock: rect(clock),
+                        clockVisible: visible(clock),
+                        onlineVisible: visible(online),
+                        modeVisible: visible(mode),
+                        statusDisplay: getComputedStyle(status).display,
+                        pageWidth: document.documentElement.scrollWidth
+                    };
+                }""")
+                self.assertTrue(metrics["clockVisible"],
+                                f"live clock should remain visible at {width}px")
+                self.assertTrue(metrics["modeVisible"],
+                                f"mode status should remain visible at {width}px")
+                self.assertLessEqual(metrics["header"]["right"], width + 1,
+                                     f"header must stay inside {width}px viewport")
+                self.assertLessEqual(metrics["status"]["right"], width + 1,
+                                     f"status/time group must stay inside {width}px viewport")
+                self.assertLessEqual(metrics["brand"]["right"], metrics["status"]["left"] + 1,
+                                     f"brand and status/time group must not overlap at {width}px")
+                self.assertGreaterEqual(metrics["clock"]["width"], 55,
+                                        f"clock needs a stable readable width at {width}px")
+                self.assertLessEqual(metrics["pageWidth"], width + 1,
+                                     f"mobile header must not create page overflow at {width}px")
+                if width > 360:
+                    self.assertTrue(metrics["onlineVisible"],
+                                    f"connectivity status should remain visible at {width}px")
+                    self.assertLessEqual(abs(metrics["mode"]["width"] - metrics["online"]["width"]), 1.5,
+                                         f"status pills should have balanced widths at {width}px")
+                else:
+                    self.assertFalse(metrics["onlineVisible"],
+                                     "the connectivity pill may collapse on very narrow phones")
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
