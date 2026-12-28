@@ -1,5 +1,5 @@
 'use strict';
-const VERSION='pgm-pwa-v186-native-demand-audit';
+const VERSION='pgm-pwa-v187-forecast-model-gating';
 const SHELL_CACHE=VERSION+'-shell';
 const DATA_CACHE=VERSION+'-data';
 const BASE=self.registration.scope;
@@ -39,7 +39,7 @@ const SHELL_FILES=[
  'tepcon-3d.js?v=20261224-fluid1',
  'tepcon-widget.js?v=20261225-mobile-chat-fullscreen1',
  'weather-center.js?v=20261224-noradar1',
- 'demand-forecast.js?v=20261227-native-demand-audit2',
+ 'demand-forecast.js?v=20261228-forecast-model-gating1',
  'advanced-monitor.js?v=20261225-tab-render-fix1',
  'precision-analytics.js?v=20261224-mapshared1',
  'self-recovery.js',
