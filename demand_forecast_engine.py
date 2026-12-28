@@ -1129,6 +1129,7 @@ def haida_predict(model: dict, stamp: datetime,
 
 
 WEIGHT_RELATIVE_ERROR_LIMIT = 1.20
+VALIDATION_CACHE_VERSION = "rolling72-five-model-oof-gate-v2"
 
 
 def weighted_errors(errors_by_model: dict[str, list[float]]) -> dict[str, float]:
@@ -1937,6 +1938,7 @@ def validation_input_fingerprint(
         if (stamp := parse_dt(row.get("time"))) is not None
     ]
     digest = hashlib.sha256()
+    digest.update(VALIDATION_CACHE_VERSION.encode("utf-8"))
     digest.update(area.encode("utf-8"))
     if not valid_stamps:
         return digest.hexdigest()
@@ -2529,6 +2531,7 @@ def main() -> int:
     print(f"[OK] demand forecast ensemble: {forecast['summary']['availableAreaCount']}/9 areas / "
           f"{forecast['summary']['totalForecastPoints']} hours / "
           f"weather calibrated {forecast['summary']['weatherCalibratedAreaCount']}/9 / "
+          f"backtest cache {forecast['summary']['validationCacheHitAreaCount']}/9 / "
           f"national {forecast['summary']['nationalForecastPoints']} hours")
     for row in forecast["areaStatus"]:
         if row["warning"]:
