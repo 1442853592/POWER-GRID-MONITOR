@@ -344,11 +344,27 @@ def unit_factor(headers: list[str], default_unit: str) -> float:
     label = normalize(" ".join(headers))
     if "万kw" in label or "万キロワット" in label:
         return 1.0
+    if "kwh" in label:
+        # Energy per interval needs a duration-aware parser, never treat it as kW.
+        raise ValueError("kWh列は区間電力量用の専用換算処理が必要です")
     if "mw" in label:
         return 0.1
     if "kw" in label:
         return 0.0001
     return 1.0 if default_unit == "万kW" else 0.1
+
+
+def unit_name(headers: list[str], default_unit: str) -> str:
+    label = normalize(" ".join(headers))
+    if "万kw" in label or "万キロワット" in label:
+        return "万kW"
+    if "kwh" in label:
+        return "kWh per interval"
+    if "mw" in label:
+        return "MW"
+    if "kw" in label:
+        return "kW"
+    return default_unit
 
 
 def interval_minutes(header: list[str], default_minutes: int) -> int:
@@ -475,7 +491,7 @@ def parse_official_csv(text: str, area: str, now: datetime | None = None) -> lis
                 "ts": stamp.strftime("%Y-%m-%d %H:%M"),
                 "area": area,
                 "demand": round(demand * demand_factor, 3),
-                "demandSourceUnit": headers[demand_idx],
+                "demandSourceUnit": unit_name([headers[demand_idx]], cfg["unit"]),
                 "demandUnitFactor": demand_factor,
                 # 供給力は別項目として保持。supply（分析用入力）には転用しない。
                 "supply": None,

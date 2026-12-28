@@ -655,7 +655,13 @@ def native_rows_from_csv(area: str, body: str, source_url: str, start: date, end
             ),
             "sourceDataUpdated": updated,
             "fetchedAt": fetched_at,
-            "defaultSourceUnit": "MW (Shikoku monthly archive only)" if is_shikoku_monthly else cfg["unit"],
+            "defaultSourceUnit": (
+                "MW (Shikoku monthly archive only)" if is_shikoku_monthly
+                else row.get("demandSourceUnit") or cfg["unit"]
+            ),
+            **({
+                "unitNormalization": f"demand column -> 万kW (x{float(row.get('demandUnitFactor')):g})"
+            } if row.get("demandUnitFactor") is not None and abs(float(row["demandUnitFactor"]) - 1.0) > 1e-12 else {}),
         })
     return result
 
@@ -1402,7 +1408,8 @@ def self_test() -> None:
     )
     assert [row["demand"] for row in mixed_units_rows] == [450.0, 452.0]
     assert [row["solar"] for row in mixed_units_rows] == [35.0, 36.0]
-    assert all(row["defaultSourceUnit"].endswith("(MW)") for row in mixed_units_rows)
+    assert all(row["defaultSourceUnit"] == "MW" for row in mixed_units_rows)
+    assert all(row.get("unitNormalization") == "demand column -> 万kW (x0.1)" for row in mixed_units_rows)
     with_newlines = "\r\n".join([
         "DATE,TIME,当日実績(30分値)(万kW)",
         "2025/04/01,00:00,100",

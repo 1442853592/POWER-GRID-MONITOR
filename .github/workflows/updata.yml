@@ -134,6 +134,9 @@ jobs:
           ]
           if ('- cron: "*/5 * * * *"', 'timezone: "Asia/Tokyo"') not in schedule_pairs:
               raise SystemExit("自動更新スケジュールがJSTの00・05・10分…55分になっていません")
+          updater_workflow = Path(".github/workflows/updata.yml").read_text(encoding="utf-8")
+          if "backfill_official_demand_history.py --rebuild-model-history-only" in updater_workflow:
+              raise SystemExit("公式時間値アーカイブはバックフィル専用です。5分更新側から書き込まないでください")
           scripts = re.findall(r"<script[^>]*>(.*?)</script>", html, flags=re.S | re.I)
           if not scripts:
               raise SystemExit("index.html にインラインスクリプトがありません")
