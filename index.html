@@ -4142,17 +4142,16 @@ function alignOcctoHighlightTables(){
  const tables=[...document.querySelectorAll('table.occto-history')];
  tables.forEach(table=>{
   const wrapper=table.closest('.occto-scroll-shell');
-  // 翌々日はハイライト列へのジャンプを行わず、最初の時間帯をエリア列の直右に置く。
-  // 日付が変わった時だけ先頭へ戻し、同じ日付での手動スクロールは維持する。
+  // 日付または表示モードが切り替わった時は、必ず0:00の列から表示する。
+  // 同じ日付のままユーザーが行った横スクロールは維持する。
   if(!wrapper||wrapper.clientWidth<=0||!wrapper.getClientRects().length)return;
-  if(occtoMode==='day-after'){
-   const startKey='day-after|'+(table.dataset.occtoDateKey||'');
-   if(table.dataset.occtoDayAfterStartKey!==startKey){
-    wrapper.scrollLeft=0;
-    table.dataset.occtoDayAfterStartKey=startKey;
-   }
-   return;
+  const startKey=(occtoMode==='day-after'?'day-after':'next')+'|'+(table.dataset.occtoDateKey||'');
+  if(table.dataset.occtoTimelineStartKey!==startKey){
+   wrapper.scrollLeft=0;
+   table.dataset.occtoTimelineStartKey=startKey;
   }
+  // 翌々日は現在時刻のハイライト列へジャンプしない。
+  if(occtoMode==='day-after')return;
   const anchorKey=table.dataset.occtoAnchorKey||'';
   if(!anchorKey||table.dataset.occtoAnchorAligned===anchorKey)return;
   const header=table.tHead?.rows?.[0];
