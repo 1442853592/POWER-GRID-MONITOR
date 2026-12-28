@@ -1087,3 +1087,38 @@ body[data-pgm-theme] footer{
     transition-duration:.01ms!important;
   }
 }
+
+
+/* PGM_OCCTO_DESKTOP_TIMELINE_SCROLL_20261228
+   Keep both time-series tables horizontally navigable on desktop as well as touch devices. */
+@media(min-width:701px){
+ body[data-pgm-theme] #wide-reserve .occto-scroll-shell{
+  display:block!important;
+  width:100%!important;
+  min-width:0!important;
+  max-width:100%!important;
+  overflow-x:auto!important;
+  overflow-y:auto!important;
+  overscroll-behavior-x:contain;
+  scroll-behavior:auto!important;
+  scrollbar-width:thin;
+  scrollbar-gutter:stable;
+ }
+ body[data-pgm-theme] #wide-reserve .occto-scroll-shell>.occto-history{
+  display:table!important;
+  width:max-content!important;
+  min-width:max-content!important;
+  max-width:none!important;
+  table-layout:auto;
+  white-space:nowrap!important;
+ }
+ body[data-pgm-theme] #wide-reserve .occto-scroll-shell>.occto-history th:first-child,
+ body[data-pgm-theme] #wide-reserve .occto-scroll-shell>.occto-history td:first-child{
+  position:sticky!important;
+  left:0!important;
+  z-index:7;
+ }
+ body[data-pgm-theme] #wide-reserve .occto-scroll-shell>.occto-history thead th:first-child{
+  z-index:12;
+ }
+}
