@@ -212,6 +212,12 @@ def import_periodic_page(
     for url, label, first, last in candidates:
         if re.search(r"予測|予想|ＢＧ計画|BG計画|計画値", label):
             continue
+        if area == "北海道":
+            quarter_key = f"{first:%Y%m}-{last.month:02d}"
+            native_status = index.get("monthlyStatus", {}).get(area, {}).get(quarter_key, {})
+            if native_status.get("status") == "ok":
+                print(f"[LEGACY-SKIP] 北海道 {quarter_key}: native archive already imported")
+                continue
         ok, bad = import_one(
             area, url, label, first, last, cache, index, fetched_at, default_interval
         )
@@ -272,7 +278,7 @@ def run() -> int:
     successes = failures = 0
 
     for area, page, start, end, interval in [
-        ("北海道", native.HOKKAIDO_QUARTER_PAGE, date(2016, 4, 1), date(2025, 3, 31), 60),
+        ("北海道", native.HOKKAIDO_QUARTER_PAGE, native.HOKKAIDO_ARCHIVE_START, date(2025, 3, 31), 30),
         ("北陸", HOKURIKU_PAGE, date(2016, 4, 1), date(2024, 3, 31), 30),
         ("九州", KYUSHU_PAGE, date(2016, 4, 1), date(2024, 3, 31), 30),
     ]:
