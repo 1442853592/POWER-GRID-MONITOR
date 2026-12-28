@@ -1162,25 +1162,34 @@ jobs:
                 :
               else
                 conflict_files="$(git diff --name-only --diff-filter=U || true)"
-                other_conflicts="$(printf '%s\\n' "$conflict_files" | grep -vx 'occto_reserve_history/index.json' || true)"
-                if [[ -n "$conflict_files" && -z "$other_conflicts" ]]; then
-                  echo "日別JSONを正としてOCCTO履歴索引の競合を再構築します。"
-                  git checkout --ours -- occto_reserve_history/index.json
-                  python rebuild_occto_reserve_history_index.py
-                  git add occto_reserve_history/index.json
+                unexpected_conflicts="$(printf '%s\n' "$conflict_files" | grep -Ev '^(data\.json|occto_reserve_history/index\.json)$' || true)"
+                if [[ -n "$conflict_files" && -z "$unexpected_conflicts" ]]; then
+                  if grep -qx 'data.json' <<< "$conflict_files"; then
+                    # Rebase --ours is the newest remote branch snapshot. Prefer it when a
+                    # concurrent repair and five-minute refresh both update the same JSON.
+                    echo "data.jsonの同時更新を検出。最新mainの公式9エリアJSONを保持します。"
+                    git checkout --ours -- data.json
+                    git add data.json
+                  fi
+                  if grep -qx 'occto_reserve_history/index.json' <<< "$conflict_files"; then
+                    echo "日別JSONを正としてOCCTO履歴索引の競合を再構築します。"
+                    git checkout --ours -- occto_reserve_history/index.json
+                    python rebuild_occto_reserve_history_index.py
+                    git add occto_reserve_history/index.json
+                  fi
                   if ! GIT_EDITOR=true git rebase --continue; then
                     git rebase --abort || true
-                    echo "索引再構築後のrebaseに失敗しました。"
+                    echo "競合解決後のrebaseに失敗しました。"
                     sleep $((attempt * 5))
                     continue
                   fi
                 else
-                  echo "索引以外の競合があるため、この試行を中止します: $conflict_files"
+                  echo "未対応のファイル競合があるため、この試行を中止します: $conflict_files"
                   git rebase --abort || true
                   sleep $((attempt * 5))
                   continue
                 fi
-              fi
+                fi
               if git push origin "HEAD:$GITHUB_REF_NAME"; then
                 pushed=1
                 break
@@ -1424,25 +1433,34 @@ jobs:
                 :
               else
                 conflict_files="$(git diff --name-only --diff-filter=U || true)"
-                other_conflicts="$(printf '%s\\n' "$conflict_files" | grep -vx 'occto_reserve_history/index.json' || true)"
-                if [[ -n "$conflict_files" && -z "$other_conflicts" ]]; then
-                  echo "日別JSONを正としてOCCTO履歴索引の競合を再構築します。"
-                  git checkout --ours -- occto_reserve_history/index.json
-                  python rebuild_occto_reserve_history_index.py
-                  git add occto_reserve_history/index.json
+                unexpected_conflicts="$(printf '%s\n' "$conflict_files" | grep -Ev '^(data\.json|occto_reserve_history/index\.json)$' || true)"
+                if [[ -n "$conflict_files" && -z "$unexpected_conflicts" ]]; then
+                  if grep -qx 'data.json' <<< "$conflict_files"; then
+                    # Rebase --ours is the newest remote branch snapshot. Prefer it when a
+                    # concurrent repair and five-minute refresh both update the same JSON.
+                    echo "data.jsonの同時更新を検出。最新mainの公式9エリアJSONを保持します。"
+                    git checkout --ours -- data.json
+                    git add data.json
+                  fi
+                  if grep -qx 'occto_reserve_history/index.json' <<< "$conflict_files"; then
+                    echo "日別JSONを正としてOCCTO履歴索引の競合を再構築します。"
+                    git checkout --ours -- occto_reserve_history/index.json
+                    python rebuild_occto_reserve_history_index.py
+                    git add occto_reserve_history/index.json
+                  fi
                   if ! GIT_EDITOR=true git rebase --continue; then
                     git rebase --abort || true
-                    echo "索引再構築後のrebaseに失敗しました。"
+                    echo "競合解決後のrebaseに失敗しました。"
                     sleep $((attempt * 5))
                     continue
                   fi
                 else
-                  echo "索引以外の競合があるため、この試行を中止します: $conflict_files"
+                  echo "未対応のファイル競合があるため、この試行を中止します: $conflict_files"
                   git rebase --abort || true
                   sleep $((attempt * 5))
                   continue
                 fi
-              fi
+                fi
               if git push origin "HEAD:$GITHUB_REF_NAME"; then
                 pushed=1
                 break
