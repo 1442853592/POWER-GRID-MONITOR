@@ -2098,8 +2098,8 @@ class DashboardBrowserSmoke(unittest.TestCase):
                              "area supply table should fit the phone shell without hiding the value columns")
         self.assertLessEqual(area["tableMinWidth"], area["shellWidth"] + 1,
                              "area supply table must not enforce a desktop minimum width")
-        self.assertLess(area["firstColumnWidth"], area["shellWidth"] * 0.4,
-                        "the item column must not consume most of the mobile table")
+        self.assertLess(area["firstColumnWidth"], area["shellWidth"] * 0.28,
+                        "the item column must stay narrow so values and units remain visible")
         self.assertLessEqual(area["pageWidth"], 391,
                              "area supply table must not widen the phone viewport")
 
