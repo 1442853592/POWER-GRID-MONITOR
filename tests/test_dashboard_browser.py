@@ -1455,9 +1455,10 @@ class DashboardBrowserSmoke(unittest.TestCase):
         self.assertEqual(area["hiddenCells"], 0)
         self.assertEqual(area["headerDisplay"], "table-header-group")
         self.assertEqual(area["bodyDisplay"], "table-row-group")
-        self.assertGreater(area["tableWidth"], area["shellWidth"])
-        self.assertGreater(area["shellScrollWidth"], area["shellWidth"])
-        self.assertIn("スワイプ", area["scrollHint"])
+        self.assertLessEqual(area["tableWidth"], area["shellWidth"] + 1,
+                             "area detail should fit on a phone without making the item column dominate")
+        self.assertLessEqual(area["shellScrollWidth"], area["shellWidth"] + 1,
+                             "the four-column area detail should not require horizontal scrolling")
         self.assertLessEqual(area["pageWidth"], 391)
 
         # Renewable summary and area curtailment tables keep every field, too.
@@ -2126,7 +2127,8 @@ class DashboardBrowserSmoke(unittest.TestCase):
 
     def test_comparison_uses_official_tokyo_actual_for_december_29_2025(self) -> None:
         self.page.locator('#mainTabs .tab[data-view="advanced-monitor"]').click()
-        self.page.wait_for_selector("#advCompareDate", timeout=20000)
+        self.page.locator('#advSubtabs [data-adv-tab="analytics"]').click()
+        self.page.wait_for_selector("#advCompareDate", state="visible", timeout=20000)
         self.page.locator("#advCompareArea").select_option("東京")
         self.page.locator("#advCompareMetric").select_option("demand")
         self.page.locator("#advCompareDate").fill("2026-12-29")
