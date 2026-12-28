@@ -62,6 +62,20 @@ class DashboardBrowserSmoke(unittest.TestCase):
             self.assertEqual(panel.get_attribute("role"), "tabpanel")
             self.assertEqual(panel.get_attribute("aria-hidden"), "false")
 
+    def test_dataset_generation_time_is_distinct_from_latest_actual_time(self) -> None:
+        self.page.wait_for_function(
+            "() => document.querySelector('#kUpdatedFoot')?.textContent.includes('エリア別最新実績')",
+            timeout=20000,
+        )
+        label = self.page.locator("#kUpdated").evaluate(
+            "node => node.parentElement.querySelector('.kpi-label')?.textContent.trim()"
+        )
+        foot = self.page.locator("#kUpdatedFoot").text_content() or ""
+        self.assertEqual(label, "データセット生成時刻")
+        self.assertIn("エリア別最新実績", foot)
+        self.assertIn("実績データ", foot)
+        self.assertNotEqual(self.page.locator("#kUpdated").text_content(), "未接続")
+
     def test_demand_forecast_tab_renders_and_switches_horizons(self) -> None:
         tab = self.page.locator('#mainTabs .tab[data-view="demand-forecast"]')
         tab.click()

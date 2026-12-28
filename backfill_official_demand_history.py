@@ -37,7 +37,9 @@ START_DATE = date(2025, 4, 1)
 HOKKAIDO_ARCHIVE_START = date(2022, 4, 1)
 HOKKAIDO_QUARTER_PAGE = "https://denkiyoho.hepco.co.jp/area_jukyu_download.html"
 NATIVE_DIR = ROOT / "official_demand_history"
-MODEL_DIR = ROOT / "demand_history"
+# Keep official-derived hourly model rows beside the immutable native source archive.
+# This avoids write conflicts with the five-minute updater's separate demand_history/.
+MODEL_DIR = NATIVE_DIR / "hourly"
 INDEX_PATH = NATIVE_DIR / "index.json"
 USER_AGENT = official.USER_AGENT
 
@@ -1541,7 +1543,28 @@ def self_test() -> None:
     ]
     mixed_hour = build_hourly_records(mixed)["202504"][0]
     assert mixed_hour["demand"] == 100.0 and mixed_hour["coverageMinutes"] == 60
-    print("[OK] official demand backfill: parser, native intervals, hourly coverage, overlap protection, no interpolation")
+
+    # Verify that derived hourly rows are written into the isolated official tree.
+    original_native_dir, original_model_dir = NATIVE_DIR, MODEL_DIR
+    try:
+        import tempfile
+        with tempfile.TemporaryDirectory() as temp:
+            NATIVE_DIR = Path(temp) / "official_demand_history"
+            MODEL_DIR = NATIVE_DIR / "hourly"
+            NATIVE_DIR.mkdir(parents=True, exist_ok=True)
+            write_gzip_atomic(NATIVE_DIR / "202504.json.gz", {
+                "schemaVersion": 1, "month": "202504", "unit": "万kW",
+                "records": samples,
+            })
+            months_written, rows_written = rebuild_model_history("2025-04-02T00:00:00+09:00")
+            assert months_written == 1 and rows_written == 2
+            model_payload = load_gzip_json(MODEL_DIR / "202504.json.gz", {})
+            assert len(model_payload.get("records", [])) == 2
+            assert model_payload["records"][0]["coverageMinutes"] == 60
+    finally:
+        NATIVE_DIR, MODEL_DIR = original_native_dir, original_model_dir
+
+    print("[OK] official demand backfill: parser, native intervals, committed hourly model archive, coverage, overlap protection, no interpolation")
 
 def main() -> int:
     parser = argparse.ArgumentParser()

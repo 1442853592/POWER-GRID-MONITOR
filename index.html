@@ -2041,7 +2041,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{
 <div class="panel"><div class="kpi-label">データ取得エリア数</div><div class="kpi-value" id="kReserve">---<span class="unit"> %</span></div><div class="kpi-foot" id="kReserveFoot">データ未取得</div></div>
 <div class="panel"><div class="kpi-label">全国エリア需要</div><div class="kpi-value" id="kDemand">---<span class="unit"> 万kW</span></div><div class="kpi-foot" id="kDemandFoot">データ未取得</div></div>
 <div class="panel"><div class="kpi-label">再エネ出力制御量</div><div class="kpi-value" id="kCurtail">---<span class="unit"> 万kW</span></div><div class="kpi-foot" id="kCurtailFoot">データ未取得</div></div>
-<div class="panel"><div class="kpi-label">データ最終更新</div><div class="kpi-value" id="kUpdated" style="font-size:20px">未接続</div><div class="kpi-foot" id="kUpdatedFoot">取得元・取得時刻</div></div>
+<div class="panel"><div class="kpi-label">データセット生成時刻</div><div class="kpi-value" id="kUpdated" style="font-size:20px">未接続</div><div class="kpi-foot" id="kUpdatedFoot">生成時刻と実績時刻を分けて表示</div></div>
 </section>
 
 
@@ -3341,8 +3341,15 @@ function renderKPI(){
  const cut=common.length===9?common.reduce((s,r)=>s+(Number(r.solarCut)||0)+(Number(r.windCut)||0),0):null;
  $('kCurtail').innerHTML=(cut==null?'---':fmt(cut,1))+'<span class="unit"> 万kW</span>';
  $('kCurtailFoot').textContent=cut==null?'全9エリア同時刻のデータなし':'全9エリア共通時刻 '+common[0].ts;
- $('kUpdated').textContent=datasetUpdated?new Date(datasetUpdated).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}):(latestTs()||'未接続');
- $('kUpdatedFoot').textContent=datasetUpdated?'需給データセット取得時刻（日本時間）':'各エリアの最終データ時刻';
+ const latestAreaRows=atLatest();
+ const latestObserved=latestAreaRows.map(row=>String(row?.ts||'')).filter(Boolean).sort().pop()||latestTs()||'';
+ const latestObservedShort=latestObserved
+  ?String(latestObserved).replace(/^\\d{4}-/,'').replace('-','/').replace('T',' ')
+  :'未取得';
+ $('kUpdated').textContent=datasetUpdated
+  ?new Date(datasetUpdated).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'})
+  :'未接続';
+ $('kUpdatedFoot').textContent='エリア別最新実績 '+latestObservedShort+' JST · 実績データ '+latestAreaRows.length+'/9エリア';
 }
 function renderOverviewFreshness(){
  const host=$('overviewFreshness');if(!host)return;
@@ -4877,6 +4884,7 @@ async function autoLoad({silent=false}={}){
       remoteRecords=rows.filter(row=>row&&AREAS.includes(row.area)&&String(row.ts||'').trim());
       composeRecords();save();renderAll();
       lastAutoLoadDataStamp=stamp;
+      try{window.dispatchEvent(new Event('pgm:data-updated'))}catch(error){}
     }else if($('advanced-monitor')?.classList.contains('active')){
       renderDataQuality();
     }

@@ -125,7 +125,45 @@ jobs:
                   total_rows += 1
           if total_rows <= 0:
               raise SystemExit("公式実績データがまだ1件も取得できていません")
+
+          hourly_dir = Path("official_demand_history/hourly")
+          hourly_files = sorted(hourly_dir.glob("*.json.gz")) if hourly_dir.is_dir() else []
+          if not hourly_files:
+              raise SystemExit("公式実績から生成した需要予測用時間値アーカイブがありません")
+          hourly_rows = 0
+          hourly_areas = set()
+          for path in hourly_files:
+              with gzip.open(path, "rt", encoding="utf-8") as handle:
+                  payload = json.load(handle)
+              month = path.name[:6]
+              if payload.get("schemaVersion") != 1 or payload.get("month") != month or payload.get("unit") != "万kW":
+                  raise SystemExit(f"{path}: 予測用時間値アーカイブのメタデータが不正です")
+              seen = set()
+              for row in payload.get("records", []):
+                  area = row.get("area")
+                  stamp = row.get("time")
+                  value = row.get("demand")
+                  coverage = row.get("coverageMinutes")
+                  if area not in expected or not isinstance(stamp, str) or len(stamp) != 16:
+                      raise SystemExit(f"{path}: 時間値のエリア・時刻が不正です")
+                  if stamp[:4] + stamp[5:7] != month:
+                      raise SystemExit(f"{path}: 時刻と月別ファイル名が一致しません")
+                  if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
+                      raise SystemExit(f"{path}: 時間値需要が不正です")
+                  if isinstance(coverage, bool) or not isinstance(coverage, (int, float)) or not 45 <= coverage <= 60:
+                      raise SystemExit(f"{path}: 1時間の実績被覆が45〜60分の範囲外です")
+                  key = (area, stamp)
+                  if key in seen:
+                      raise SystemExit(f"{path}: 同一エリア・時刻の時間値が重複しています")
+                  seen.add(key)
+                  hourly_areas.add(area)
+                  hourly_rows += 1
+          if hourly_rows <= 0 or hourly_areas != expected:
+              raise SystemExit(
+                  f"公式由来の時間値は9エリアが必要です: {len(hourly_areas)}/9エリア・{hourly_rows}行"
+              )
           print(f"公式実績アーカイブ検証OK: {total_rows:,} native rows")
+          print(f"公式実績から生成した予測用時間値: {hourly_rows:,} rows / {len(hourly_files)} months / 9 areas")
           for area in sorted(expected):
               item = index["areas"][area]
               print(
@@ -142,9 +180,9 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           find . -type d -name "__pycache__" -prune -exec rm -rf {} +
-          # Publish only immutable/native-resolution source archives here.
-          # demand_history/*.json.gz is concurrently maintained by the five-minute
-          # updater; committing it from both workflows causes binary rebase conflicts.
+          # Publish native-resolution source rows and their derived hourly model
+          # archive together under this isolated tree. The five-minute updater
+          # continues to maintain demand_history/ independently, avoiding binary conflicts.
           git add official_demand_history/
           if git diff --cached --quiet; then
             echo "公式実績アーカイブに新しい変更はありません。"

@@ -194,6 +194,14 @@ def load_demand_series(now: datetime) -> dict[str, list[dict]]:
 
     load_archive(ROOT / "occto_demand_history", "OCCTO", overwrite=False)
     load_archive(ROOT / "demand_history", "TSO/current archive", overwrite=True)
+    # Load hourly data derived directly from retained official 5/30/60-minute
+    # actuals after generic hourly archives so the verified official source wins.
+    # Newest complete raw intervals below still have final priority.
+    load_archive(
+        ROOT / "official_demand_history" / "hourly",
+        "TSO official native archive",
+        overwrite=True,
+    )
 
     # Re-aggregate the newest raw TSO records after the monthly archives.
     # These are the source observations used by the dashboard and are a safer
@@ -2688,6 +2696,14 @@ def self_test() -> None:
             current_dir = ROOT / "demand_history"
             raw_dir = ROOT / "power_history"
             raw_dir.mkdir(parents=True, exist_ok=True)
+            official_hourly_dir = ROOT / "official_demand_history" / "hourly"
+            official_hourly_dir.mkdir(parents=True, exist_ok=True)
+            write_gzip_json(official_hourly_dir / "202001.json.gz", {
+                "records": [
+                    {"area": "東京", "time": "2020-01-01T00:00", "demand": 97.0},
+                    {"area": "東京", "time": "2020-01-01T02:00", "demand": 112.0},
+                ]
+            })
             write_gzip_json(occto_dir / "202001.json.gz", {
                 "records": [
                     {"area": "東京", "time": "2020-01-01T00:00", "demand": 100.0},
@@ -2736,10 +2752,12 @@ def self_test() -> None:
             loaded = load_demand_series(datetime(2026, 12, 28, 22, 10))
             tokyo = {row["time"]: row for row in loaded["東京"]}
             hokkaido = {row["time"]: row for row in loaded["北海道"]}
-            assert tokyo["2020-01-01T00:00"]["demand"] == 98.0
-            assert tokyo["2020-01-01T00:00"]["source"] == "TSO/current archive"
+            assert tokyo["2020-01-01T00:00"]["demand"] == 97.0
+            assert tokyo["2020-01-01T00:00"]["source"] == "TSO official native archive"
             assert tokyo["2020-01-01T01:00"]["demand"] == 105.0
             assert tokyo["2020-01-01T01:00"]["source"] == "OCCTO"
+            assert tokyo["2020-01-01T02:00"]["demand"] == 112.0
+            assert tokyo["2020-01-01T02:00"]["source"] == "TSO official native archive"
             assert hokkaido["2026-12-28T20:00"]["demand"] == 445.5
             assert hokkaido["2026-12-28T20:00"]["source"] == "TSO raw high-resolution archive"
             assert hokkaido["2026-12-28T21:00"]["demand"] == 435.5
