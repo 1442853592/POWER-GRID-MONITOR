@@ -12,7 +12,8 @@ on:
       - "occto_demand_history/**"
       - ".github/workflows/demand-forecast-refresh.yml"
   schedule:
-    - cron: "7,37 * * * *"
+    # Six seasonal/recent folds are refreshed hourly to avoid overlapping long fits.
+    - cron: "7 * * * *"
       timezone: "Asia/Tokyo"
   workflow_dispatch:
 
@@ -27,7 +28,7 @@ jobs:
   refresh:
     name: Refit 9-area demand model and publish forecast history
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 60
     env:
       TZ: Asia/Tokyo
 
