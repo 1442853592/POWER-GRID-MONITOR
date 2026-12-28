@@ -34,6 +34,7 @@ JST = timezone(timedelta(hours=9))
 ROOT = Path(__file__).resolve().parent
 AREAS = tuple(area for area, _, _ in official.AREAS)
 START_DATE = date(2025, 4, 1)
+HOKKAIDO_ARCHIVE_START = date(2022, 4, 1)
 HOKKAIDO_QUARTER_PAGE = "https://denkiyoho.hepco.co.jp/area_jukyu_download.html"
 NATIVE_DIR = ROOT / "official_demand_history"
 MODEL_DIR = ROOT / "demand_history"
@@ -1205,7 +1206,8 @@ def refresh_coverage(index: dict, start: date, end: date, updated_at: str) -> No
                 stamp = datetime.strptime(str(row.get("ts")), "%Y-%m-%d %H:%M")
             except ValueError:
                 continue
-            if not (start <= stamp.date() <= end):
+            area_start = HOKKAIDO_ARCHIVE_START if row["area"] == "北海道" else start
+            if not (area_start <= stamp.date() <= end):
                 continue
             item = by_area[row["area"]]
             item["rows"] += 1
@@ -1218,6 +1220,8 @@ def refresh_coverage(index: dict, start: date, end: date, updated_at: str) -> No
             item["first"] = min(item["first"], stamp.date().isoformat()) if item["first"] else stamp.date().isoformat()
             item["last"] = max(item["last"], stamp.date().isoformat()) if item["last"] else stamp.date().isoformat()
     for area, item in by_area.items():
+        area_start = HOKKAIDO_ARCHIVE_START if area == "北海道" else start
+        target_days = (end - area_start).days + 1
         index["areas"][area] = {
             "daysWithActuals": len(item["dates"]), "rows": item["rows"],
             "firstDate": item["first"], "lastDate": item["last"],
@@ -1225,11 +1229,11 @@ def refresh_coverage(index: dict, start: date, end: date, updated_at: str) -> No
             "valueMin": round(min(item["values"]), 3) if item["values"] else None,
             "valueMedian": round(statistics.median(item["values"]), 3) if item["values"] else None,
             "valueMax": round(max(item["values"]), 3) if item["values"] else None,
-            "targetDays": (end - start).days + 1,
-            "coveragePercent": round(len(item["dates"]) / max(1, (end - start).days + 1) * 100, 2),
+            "targetDays": target_days,
+            "coveragePercent": round(len(item["dates"]) / max(1, target_days) * 100, 2),
         }
     index["updatedAt"] = updated_at
-    index["period"] = {"start": start.isoformat(), "end": end.isoformat()}
+    index["period"] = {"start": min(start, HOKKAIDO_ARCHIVE_START).isoformat(), "end": end.isoformat()}
 
 def run_backfill(args: argparse.Namespace) -> int:
     start = date.fromisoformat(args.start_date)
@@ -1249,11 +1253,15 @@ def run_backfill(args: argparse.Namespace) -> int:
     # dedicated ZIP importers must run before the monthly CSV fallback; the
     # month-level success markers below prevent duplicate downloads.
     monthly_success = monthly_failures = 0
-    # Hokkaido's pre-April-2025 quarter ZIPs are the only available
-    # long-format source for much of its older history. Import them back to
-    # 2016 independently of the 2025-04 monthly-CSV start used by other TSOs.
-    hokkaido_archive_start = date(2016, 4, 1)
+    # Hokkaido's official quarter-ZIP page currently lists archives from
+    # 2022-04. Keep the request range aligned to the actually published source.
+    hokkaido_archive_start = HOKKAIDO_ARCHIVE_START
     hokkaido_archive_end = min(end, date(2025, 3, 31))
+    # Remove stale "not found" markers from earlier periods that the official
+    # download page does not publish; they are not failed data requests.
+    for key in list(index["monthlyStatus"]["北海道"]):
+        if re.fullmatch(r"\\d{6}-\\d{2}", key) and key < "202204-06":
+            index["monthlyStatus"]["北海道"].pop(key, None)
     if hokkaido_archive_start <= hokkaido_archive_end:
         success, failures = download_hokkaido_archives(
             hokkaido_archive_start, hokkaido_archive_end, index, month_cache, fetched_at, force
@@ -1450,6 +1458,7 @@ def self_test() -> None:
     assert len(hokkaido_zip_rows) == 2
     assert all(row["source"].endswith("#20250327_hokkaido_jisseki.csv") for row in hokkaido_zip_rows)
 
+    assert HOKKAIDO_ARCHIVE_START == date(2022, 4, 1)
     # Hokkaido's official archive is published as quarter ZIP files.
     hokkaido_periods = list(hokkaido_quarter_periods(
         date(2025, 4, 1), date(2026, 12, 27)
