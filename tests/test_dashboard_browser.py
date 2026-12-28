@@ -1755,6 +1755,98 @@ class DashboardBrowserSmoke(unittest.TestCase):
             self.assertEqual(advanced["display"], "grid" if width > 700 else "flex")
 
 
+    def test_occto_timeline_starts_at_midnight_on_desktop_and_mobile(self) -> None:
+        # Both PC and phone must reset the wide-area and area timelines when
+        # the selected date changes, while preserving manual scrolling otherwise.
+        for width in (1440, 390):
+            with self.subTest(viewport_width=width):
+                self.page.set_viewport_size({"width": width, "height": 900})
+                self.page.locator('#mainTabs .tab[data-view="wide-reserve"]').click()
+                self.page.wait_for_function("""() => {
+                    const tables = [...document.querySelectorAll(
+                        '#wide-reserve .occto-scroll-shell table.occto-history'
+                    )];
+                    return tables.length === 2 &&
+                        tables.some(table => table.tHead?.rows?.[0]?.cells.length > 20);
+                }""", timeout=30000)
+
+                for button_id, code, mode in (
+                    ("occtoSelectTodayTomorrow", "02", "next"),
+                    ("occtoModeDayAfter", "05", "day-after"),
+                ):
+                    self.page.locator("#" + button_id).click()
+                    self.page.wait_for_function(
+                        """code => document.querySelector('#occtoDataCode')?.textContent.trim().includes(code)""",
+                        arg=code,
+                        timeout=20000,
+                    )
+                    self.page.wait_for_function(
+                        "() => typeof window.alignOcctoHighlightTables === 'function'",
+                        timeout=5000,
+                    )
+                    metrics = self.page.evaluate("""(mode) => {
+                        const tables = [...document.querySelectorAll(
+                            '#wide-reserve .occto-scroll-shell table.occto-history'
+                        )];
+                        const entries = tables.map(table => ({
+                            table,
+                            shell: table.closest('.occto-scroll-shell')
+                        })).filter(entry => entry.shell &&
+                            entry.shell.scrollWidth - entry.shell.clientWidth > 100);
+
+                        entries.forEach(({table, shell}) => {
+                            table.dataset.occtoDateKey = '2099-01-02';
+                            table.dataset.occtoAnchorKey = '';
+                            table.dataset.occtoAnchorAligned = '';
+                            if (mode === 'day-after') {
+                                table.dataset.occtoDayAfterStartKey = 'day-after|2099-01-01';
+                            } else {
+                                table.dataset.occtoNextDayStartKey = 'next|2099-01-01';
+                            }
+                            shell.scrollLeft = Math.min(
+                                320, shell.scrollWidth - shell.clientWidth
+                            );
+                        });
+                        const before = entries.map(({shell}) => Math.round(shell.scrollLeft));
+                        window.alignOcctoHighlightTables();
+                        const reset = entries.map(({shell}) => Math.round(shell.scrollLeft));
+
+                        entries.forEach(({shell}) => {
+                            shell.scrollLeft = Math.min(
+                                180, shell.scrollWidth - shell.clientWidth
+                            );
+                        });
+                        window.alignOcctoHighlightTables();
+                        const preserved = entries.map(({shell}) => Math.round(shell.scrollLeft));
+                        const firstLabels = entries.map(({table}) =>
+                            table.tHead?.rows?.[0]?.cells?.[1]?.textContent.trim() || ''
+                        );
+                        return {
+                            scrollableCount: entries.length,
+                            before,
+                            reset,
+                            preserved,
+                            firstLabels,
+                            shellWidths: entries.map(({shell}) => ({
+                                client: shell.clientWidth,
+                                scroll: shell.scrollWidth
+                            }))
+                        };
+                    }""", mode)
+
+                    self.assertGreaterEqual(
+                        metrics["scrollableCount"], 1,
+                        f"{mode} must keep at least one 48/96-slot timeline horizontally scrollable"
+                    )
+                    self.assertTrue(all(value > 0 for value in metrics["before"]),
+                                    f"{mode} test must begin from a non-zero horizontal scroll")
+                    self.assertTrue(all(value <= 1 for value in metrics["reset"]),
+                                    f"{mode} date change must reset every visible PC/phone timeline to 0:00")
+                    self.assertTrue(all(value.startswith("00:00") for value in metrics["firstLabels"]),
+                                    f"{mode} timeline must place 00:00 in the first time column")
+                    self.assertTrue(all(abs(value - 180) <= 1 for value in metrics["preserved"]),
+                                    f"{mode} must preserve manual scrolling when the selected date is unchanged")
+
     def test_no_uncaught_browser_exceptions(self) -> None:
         self.page.wait_for_timeout(3500)
         self.assertEqual(self.page_errors, [], "uncaught JavaScript exceptions: " + " | ".join(self.page_errors))
