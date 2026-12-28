@@ -2124,6 +2124,30 @@ class DashboardBrowserSmoke(unittest.TestCase):
         self.assertLessEqual(imbalance["pageWidth"], 391,
                              "imbalance details must not widen the phone viewport")
 
+    def test_comparison_uses_official_tokyo_actual_for_december_29_2025(self) -> None:
+        self.page.locator('#mainTabs .tab[data-view="advanced-monitor"]').click()
+        self.page.wait_for_selector("#advCompareDate", timeout=20000)
+        self.page.locator("#advCompareArea").select_option("東京")
+        self.page.locator("#advCompareMetric").select_option("demand")
+        self.page.locator("#advCompareDate").fill("2026-12-29")
+        self.page.locator("#advCompare").click()
+        self.page.wait_for_function(
+            "() => document.querySelectorAll('#advCompareRows tr').length === 3"
+            " && document.querySelector('#advCompareRows tr:nth-child(3) td:nth-child(3)')"
+            "?.textContent.trim() !== ''",
+            timeout=20000,
+        )
+        year_ago = self.page.locator("#advCompareRows tr").nth(2).locator("td").nth(2).text_content().strip()
+        self.assertNotIn(
+            year_ago,
+            ("未収録", "対象値なし", "—"),
+            "the official Tokyo demand actual for 2025-12-29 should be used for the year-over-year comparison",
+        )
+        self.assertTrue(
+            year_ago.replace(",", "").replace(".", "").isdigit(),
+            f"year-ago comparison should display a numeric demand value, got: {year_ago}",
+        )
+
     def test_official_hourly_archive_contains_december_29_2025(self) -> None:
         result = self.page.evaluate("""async () => {
             const response = await fetch('./official_demand_history/hourly/202512.json.gz', {cache:'no-store'});
