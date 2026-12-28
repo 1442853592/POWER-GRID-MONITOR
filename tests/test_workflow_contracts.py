@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+"""Static contract tests for every GitHub Actions workflow in this repository."""
+
+from __future__ import annotations
+
+import re
+import sys
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+WORKFLOW_DIR = ROOT / ".github" / "workflows"
+
+
+def require(condition: bool, message: str) -> None:
+    if not condition:
+        raise AssertionError(message)
+
+
+def load_workflow(path: Path) -> dict:
+    try:
+        payload = yaml.load(path.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+    except Exception as exc:
+        raise AssertionError(f"{path.relative_to(ROOT)}: YAML parse error: {exc}") from exc
+    require(isinstance(payload, dict), f"{path.name}: root YAML value must be a mapping")
+    require(bool(payload.get("name")), f"{path.name}: workflow name is missing")
+    require(isinstance(payload.get("on"), dict), f"{path.name}: event triggers are missing")
+    require(isinstance(payload.get("jobs"), dict) and bool(payload["jobs"]), f"{path.name}: jobs are missing")
+
+    allowed_events = {"push", "pull_request", "workflow_dispatch", "schedule", "workflow_call", "repository_dispatch"}
+    require(
+        bool(allowed_events.intersection(payload["on"])),
+        f"{path.name}: no supported workflow trigger is configured",
+    )
+
+    for job_name, job in payload["jobs"].items():
+        require(isinstance(job, dict), f"{path.name}/{job_name}: job must be a mapping")
+        require(bool(job.get("runs-on") or job.get("uses")),
+                f"{path.name}/{job_name}: runs-on or reusable workflow is required")
+        if "uses" not in job:
+            steps = job.get("steps")
+            require(isinstance(steps, list) and bool(steps),
+                    f"{path.name}/{job_name}: steps are missing")
+            for step in steps:
+                if isinstance(step, dict) and step.get("uses"):
+                    reference = str(step["uses"])
+                    require(reference.startswith("./") or "@" in reference,
+                            f"{path.name}/{job_name}: action is not version-pinned: {reference}")
+
+    permissions = payload.get("permissions", {})
+    if isinstance(permissions, dict) and permissions.get("contents") == "write":
+        concurrency = payload.get("concurrency")
+        require(isinstance(concurrency, dict) and bool(concurrency.get("group")),
+                f"{path.name}: a contents:write workflow must define a concurrency group")
+
+    schedule = payload["on"].get("schedule", [])
+    if schedule:
+        require(isinstance(schedule, list), f"{path.name}: schedule must be a list")
+        for item in schedule:
+            require(isinstance(item, dict) and bool(item.get("cron")),
+                    f"{path.name}: every schedule entry must define cron")
+
+    return payload
+
+
+def main() -> int:
+    files = sorted(WORKFLOW_DIR.glob("*.yml")) + sorted(WORKFLOW_DIR.glob("*.yaml"))
+    require(bool(files), "No workflow YAML files were found")
+
+    names: dict[str, str] = {}
+    payloads: dict[str, dict] = {}
+    for path in files:
+        payload = load_workflow(path)
+        name = str(payload["name"])
+        require(name not in names,
+                f"duplicate workflow name {name!r}: {names.get(name)} and {path.name}")
+        names[name] = path.name
+        payloads[path.name] = payload
+
+    updater_path = WORKFLOW_DIR / "updata.yml"
+    official_path = WORKFLOW_DIR / "backfill-official-demand-history.yml"
+    require(updater_path.is_file(), "five-minute updater workflow is missing")
+    require(official_path.is_file(), "official demand backfill workflow is missing")
+
+    updater = updater_path.read_text(encoding="utf-8")
+    expected_exclusion = "git add -A -- . ':(exclude)official_demand_history/**' ':(exclude)official_demand_history'"
+    require(updater.count(expected_exclusion) == 2,
+            "both updater commit points must exclude the official demand archive")
+    require(updater.count("git status --short --untracked-files=all -- official_demand_history/") == 2,
+            "both updater commit points must fail closed if the official archive is modified")
+
+    # Check for a real shell invocation, not the regex string inside this guard.
+    rebuild_invocation = re.compile(
+        r"^\s*python\s+backfill_official_demand_history\.py\s+--rebuild-model-history-only(?:\s|$)",
+        re.MULTILINE,
+    )
+    require(not rebuild_invocation.search(updater),
+            "the five-minute updater must not write the official native/hourly archive")
+
+    triggers = payloads["updata.yml"]["on"]
+    scheduled = triggers.get("schedule", [])
+    require(any(item.get("cron") == "*/5 * * * *" and item.get("timezone") == "Asia/Tokyo"
+                for item in scheduled),
+            "the data updater must run every five minutes in Asia/Tokyo")
+
+    writers = {
+        path.name
+        for path in files
+        if re.search(r"^\s*git add\s+official_demand_history/", path.read_text(encoding="utf-8"), re.MULTILINE)
+    }
+    require(writers == {official_path.name},
+            f"official_demand_history must have exactly one workflow writer; found {sorted(writers)}")
+
+    browser_path = WORKFLOW_DIR / "browser-smoke.yml"
+    require(browser_path.is_file(), "browser smoke workflow is missing")
+    browser = browser_path.read_text(encoding="utf-8")
+    require("tests/test_dashboard_browser.py" in browser,
+            "browser smoke workflow must execute the dashboard browser test")
+
+    print(f"[OK] workflow contracts: {len(files)} workflows parsed; triggers, jobs, action pins and permissions verified")
+    print("[OK] writer isolation: official native/hourly history is written only by the official backfill workflow")
+    print("[OK] five-minute updater: JST schedule, no official archive writes, excluded staging and fail-closed guards")
+    print("[OK] browser smoke workflow is connected to its test suite")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except AssertionError as exc:
+        print(f"[FAIL] {exc}", file=sys.stderr)
+        raise SystemExit(1)

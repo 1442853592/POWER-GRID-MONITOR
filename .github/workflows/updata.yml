@@ -135,7 +135,7 @@ jobs:
           if ('- cron: "*/5 * * * *"', 'timezone: "Asia/Tokyo"') not in schedule_pairs:
               raise SystemExit("自動更新スケジュールがJSTの00・05・10分…55分になっていません")
           updater_workflow = Path(".github/workflows/updata.yml").read_text(encoding="utf-8")
-          if "backfill_official_demand_history.py --rebuild-model-history-only" in updater_workflow:
+          if re.search(r"^\s*python\s+backfill_official_demand_history\.py\s+--rebuild-model-history-only(?:\s|$)", updater_workflow, flags=re.MULTILINE):
               raise SystemExit("公式時間値アーカイブはバックフィル専用です。5分更新側から書き込まないでください")
           scripts = re.findall(r"<script[^>]*>(.*?)</script>", html, flags=re.S | re.I)
           if not scripts:
@@ -1107,7 +1107,13 @@ jobs:
           # Python imports create runner-local bytecode; remove it before staging and rebasing.
           find . -type d -name "__pycache__" -prune -exec rm -rf {} +
           # Stage every generated artifact before rebasing; otherwise history files can remain unstaged.
-          git add -A
+          official_changes="$(git status --short --untracked-files=all -- official_demand_history/)"
+          if [[ -n "$official_changes" ]]; then
+            echo "::error::5分更新側が公式実績アーカイブを変更しています。書き込みは公式バックフィル専用です。"
+            printf '%s\n' "$official_changes"
+            exit 1
+          fi
+          git add -A -- . ':(exclude)official_demand_history/**' ':(exclude)official_demand_history'
           echo "先行公開対象の変更:"
           git status --short
 
@@ -1504,7 +1510,13 @@ jobs:
           rm -f imbalance_data.json
           # Keep Python bytecode out of generated-data commits, even on older runner checkouts.
           find . -type d -name "__pycache__" -prune -exec rm -rf {} +
-          git add -A
+          official_changes="$(git status --short --untracked-files=all -- official_demand_history/)"
+          if [[ -n "$official_changes" ]]; then
+            echo "::error::5分更新側が公式実績アーカイブを変更しています。書き込みは公式バックフィル専用です。"
+            printf '%s\n' "$official_changes"
+            exit 1
+          fi
+          git add -A -- . ':(exclude)official_demand_history/**' ':(exclude)official_demand_history'
 
           if git diff --cached --quiet; then
             echo "データに変更がないためコミットをスキップします。"

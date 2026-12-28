@@ -1,0 +1,101 @@
+name: Workflow quality gates
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/**"
+      - "*.py"
+      - "**/*.py"
+      - "tests/**"
+      - "*.js"
+      - "**/*.js"
+      - "*.css"
+      - "**/*.css"
+      - "*.html"
+      - "**/*.html"
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/**"
+      - "*.py"
+      - "**/*.py"
+      - "tests/**"
+      - "*.js"
+      - "**/*.js"
+      - "*.css"
+      - "**/*.css"
+      - "*.html"
+      - "**/*.html"
+  schedule:
+    - cron: "23 18 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: workflow-quality-gates
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Validate workflows and pipeline source
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install validation dependencies
+        run: |
+          python -m pip install --disable-pip-version-check --quiet "PyYAML>=6,<7" "requests>=2.32,<3" "numpy>=2.0,<3" "lightgbm==4.7.0"
+
+      - name: Compile all Python sources
+        run: python -m compileall -q .
+
+      - name: Validate every workflow contract
+        run: python tests/test_workflow_contracts.py
+
+      - name: Run all data pipeline self-tests
+        run: |
+          set -euo pipefail
+          python fetch_official_power.py --self-test
+          python fetch_generation_mix.py --self-test
+          python fetch_occto_generation.py --self-test
+          python fetch_power_history.py --self-test
+          python fetch_demand_history.py --self-test
+          python backfill_official_demand_history.py --self-test
+          python backfill_legacy_official_demand.py --self-test
+          python fetch_occto_demand_history.py --self-test
+          python fetch_occto_reserve.py --self-test
+          python backfill_occto_reserve_history.py --self-test
+          python rebuild_occto_reserve_history_index.py --self-test
+          python import_occto_reserve_csv.py --self-test
+          python fetch_imbalance.py --self-test
+          python fetch_solar_outlook.py --self-test
+          python build_runtime_data.py --self-test
+          python fetch_weather.py --self-test
+          python fetch_demand_forecast.py --self-test
+          python analyze_occto_plan_demand.py --self-test
+          python benchmark_chronos3_demand.py --self-test
+
+      - name: Check every tracked JavaScript file
+        shell: bash
+        run: |
+          set -euo pipefail
+          files="$(git ls-files '*.js')"
+          if [[ -z "$files" ]]; then
+            echo "::error::No JavaScript sources were found."
+            exit 1
+          fi
+          while IFS= read -r script; do
+            [[ -n "$script" ]] || continue
+            echo "Checking $script"
+            node --check --input-type=module < "$script"
+          done <<< "$files"
