@@ -159,6 +159,20 @@ def main() -> int:
     require("tests/test_dashboard_browser.py" in browser,
             "browser smoke workflow must execute the dashboard browser test")
 
+    # Add contracts for the phone table layout and archived same-hour comparison.
+    advanced_js = (ROOT / "advanced-monitor.js").read_text(encoding="utf-8")
+    device_css = (ROOT / "device-finish.css").read_text(encoding="utf-8")
+    require("official_demand_history/hourly/'+ym+'.json.gz" in advanced_js
+            and "DecompressionStream('gzip')" in advanced_js,
+            "historical comparisons must load the official hourly gzip archive")
+    require("_archiveResolutionMinutes:60" in advanced_js
+            and "hourStart" in advanced_js,
+            "historical demand comparisons must align to the same hour")
+    require("#area #areaUnifiedTable" in device_css
+            and "#imbalance .imb-detail-table tbody tr" in device_css
+            and "min-width: 0 !important" in device_css,
+            "mobile area and imbalance tables must use compact responsive layouts")
+
     print(f"[OK] workflow contracts: {len(files)} workflows parsed; triggers, jobs, action pins and permissions verified")
     print("[OK] writer isolation: official native/hourly history is written only by the official backfill workflow")
     print("[OK] five-minute updater: JST schedule, no long forecast fit, dedicated archives excluded from staging")

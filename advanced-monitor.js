@@ -277,7 +277,26 @@ async function fetchJson(path){
 async function loadPowerMonth(ym){
  if(!ym)return null;
  if(powerHistoryCache.has(ym))return powerHistoryCache.get(ym);
- const task=fetchJson('power_history/'+ym+'.json').then(x=>Array.isArray(x.records)?x.records:null).catch(()=>null);
+ const task=(async()=>{
+  // Prefer the rich current-month archive (demand + generation + renewables).
+  try{
+   const current=await fetchJson('power_history/'+ym+'.json');
+   if(Array.isArray(current.records))return current.records;
+  }catch(_error){}
+  // Older demand observations are stored as official, hourly gzip archives.
+  // Load those too, so year-over-year comparisons can use the same-hour demand.
+  try{
+   const response=await fetch('official_demand_history/hourly/'+ym+'.json.gz',{cache:'no-cache'});
+   if(!response.ok||!response.body||typeof DecompressionStream!=='function')return null;
+   const stream=response.body.pipeThrough(new DecompressionStream('gzip'));
+   const archived=await new Response(stream).json();
+   if(!Array.isArray(archived.records))return null;
+   return archived.records.filter(row=>row&&row.area&&row.time&&Number.isFinite(Number(row.demand))).map(row=>({
+    ...row,ts:String(row.time),_archiveResolutionMinutes:60,
+    source:row.source||'TSO official hourly archive'
+   }));
+  }catch(_error){return null}
+ })();
  powerHistoryCache.set(ym,task);
  return task;
 }
@@ -318,7 +337,10 @@ function getDayMetric(rows,area,metric,clock){
  let target=clock;
  if(!target||!times.includes(target)){
   if(target&&times.length){
-   target=times.reduce((best,t)=>Math.abs(timeMinutes(t)-timeMinutes(clock))<Math.abs(timeMinutes(best)-timeMinutes(clock))?t:best,times[0]);
+   const hourlyArchive=chosen.some(row=>Number(row._archiveResolutionMinutes)===60);
+   const hourStart=String(target).slice(0,2)+':00';
+   if(hourlyArchive&&times.includes(hourStart))target=hourStart;
+   else target=times.reduce((best,t)=>Math.abs(timeMinutes(t)-timeMinutes(clock))<Math.abs(timeMinutes(best)-timeMinutes(clock))?t:best,times[0]);
   }else target=times[times.length-1]||null;
  }
  const atTime=chosen.filter(r=>String(r.ts||'').slice(11,16)===target);
@@ -406,12 +428,12 @@ async function renderComparison(){
   const diff=current.value!=null&&past.value!=null?current.value-past.value:null;
   const pct=diff!=null&&past.value!==0?diff/Math.abs(past.value)*100:null;
   const state=past.value==null?'unavailable':diff==null?'unavailable':diff>0?'up':diff<0?'down':'same';
-  rows.push('<tr><td>'+base.label+'</td><td>'+day+'</td><td class="num">'+(past.value==null?'未収録':fmt(past.value,metric==='imbalanceVolume'?0:2))+'</td><td class="num '+(state==='up'?'adv-up':state==='down'?'adv-down':'')+'">'+(diff==null?'—':(diff>0?'+':'')+fmt(diff,2))+'</td><td class="num">'+(pct==null?'—':(pct>0?'+':'')+fmt(pct,1)+'%')+'</td></tr>');
+  rows.push('<tr><td>'+base.label+'</td><td>'+day+'</td><td class="num">'+(past.value==null?(past.reason==='対象時刻のデータなし'?'対象値なし':'未収録'):fmt(past.value,metric==='imbalanceVolume'?0:2))+'</td><td class="num '+(state==='up'?'adv-up':state==='down'?'adv-down':'')+'">'+(diff==null?'—':(diff>0?'+':'')+fmt(diff,2))+'</td><td class="num">'+(pct==null?'—':(pct>0?'+':'')+fmt(pct,1)+'%')+'</td></tr>');
  }
  $('advCompareRows').innerHTML=rows.join('');
  $('advCompareHint').textContent=isImbalance
   ?'インバランス価格は同じエリア・同じ30分コマで比較します。'
-  :'需要・発電・再エネは基準日の最新取得時刻と同じ時刻で比較します。前年データはアーカイブ蓄積開始前だと未収録になります。';
+  :'需要・発電・再エネは基準日の最新取得時刻に合わせて比較します。過去の需要は公式の時間別実績アーカイブを参照し、同じ1時間帯で照合します。発電・再エネの過去値は収録状況により対象値なしとなる場合があります。';
 }
 function forecastNumber(value){
  if(value==null||value===''||!Number.isFinite(Number(value)))return null;
