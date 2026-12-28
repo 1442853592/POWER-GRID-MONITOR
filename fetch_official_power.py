@@ -443,6 +443,31 @@ def parse_official_csv(text: str, area: str, now: datetime | None = None) -> lis
         date_idx = find_idx(headers, DATE_NAMES)
         time_idx = find_idx(headers, TIME_NAMES)
         timestamp_idx = find_idx(headers, TIMESTAMP_NAMES)
+        data_start = header_pos + 1
+
+        # Some TSO archive CSVs split column labels over two rows, for example
+        # "エリア需要" on the row above "DATE,TIME,MWh,...". Merge aligned
+        # header cells before rejecting the table; never merge arbitrary data.
+        if demand_idx is None and date_idx is not None and time_idx is not None:
+            for previous_pos in range(header_pos - 1, max(-1, header_pos - 4), -1):
+                previous = [str(x or "").strip().lstrip("\ufeff") for x in rows[previous_pos]]
+                width = max(len(previous), len(headers))
+                combined = [
+                    " ".join(part for part in (
+                        previous[i] if i < len(previous) else "",
+                        headers[i] if i < len(headers) else "",
+                    ) if part).strip()
+                    for i in range(width)
+                ]
+                combined_demand_idx = find_demand_idx(combined)
+                if combined_demand_idx is not None:
+                    headers = combined
+                    demand_idx = combined_demand_idx
+                    date_idx = find_idx(headers, DATE_NAMES)
+                    time_idx = find_idx(headers, TIME_NAMES)
+                    timestamp_idx = find_idx(headers, TIMESTAMP_NAMES)
+                    break
+
         if demand_idx is None or (timestamp_idx is None and (date_idx is None or time_idx is None)):
             continue
         parsed_headers += 1
@@ -456,7 +481,7 @@ def parse_official_csv(text: str, area: str, now: datetime | None = None) -> lis
         wind_idx = column_by_terms(headers, ("風力",), ("制御", "抑制", "割合", "使用率"))
         columns = {name: find_idx(headers, aliases) for name, aliases in FIELD_ALIASES.items()}
 
-        for row in rows[header_pos + 1:]:
+        for row in rows[data_start:]:
             if not row or all(not str(cell).strip() for cell in row):
                 continue
             if is_header_row(row):
