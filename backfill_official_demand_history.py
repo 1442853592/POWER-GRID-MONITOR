@@ -730,11 +730,15 @@ def merge_native_rows(incoming: list[dict], month_cache: dict[str, dict]) -> int
     for row in incoming:
         month = str(row["ts"][:7]).replace("-", "")
         cache = month_cache.setdefault(month, load_native_month(month))
+        # Normalize incoming rows before comparing cadence and quality. A newly
+        # corrected official source may reveal that an old quarantined "5-minute"
+        # point was actually a 30-minute MW value misread from a mixed-unit header.
+        normalize_native_row(row)
         key = (row["area"], row["ts"])
         previous = cache.get(key)
         new_interval = int(row.get("nativeIntervalMinutes") or 60)
         old_interval = int((previous or {}).get("nativeIntervalMinutes") or 60)
-        if previous is None or new_interval < old_interval or (
+        if previous is None or (previous or {}).get("qualityStatus") == "quarantined" or new_interval < old_interval or (
             new_interval == old_interval and str(row.get("fetchedAt") or "") >= str(previous.get("fetchedAt") or "")
         ):
             if previous != row:
@@ -1409,6 +1413,16 @@ def self_test() -> None:
     assert [row["demand"] for row in mixed_units_rows] == [450.0, 452.0]
     assert all(row["defaultSourceUnit"] == "MW" for row in mixed_units_rows)
     assert all(row.get("unitNormalization") == "demand column -> 万kW (x0.1)" for row in mixed_units_rows)
+    mixed_interval_csv = """DATE,TIME,当日実績(30分値)(MW),太陽光発電実績(5分間隔値)(万kW)
+2025/04/01,12:00,4500,35
+"""
+    mixed_interval_rows = native_rows_from_csv(
+        "北海道", mixed_interval_csv,
+        "https://example.invalid/eria_jukyu_202504_01.csv",
+        date(2025, 4, 1), date(2025, 4, 1), "2025-04-02T00:00:00+09:00"
+    )
+    assert mixed_interval_rows[0]["nativeIntervalMinutes"] == 30
+    assert mixed_interval_rows[0]["demand"] == 450.0
     with_newlines = "\r\n".join([
         "DATE,TIME,当日実績(30分値)(万kW)",
         "2025/04/01,00:00,100",
@@ -1607,6 +1621,20 @@ def self_test() -> None:
     assert suspicious["qualityStatus"] == "quarantined"
     assert build_hourly_records([suspicious]) == {}
     assert normalize_native_row({"area": "北海道", "demand": 510.7}) is False
+
+    corrected_native_row = {
+        "area": "北海道", "ts": "2025-04-02 10:00", "demand": 450.0,
+        "nativeIntervalMinutes": 30, "measurementInterval": "30分値",
+        "recordKind": "actual", "source": "official corrected source",
+        "fetchedAt": "2025-04-03T00:00:00+09:00",
+    }
+    stale_cache = {"202504": {
+        ("北海道", "2025-04-02 10:00"): dict(suspicious, qualityStatus="quarantined")
+    }}
+    merge_native_rows([corrected_native_row], stale_cache)
+    assert stale_cache["202504"][("北海道", "2025-04-02 10:00")]["demand"] == 450.0
+    assert "qualityStatus" not in stale_cache["202504"][("北海道", "2025-04-02 10:00")]
+    assert stale_cache["202504"][("北海道", "2025-04-02 10:00")]["nativeIntervalMinutes"] == 30
 
     # Verify that derived hourly rows are written into the isolated official tree.
     original_native_dir, original_model_dir = NATIVE_DIR, MODEL_DIR
