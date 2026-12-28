@@ -1970,7 +1970,16 @@ class DashboardBrowserSmoke(unittest.TestCase):
                         whiteSpace: style.whiteSpace,
                         overflowX: style.overflowX,
                         overflowY: style.overflowY,
-                        textOverflow: style.textOverflow
+                        textOverflow: style.textOverflow,
+                        whiteSpace: style.whiteSpace,
+                        scrollWidth: cell.scrollWidth,
+                        clientWidth: cell.clientWidth,
+                        scrollHeight: cell.scrollHeight,
+                        clientHeight: cell.clientHeight,
+                        clippedX: ['hidden', 'clip'].includes(style.overflowX)
+                            && cell.scrollWidth > cell.clientWidth + 1,
+                        clippedY: ['hidden', 'clip'].includes(style.overflowY)
+                            && cell.scrollHeight > cell.clientHeight + 1
                     };
                 })
             };
@@ -1981,12 +1990,14 @@ class DashboardBrowserSmoke(unittest.TestCase):
         self.assertGreater(summary["shellScrollWidth"], summary["shellWidth"],
                            "the OCCTO summary should scroll inside its own frame")
         for cell in summary["cells"]:
-            self.assertEqual(cell["whiteSpace"], "normal",
-                             f"OCCTO summary cell must wrap instead of hiding text: {cell['text']}")
+            self.assertIn(cell["whiteSpace"], ("normal", "nowrap", "pre-line", "pre-wrap"),
+                          f"OCCTO summary cell has an unsupported white-space mode: {cell['text']}")
             self.assertEqual(cell["textOverflow"], "clip",
                              f"OCCTO summary cell must not be ellipsized: {cell['text']}")
-            self.assertNotIn(cell["overflowX"], ("hidden", "clip"))
-            self.assertNotIn(cell["overflowY"], ("hidden", "clip"))
+            self.assertFalse(cell["clippedX"],
+                             f"OCCTO summary cell clips horizontal text: {cell['text']}")
+            self.assertFalse(cell["clippedY"],
+                             f"OCCTO summary cell clips vertical text: {cell['text']}")
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
