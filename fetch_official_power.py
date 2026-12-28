@@ -212,8 +212,26 @@ def fetch_official_source(area: str, now: datetime) -> tuple[str, str]:
     for url in candidates:
         try:
             body = download_source(url, cfg["page"])
+            # HTTP 200 does not guarantee that the requested day's actual table
+            # has been published. At the day boundary some operators temporarily
+            # return a summary-only CSV (or a file with no usable actual rows).
+            # Validate the content before accepting it and try the previous day's
+            # official CSV when this candidate contains no parseable demand data.
+            try:
+                parsed_preview = parse_official_csv(body, area, now=now)
+                if not parsed_preview:
+                    raise RuntimeError("需要実績行が0件です")
+            except Exception as parse_exc:
+                errors.append(
+                    f"{url}: CSV取得成功・需要実績の解析不可: "
+                    f"{type(parse_exc).__name__}: {parse_exc}"
+                )
+                print(f"[FALLBACK] {area}: 実績行がないCSVを除外して次の公式候補を確認")
+                continue
             if discovery_failed or (cfg.get("discover") and not candidates[0].startswith(url.split("?")[0]) and url == today_url):
                 print(f"[FALLBACK] {area}: 公式ページのリンク検出に依存せず日付指定CSVを使用")
+            if url != today_url:
+                print(f"[FALLBACK] {area}: 有効な需要実績を含む公式CSVを採用: {url}")
             return body, url
         except Exception as exc:
             errors.append(f"{url}: {exc}")
@@ -945,6 +963,34 @@ DATE,TIME,当日実績(5分間隔値)(万kW),太陽光発電実績(5分間隔値
     """
     with patch(__name__ + ".download_page", return_value=hokuriku_page):
         assert discover_csv_url("北陸").endswith("juyo_05_20261223.csv")
+
+    # Day-boundary Hokuriku files may be reachable (HTTP 200) while containing
+    # only peak/forecast summaries. Do not stop at that file: validate actual
+    # rows and fall back to the previous official date when needed.
+    hokuriku_summary_only = """2026/12/23 23:46 UPDATE
+ピーク時供給力(万kW),時間帯,供給力情報更新日,供給力情報更新時刻,ピーク時予備率(%),ピーク時使用率(%)
+372,18:00～19:00,12月23日,23:16,6,94
+
+予想最大電力(万kW),時間帯,予想最大電力情報更新日,予想最大電力情報更新時刻
+350,18:00～19:00,12月23日,16:34
+"""
+    hokuriku_valid_previous = """2026/12/23 23:46 UPDATE
+DATE,TIME,当日実績(5分間隔値)(万kW)
+2026/12/23,23:15,316
+"""
+    def mocked_hokuriku_download(url: str, referer: str) -> str:
+        if url.endswith("juyo_05_20261224.csv"):
+            return hokuriku_summary_only
+        if url.endswith("juyo_05_20261223.csv"):
+            return hokuriku_valid_previous
+        raise AssertionError(f"unexpected Hokuriku URL: {url}")
+
+    with patch(__name__ + ".download_page", return_value=""), patch(
+        __name__ + ".download_source", side_effect=mocked_hokuriku_download
+    ):
+        fallback_body, fallback_url = fetch_official_source("北陸", now)
+    assert fallback_url.endswith("juyo_05_20261223.csv")
+    assert parse_official_csv(fallback_body, "北陸", now=now)[0][1]["demand"] == 316.0
 
     assert source_url("北海道", now) == "https://denkiyoho.hepco.co.jp/area/data/juyo_01_20261224.csv"
     assert source_url("東北", now) == "https://setsuden.nw.tohoku-epco.co.jp/common/demand/juyo_02_20261224.csv"
