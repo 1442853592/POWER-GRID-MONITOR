@@ -457,6 +457,132 @@ def kyushu_actual_rows_from_csv(body: str, source_url: str, day: date,
     return result
 
 
+
+def hokkaido_actual_rows_from_csv(body: str, source_url: str, start: date, end: date,
+                                  fetched_at: str) -> list[dict]:
+    """Parse Hokkaido's legacy 30-minute interval-energy actual CSV into average demand."""
+    rows = list(csv.reader(body.lstrip("\ufeff").splitlines()))
+    header_index = None
+    header: list[str] = []
+    for index, raw in enumerate(rows):
+        cells = [str(value or "").strip() for value in raw]
+        normalized = [value.lower().replace(" ", "") for value in cells]
+        has_date = any(value in {"日付", "年月日"} for value in cells)
+        has_start = any("時間帯_自" in value for value in cells)
+        has_end = any("時間帯_至" in value for value in cells)
+        has_demand = any(
+            "エリア総需要量" in value
+            and any(unit in value for unit in ("kwh", "kw", "万kw"))
+            for value in normalized
+        )
+        if has_date and has_start and has_end and has_demand:
+            header_index, header = index, cells
+            break
+    if header_index is None:
+        raise RuntimeError("北海道の旧形式CSVに日付・時間帯・エリア総需要量(kWh)列がありません")
+
+    date_index = next(i for i, value in enumerate(header) if value in {"日付", "年月日"})
+    start_index = next(i for i, value in enumerate(header) if "時間帯_自" in value)
+    end_index = next(i for i, value in enumerate(header) if "時間帯_至" in value)
+    demand_index = next(
+        i for i, value in enumerate(header)
+        if "エリア総需要量" in value
+        and any(unit in value.lower().replace(" ", "") for unit in ("kwh", "kw", "万kw"))
+    )
+    demand_header = header[demand_index].lower().replace(" ", "")
+    if "万kw" in demand_header:
+        source_unit, conversion_kind = "万kW", "ten_thousand_kw"
+    elif "kwh" in demand_header:
+        source_unit, conversion_kind = "kWh per interval", "interval_energy"
+    elif "kw" in demand_header:
+        source_unit, conversion_kind = "kW (interval average)", "average_kw"
+    else:
+        raise RuntimeError(f"北海道の需要列の単位を判定できません: {header[demand_index]}")
+
+    def minutes_of_day(raw: str) -> int:
+        match = re.fullmatch(r"\\s*(\\d{1,2}):(\\d{2})(?::\\d{2})?\\s*", raw)
+        if not match:
+            raise ValueError(f"時刻形式が不正です: {raw}")
+        hour, minute = int(match.group(1)), int(match.group(2))
+        if hour == 24 and minute == 0:
+            return 1440
+        if not (0 <= hour < 24 and 0 <= minute < 60):
+            raise ValueError(f"時刻範囲が不正です: {raw}")
+        return hour * 60 + minute
+
+    source_updated = None
+    for index, raw in enumerate(rows[:header_index]):
+        if any("ファイル更新日" in str(value) for value in raw) and index + 1 < len(rows):
+            values = [str(value).strip() for value in rows[index + 1]]
+            date_value = next((value for value in values if re.fullmatch(r"20\\d{6}", value)), None)
+            time_value = next((value for value in values if re.fullmatch(r"\\d{1,2}:\\d{2}:\\d{2}", value)), None)
+            if date_value and time_value:
+                try:
+                    source_updated = datetime.strptime(
+                        date_value + " " + time_value, "%Y%m%d %H:%M:%S"
+                    ).isoformat()
+                except ValueError:
+                    pass
+            break
+
+    result: list[dict] = []
+    for raw in rows[header_index + 1:]:
+        if len(raw) <= max(date_index, start_index, end_index, demand_index):
+            continue
+        try:
+            date_token = re.sub(r"\\D", "", str(raw[date_index]))
+            if len(date_token) != 8:
+                continue
+            day = datetime.strptime(date_token, "%Y%m%d").date()
+            if not start <= day <= end:
+                continue
+            start_minute = minutes_of_day(str(raw[start_index]))
+            end_minute = minutes_of_day(str(raw[end_index]))
+            if end_minute <= start_minute:
+                end_minute += 1440
+            interval = end_minute - start_minute
+            if interval not in (30, 60):
+                continue
+            raw_demand = official.parse_number(raw[demand_index])
+            if raw_demand is None or raw_demand <= 0:
+                continue
+            timestamp = datetime.combine(
+                day, dt_time((start_minute // 60) % 24, start_minute % 60)
+            )
+            if conversion_kind == "ten_thousand_kw":
+                demand = raw_demand
+                normalization = "header-declared 万kW; value retained"
+            elif conversion_kind == "average_kw":
+                demand = raw_demand / 10000.0
+                normalization = "interval-average kW / 10000 = 万kW"
+            else:
+                demand = raw_demand * 60.0 / interval / 10000.0
+                normalization = "interval kWh × 60 / interval_minutes / 10000 = 万kW"
+            # Hokkaido's area demand is far below 1,000 万kW. Reject an
+            # unconverted energy/unit value rather than poisoning model history.
+            if not math.isfinite(demand) or demand <= 0 or demand > 1000:
+                continue
+            result.append({
+                "ts": timestamp.strftime("%Y-%m-%d %H:%M"),
+                "area": "北海道",
+                "demand": round(demand, 3),
+                "measurementInterval": f"{interval}分値",
+                "nativeIntervalMinutes": interval,
+                "recordKind": "actual",
+                "source": source_url,
+                "sourceName": "北海道電力ネットワーク・エリア需給実績（公式30分実績）",
+                "sourceDataUpdated": source_updated,
+                "fetchedAt": fetched_at,
+                "defaultSourceUnit": source_unit,
+                "unitNormalization": normalization,
+            })
+        except (TypeError, ValueError, IndexError):
+            continue
+    if not result:
+        raise RuntimeError("北海道の公式旧形式CSVから有効な実績需要を取得できません")
+    return result
+
+
 def native_rows_from_csv(area: str, body: str, source_url: str, start: date, end: date,
                          fetched_at: str) -> list[dict]:
     is_shikoku_monthly = (
@@ -522,10 +648,21 @@ def parse_zip_archive(area: str, body: bytes, source_url: str, start: date, end:
         if not names:
             raise RuntimeError("年度ZIP内にCSVがありません")
         for name in names:
+            # Hokkaido ZIPs contain actual, forecast and BG-plan files with
+            # identical layouts. Only *_jisseki.csv is measured demand.
+            if area == "北海道" and not re.search(r"_jisseki\\.csv$", name, re.IGNORECASE):
+                continue
             raw = archive.read(name)
             text = official.decode_csv(raw)
             try:
-                result.extend(native_rows_from_csv(area, text, f"{source_url}#{name}", start, end, fetched_at))
+                if area == "北海道" and "エリア総需要量" in text and "時間帯_自" in text:
+                    result.extend(hokkaido_actual_rows_from_csv(
+                        text, f"{source_url}#{name}", start, end, fetched_at
+                    ))
+                else:
+                    result.extend(native_rows_from_csv(
+                        area, text, f"{source_url}#{name}", start, end, fetched_at
+                    ))
             except Exception as exc:
                 print(f"[WARN] {area}: ZIP内CSV解析失敗 {name}: {exc}")
     if not result:
@@ -1112,11 +1249,17 @@ def run_backfill(args: argparse.Namespace) -> int:
     # dedicated ZIP importers must run before the monthly CSV fallback; the
     # month-level success markers below prevent duplicate downloads.
     monthly_success = monthly_failures = 0
-    success, failures = download_hokkaido_archives(
-        start, end, index, month_cache, fetched_at, force
-    )
-    monthly_success += success
-    monthly_failures += failures
+    # Hokkaido's pre-April-2025 quarter ZIPs are the only available
+    # long-format source for much of its older history. Import them back to
+    # 2016 independently of the 2025-04 monthly-CSV start used by other TSOs.
+    hokkaido_archive_start = date(2016, 4, 1)
+    hokkaido_archive_end = min(end, date(2025, 3, 31))
+    if hokkaido_archive_start <= hokkaido_archive_end:
+        success, failures = download_hokkaido_archives(
+            hokkaido_archive_start, hokkaido_archive_end, index, month_cache, fetched_at, force
+        )
+        monthly_success += success
+        monthly_failures += failures
     success, failures = download_chubu_archives(
         months, index, month_cache, start, end, fetched_at, force
     )
@@ -1275,6 +1418,38 @@ def self_test() -> None:
         date(2025, 4, 1), date(2025, 4, 1), "2025-04-02T00:00+09:00"
     )
     assert all(row["nativeIntervalMinutes"] == 30 for row in hokuriku_archive)
+    # Hokkaido's legacy ZIP actual CSV uses 30-minute interval energy (kWh),
+    # not the modern "当日実績" columns used by the generic parser.
+    hokkaido_actual_csv = "\\r\\n".join([
+        "ファイル更新日,ファイル更新時間,対象年月日",
+        "20250328,23:41:25,20250327",
+        "日付,時間コマ,時間帯_自,時間帯_至,エリア総需要量(kWh),エリア総発電量(kWh),エリア風力・太陽光発電量(kWh)",
+        "20250327,1,0:00,0:30,1672000,1691400,40000",
+        "20250327,2,0:30,1:00,1647000,1701500,24000",
+    ])
+    hokkaido_actual = hokkaido_actual_rows_from_csv(
+        hokkaido_actual_csv,
+        "https://example.invalid/20250327_hokkaido_jisseki.csv",
+        date(2025, 3, 27), date(2025, 3, 27), "2025-04-01T00:00:00+09:00"
+    )
+    assert len(hokkaido_actual) == 2
+    assert hokkaido_actual[0]["demand"] == 334.4
+    assert hokkaido_actual[1]["demand"] == 329.4
+    assert hokkaido_actual[0]["nativeIntervalMinutes"] == 30
+    assert hokkaido_actual[0]["defaultSourceUnit"] == "kWh per interval"
+
+    hokkaido_zip_buffer = __import__("io").BytesIO()
+    with zipfile.ZipFile(hokkaido_zip_buffer, "w") as archive:
+        archive.writestr("20250327_hokkaido_jisseki.csv", hokkaido_actual_csv)
+        archive.writestr("20250327_hokkaido_yosoku.csv", hokkaido_actual_csv)
+        archive.writestr("20250327_hokkaido_BGplan.csv", hokkaido_actual_csv)
+    hokkaido_zip_rows = parse_zip_archive(
+        "北海道", hokkaido_zip_buffer.getvalue(), "https://example.invalid/hokkaido.zip",
+        date(2025, 3, 27), date(2025, 3, 27), "2025-04-01T00:00:00+09:00"
+    )
+    assert len(hokkaido_zip_rows) == 2
+    assert all(row["source"].endswith("#20250327_hokkaido_jisseki.csv") for row in hokkaido_zip_rows)
+
     # Hokkaido's official archive is published as quarter ZIP files.
     hokkaido_periods = list(hokkaido_quarter_periods(
         date(2025, 4, 1), date(2026, 12, 27)
