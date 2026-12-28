@@ -692,7 +692,9 @@ def native_rows_from_csv(area: str, body: str, source_url: str, start: date, end
             "fetchedAt": fetched_at,
             "defaultSourceUnit": (
                 "MW (Shikoku monthly archive only)" if is_shikoku_monthly
-                else "MW (Hokkaido monthly archive only)" if is_hokkaido_monthly
+                else "MW (Hokkaido monthly archive only)" if (
+                    is_hokkaido_monthly and row.get("demandSourceUnit") == "MW"
+                )
                 else row.get("demandSourceUnit") or cfg["unit"]
             ),
             **({
