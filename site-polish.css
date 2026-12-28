@@ -1277,3 +1277,18 @@ body[data-pgm-theme] #wide-reserve #occtoAreaRows td b {
     white-space:normal;
   }
 }
+
+/* Forecast captions stay readable on wide screens too. */
+body[data-pgm-theme] #weather .weather-day-desc {
+  min-height:0!important;
+  height:auto!important;
+  max-height:none!important;
+  overflow:visible!important;
+  text-overflow:clip!important;
+  white-space:normal!important;
+  overflow-wrap:anywhere!important;
+  -webkit-line-clamp:unset!important;
+  line-clamp:none!important;
+  font-size:max(var(--pgm-read-meta,13px),11px)!important;
+  line-height:1.45!important;
+}
