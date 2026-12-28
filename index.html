@@ -2148,11 +2148,11 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{
   <div id="dfCompareSummary" class="df-compare-summary">予測履歴と実績の照合データを確認しています。</div>
   <div class="df-compare-section">
    <h3>9エリア別の精度</h3>
-   <div class="df-compare-table-scroll"><table class="df-compare-table"><thead><tr><th>エリア</th><th class="num">WAPE</th><th class="num">MAE（万kW）</th><th class="num">平均差分（万kW）</th><th class="num">比較時間</th></tr></thead><tbody id="dfCompareAreaRows"><tr><td colspan="5">比較履歴を読み込み中</td></tr></tbody></table></div>
+   <div class="df-compare-table-scroll"><table class="df-compare-table"><thead><tr><th>エリア</th><th class="num">WAPE</th><th class="num">MAE（万kW）</th><th class="num">平均差分（万kW）</th><th class="num">予測幅内率</th><th class="num">実績カバー率（時間）</th></tr></thead><tbody id="dfCompareAreaRows"><tr><td colspan="6">比較履歴を読み込み中</td></tr></tbody></table></div>
   </div>
   <div class="df-compare-section">
    <h3 id="dfCompareDetailTitle">選択エリア · 時間別の予測と実績</h3>
-   <div class="df-compare-table-scroll"><table class="df-compare-table df-compare-table--detail"><thead><tr><th>対象時刻</th><th class="num">予測（万kW）</th><th class="num">実績（万kW）</th><th class="num">差分（万kW）</th><th class="num">差分率</th><th>予測発表時刻</th><th class="num">先行時間</th></tr></thead><tbody id="dfCompareRows"><tr><td colspan="7">比較履歴を読み込み中</td></tr></tbody></table></div>
+   <div class="df-compare-table-scroll"><table class="df-compare-table df-compare-table--detail"><thead><tr><th>対象時刻</th><th class="num">予測（万kW）</th><th class="num">実績（万kW）</th><th class="num">差分（万kW）</th><th class="num">差分率</th><th>予測幅・判定</th><th>予測発表時刻</th><th class="num">先行時間</th></tr></thead><tbody id="dfCompareRows"><tr><td colspan="8">比較履歴を読み込み中</td></tr></tbody></table></div>
   </div>
   <p id="dfCompareNote" class="df-compare-note">差分＝予測−実績。正の値は過大予測、負の値は過小予測です。過去に保存されていない予測値は再現しません。</p>
  </article>
