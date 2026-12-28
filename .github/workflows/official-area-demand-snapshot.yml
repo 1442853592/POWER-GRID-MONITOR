@@ -1,0 +1,101 @@
+name: Repair official area-demand snapshot (Hokuriku fallback)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "fetch_official_power.py"
+      - ".github/workflows/official-area-demand-snapshot.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: official-area-demand-snapshot-main
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    name: Fetch official 9-area actuals and verify Hokuriku fallback
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TZ: Asia/Tokyo
+
+    steps:
+      - name: Checkout latest main
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          persist-credentials: true
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Test official 9-area parser and source fallback
+        run: python fetch_official_power.py --self-test
+
+      - name: Refresh official 9-area demand snapshot
+        run: python fetch_official_power.py --previous-data data.json
+
+      - name: Require usable Hokuriku actuals before publishing
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          payload = json.loads(Path("data.json").read_text(encoding="utf-8"))
+          expected = {"北海道", "東北", "東京", "中部", "北陸", "関西", "中国", "四国", "九州"}
+          statuses = payload.get("areaStatus", [])
+          if {row.get("area") for row in statuses} != expected:
+              raise SystemExit("公式実績JSONの9エリアが揃っていません")
+          hokuriku = next(row for row in statuses if row.get("area") == "北陸")
+          if hokuriku.get("status") == "error":
+              raise SystemExit(
+                  "北陸の公式実績がまだerrorです。"
+                  + " / ".join(hokuriku.get("errors", [])[:3])
+              )
+          rows = [
+              row for row in payload.get("lastAvailableRecords", [])
+              if row.get("area") == "北陸" and row.get("demand") is not None
+          ]
+          if not rows:
+              raise SystemExit("北陸の前回正常実績がJSONにありません")
+          latest = max(rows, key=lambda row: str(row.get("ts") or ""))
+          print(
+              "北陸の公式実績確認OK: "
+              f"status={hokuriku.get('status')} latest={latest.get('ts')} "
+              f"demand={latest.get('demand')}万kW source={latest.get('source')}"
+          )
+          PY
+
+      - name: Commit only the verified official demand snapshot
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data.json
+          if git diff --cached --quiet; then
+            echo "公式9エリア需要JSONに変更はありません。"
+            exit 0
+          fi
+          git commit -m "data: repair official area-demand snapshot with Hokuriku fallback"
+          pushed=0
+          for attempt in 1 2 3; do
+            git fetch origin main
+            if git rebase origin/main && git push origin HEAD:main; then
+              pushed=1
+              break
+            fi
+            git rebase --abort || true
+            echo "data.json push conflict; retry $attempt/3"
+            sleep $((attempt * 5))
+          done
+          if [[ "$pushed" -ne 1 ]]; then
+            echo "::error::公式9エリア需要JSONの保存に失敗しました。"
+            exit 1
+          fi

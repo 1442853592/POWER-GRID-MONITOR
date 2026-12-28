@@ -133,6 +133,16 @@ def main() -> int:
     require(writers == {official_path.name},
             f"official_demand_history must have exactly one workflow writer; found {sorted(writers)}")
 
+    hokuriku_path = WORKFLOW_DIR / "official-area-demand-snapshot.yml"
+    require(hokuriku_path.is_file(), "official area-demand snapshot recovery workflow is missing")
+    hokuriku_workflow = hokuriku_path.read_text(encoding="utf-8")
+    require("python fetch_official_power.py --self-test" in hokuriku_workflow
+            and "python fetch_official_power.py --previous-data data.json" in hokuriku_workflow,
+            "official area-demand recovery must run parser tests and fetch with last-good fallback")
+    require('row.get("area") == "北陸"' in hokuriku_workflow
+            and 'hokuriku.get("status") == "error"' in hokuriku_workflow,
+            "official area-demand recovery must fail closed when Hokuriku remains in error")
+
     browser_path = WORKFLOW_DIR / "browser-smoke.yml"
     require(browser_path.is_file(), "browser smoke workflow is missing")
     browser = browser_path.read_text(encoding="utf-8")
