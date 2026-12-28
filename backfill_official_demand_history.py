@@ -1227,7 +1227,16 @@ def rebuild_model_history(now_text: str) -> tuple[int, int]:
             "schemaVersion": 1, "month": month, "updatedAt": now_text,
             "unit": "万kW", "records": ordered,
         }
-        if ordered != old_rows or old_payload.get("month") != month:
+        # Rewrite metadata-only legacy archives as well as changed rows.
+        # Some 2016-era monthly files already contain correct hourly records and
+        # month names but lack schemaVersion/unit; comparing records alone leaves
+        # these old files permanently incompatible with strict read-only checks.
+        metadata_outdated = (
+            old_payload.get("schemaVersion") != 1
+            or old_payload.get("month") != month
+            or old_payload.get("unit") != "万kW"
+        )
+        if ordered != old_rows or metadata_outdated:
             write_gzip_atomic(path, payload)
             written_months += 1
         total_rows += len(ordered)
@@ -1644,6 +1653,16 @@ def self_test() -> None:
             NATIVE_DIR = Path(temp) / "official_demand_history"
             MODEL_DIR = NATIVE_DIR / "hourly"
             NATIVE_DIR.mkdir(parents=True, exist_ok=True)
+            # Seed a pre-metadata hourly cache whose records already match the
+            # rebuilt rows. The rebuild must still repair month/unit/schema metadata.
+            MODEL_DIR.mkdir(parents=True, exist_ok=True)
+            legacy_hourly_rows = sorted(
+                build_hourly_records(samples)["202504"],
+                key=lambda row: (row["time"], row["area"]),
+            )
+            write_gzip_atomic(MODEL_DIR / "202504.json.gz", {
+                "month": "202504", "records": legacy_hourly_rows,
+            })
             write_gzip_atomic(NATIVE_DIR / "202504.json.gz", {
                 "schemaVersion": 1, "month": "202504", "unit": "万kW",
                 "records": samples + [dict(suspicious)],
@@ -1651,6 +1670,10 @@ def self_test() -> None:
             months_written, rows_written = rebuild_model_history("2025-04-02T00:00:00+09:00")
             assert months_written == 1 and rows_written == 2
             model_payload = load_gzip_json(MODEL_DIR / "202504.json.gz", {})
+            assert model_payload["schemaVersion"] == 1
+            assert model_payload["month"] == "202504"
+            assert model_payload["unit"] == "万kW"
+            assert model_payload.get("records") == legacy_hourly_rows
             assert len(model_payload.get("records", [])) == 2
             assert model_payload["records"][0]["coverageMinutes"] == 60
             native_payload = load_gzip_json(NATIVE_DIR / "202504.json.gz", {})
