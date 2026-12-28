@@ -112,6 +112,10 @@ class DashboardBrowserSmoke(unittest.TestCase):
         self.assertTrue(self.page.locator("#dfWeatherVariables").is_visible())
         self.assertIn("灰田式24時刻回帰", self.page.locator("#dfModelSummary").text_content())
         self.assertIn("採用", self.page.locator("#dfModelSummary").text_content())
+        history_detail = self.page.locator("#dfHistoryDays").text_content() or ""
+        self.assertIn("期間", history_detail)
+        self.assertIn("学習元", history_detail)
+        self.assertIn("公式実績", history_detail)
         self.assertIn("被覆率", self.page.locator("#dfAccuracyNote").text_content())
         self.assertEqual(self.page.locator("#demand-forecast .df-table thead th").count(), 7)
         self.assertTrue(self.page.locator("#dfPlanAuditStatus").is_visible())

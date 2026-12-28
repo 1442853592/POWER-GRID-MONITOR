@@ -266,9 +266,22 @@
     setText('dfWeatherFit', area.weatherCalibrated ? '多要素学習済み' : '学習データ蓄積中');
     setText('dfHumidityRange', humidities.length ? number(Math.min(...humidities), 0) + '〜' + number(Math.max(...humidities), 0) + '%' : 'データなし');
     setText('dfWeatherVariables', (state.payload.model?.weatherVariables || []).length + '項目');
-    const historyCoverage = Number(area.validation?.historyCoverage?.overallCoveragePercent);
+    const coverageDetail = area.validation?.historyCoverage || {};
+    const historyCoverage = Number(coverageDetail.overallCoveragePercent);
     const historyLabel = number(area.historyDays || 0, 0) + '日分 / ' + number(area.historyHours || 0, 0) + '時間値';
-    setText('dfHistoryDays', historyLabel + (Number.isFinite(historyCoverage) ? ' · カバー率 ' + number(historyCoverage, 1) + '%' : ''));
+    const sourceCounts = coverageDetail.sourceCounts || {};
+    const officialHours = Number(sourceCounts['TSO official native archive'] || 0);
+    const currentHours = Number(sourceCounts['TSO/current archive'] || 0);
+    const occtoHours = Number(sourceCounts.OCCTO || 0);
+    const historyStart = coverageDetail.firstTime || area.historyStartTime || '';
+    const historyEnd = coverageDetail.lastTime || area.historyEndTime || '';
+    const historyRange = historyStart && historyEnd
+      ? ' · 期間 ' + stampLabel(historyStart) + '〜' + stampLabel(historyEnd)
+      : ' · 期間 未取得';
+    const sourceLabel = ' · 学習元 公式実績 ' + number(officialHours, 0) +
+      ' / 現行履歴 ' + number(currentHours, 0) + ' / OCCTO ' + number(occtoHours, 0) + '時間値';
+    setText('dfHistoryDays', historyLabel + historyRange + sourceLabel +
+      (Number.isFinite(historyCoverage) ? ' · カバー率 ' + number(historyCoverage, 1) + '%' : ''));
     setText('dfTrend', number(area.trendAdjustmentPercent || 0, 1) + '%');
     const horizonText = Object.entries(validation.byHorizon || {}).map(([key, value]) => key + ' MAPE ' + (value.mape == null ? '—' : number(value.mape, 1) + '%')).join(' / ');
     const weatherValidation = validation.weatherValidation || {};

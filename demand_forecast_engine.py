@@ -1418,10 +1418,19 @@ def rolling_backtest(samples: list[dict], weather_map: dict[datetime, dict[str, 
     recent_samples = sum(1 for stamp in valid_stamps if recent_cutoff <= stamp <= latest)
     recent_coverage = recent_samples / (24 * 14)
     overall_coverage = len(valid_stamps) / span_hours
+    source_counts: dict[str, int] = defaultdict(int)
+    for row in samples:
+        stamp = parse_dt(row.get("time"))
+        demand_value = finite(row.get("demand"))
+        if stamp is not None and demand_value is not None and demand_value > 0:
+            source_counts[str(row.get("source") or "unknown")] += 1
     empty["historyCoverage"] = {
         "uniqueHourlySamples": len(valid_stamps),
+        "firstTime": stamp_text(earliest),
+        "lastTime": stamp_text(latest),
         "spanHours": span_hours,
         "spanDays": round(span_hours / 24.0, 2),
+        "sourceCounts": dict(sorted(source_counts.items())),
         "overallCoveragePercent": round(overall_coverage * 100, 2),
         "recent14dSamples": recent_samples,
         "recent14dCoveragePercent": round(recent_coverage * 100, 2),
@@ -2392,7 +2401,10 @@ def forecast_area(area: str, samples: list[dict], weather_history: dict[datetime
             f"時系列検証で最良の単独候補へ切り替えています（{horizon_text}）"
         )
     return {
-        "area": area, "status": "ok", "lastActualTime": samples[-1]["time"],
+        "area": area, "status": "ok",
+        "historyStartTime": stamp_text(min(all_stamps)),
+        "historyEndTime": stamp_text(max(all_stamps)),
+        "lastActualTime": samples[-1]["time"],
         "lastActualDemand": samples[-1]["demand"],
         "history": [{"time": row["time"], "demand": row["demand"]} for row in samples[-48:]],
         "historyDays": history_days, "historyHours": len(samples), "weatherHistoryDays": weather_days,
@@ -2442,7 +2454,9 @@ def build_forecast(demand: dict[str, list[dict]], weather_maps: dict[str, dict[d
         "forecastEnd": all_forecasts[-1]["time"] if all_forecasts else None,
         "horizonHours": FORECAST_HOURS, "areas": outputs,
         "areaStatus": [{"area": row["area"], "status": row["status"], "historyDays": row["historyDays"],
-                        "historyHours": row["historyHours"], "weatherCalibrated": row["weatherCalibrated"],
+                        "historyHours": row["historyHours"], "historyStartTime": row.get("historyStartTime"),
+                        "historyEndTime": row.get("historyEndTime"),
+                        "weatherCalibrated": row["weatherCalibrated"],
                         "forecastHours": row["forecastHours"], "warning": row["warning"]} for row in outputs],
         "national": national,
         "summary": {
@@ -2455,7 +2469,7 @@ def build_forecast(demand: dict[str, list[dict]], weather_maps: dict[str, dict[d
             "historyWeatherUpdatedAt": weather_meta.get("updatedAt"), "demandHistoryRetentionDays": DEMAND_RETENTION_DAYS,
             "demandHistorySources": {
                 source: sum(1 for rows in demand.values() for row in rows if row.get("source") == source)
-                for source in ("OCCTO", "TSO/current archive", "raw fallback")
+                for source in ("OCCTO", "TSO/current archive", "TSO official native archive", "raw fallback")
             },
         },
         "model": {
