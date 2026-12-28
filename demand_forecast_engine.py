@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import gzip
+import hashlib
 import json
 import math
 import statistics
@@ -1919,9 +1920,69 @@ def backtest_weather_map(weather_history: dict[datetime, dict[str, float]],
     return combined, source, vintage_hours
 
 
+def validation_input_fingerprint(
+    area: str,
+    samples: list[dict],
+    weather_history: dict[datetime, dict[str, float]],
+    weather_vintages: dict[str, list[dict]] | None,
+) -> str:
+    """Hash only information that can affect rolling-origin folds.
+
+    The latest fold origin is three days before the latest actual date. New
+    intraday readings after midnight therefore do not alter historical folds;
+    source changes to any earlier demand, weather, or as-issued forecast do.
+    """
+    valid_stamps = [
+        stamp for row in samples
+        if (stamp := parse_dt(row.get("time"))) is not None
+    ]
+    digest = hashlib.sha256()
+    digest.update(area.encode("utf-8"))
+    if not valid_stamps:
+        return digest.hexdigest()
+    earliest = min(valid_stamps)
+    latest = max(valid_stamps)
+    latest_day = latest.replace(hour=0, minute=0, second=0, microsecond=0)
+    latest_fold_origin = latest_day - timedelta(hours=72)
+    digest.update(f"|{stamp_text(earliest)}|{stamp_text(latest)}|{stamp_text(latest_day)}".encode())
+
+    for row in samples:
+        stamp = parse_dt(row.get("time"))
+        value = finite(row.get("demand"))
+        if stamp is None or value is None or stamp >= latest_day:
+            continue
+        digest.update(f"D|{stamp_text(stamp)}|{value:.6f}\n".encode("utf-8"))
+
+    for stamp, values in sorted(weather_history.items()):
+        if stamp >= latest_fold_origin:
+            continue
+        normalized = {
+            key: round(float(value), 5)
+            for key, raw in values.items()
+            if key in WEATHER_FIELDS and (value := finite(raw)) is not None
+        }
+        digest.update(
+            ("W|" + stamp_text(stamp) + "|" +
+             json.dumps(normalized, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
+        )
+
+    for snapshot in (weather_vintages or {}).get(area, []):
+        if not isinstance(snapshot, dict):
+            continue
+        issued_at = parse_dt(snapshot.get("issuedAt"))
+        if issued_at is None or issued_at > latest_fold_origin:
+            continue
+        digest.update(
+            ("V|" + json.dumps(snapshot, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n")
+            .encode("utf-8")
+        )
+    return digest.hexdigest()
+
+
 def forecast_area(area: str, samples: list[dict], weather_history: dict[datetime, dict[str, float]],
                   weather_payload: dict, now: datetime,
-                  weather_vintages: dict[str, list[dict]] | None = None) -> dict:
+                  weather_vintages: dict[str, list[dict]] | None = None,
+                  previous_area: dict | None = None) -> dict:
     if not samples:
         return {"area": area, "status": "partial", "history": [], "historyDays": 0,
                 "historyHours": 0, "forecasts": [], "forecastHours": 0, "confidence": "low",
@@ -1929,7 +1990,20 @@ def forecast_area(area: str, samples: list[dict], weather_history: dict[datetime
     all_stamps = [parse_dt(row["time"]) for row in samples if parse_dt(row.get("time")) is not None]
     min_date, max_date = min(all_stamps).date(), max(all_stamps).date()
     holidays = holiday_calendar(min_date - timedelta(days=3), max_date + timedelta(days=5))
-    validation = rolling_backtest(samples, weather_history, now, area=area, weather_vintages=weather_vintages)
+    validation_fingerprint = validation_input_fingerprint(area, samples, weather_history, weather_vintages)
+    previous_validation = previous_area.get("validation") if isinstance(previous_area, dict) else None
+    validation_cache_hit = bool(
+        isinstance(previous_validation, dict)
+        and previous_validation.get("status") == "validated"
+        and previous_validation.get("validationFingerprint") == validation_fingerprint
+    )
+    if validation_cache_hit:
+        validation = dict(previous_validation)
+    else:
+        validation = rolling_backtest(
+            samples, weather_history, now, area=area, weather_vintages=weather_vintages
+        )
+        validation["validationFingerprint"] = validation_fingerprint
     weights = validation.get("ensembleWeights") or dict(NEUTRAL_WEIGHTS)
     weights_by_horizon = validation.get("weightsByHorizon") or {}
     calendar_model, ridge_model, haida_model, lightgbm_model, demand_map = fit_candidates(
@@ -2093,7 +2167,8 @@ def forecast_area(area: str, samples: list[dict], weather_history: dict[datetime
         "weatherTrainingSamples": weather_training,
         "weatherCalibrated": bool(ridge_model is not None and weather_training >= ridge_model.get("minimumSamples", 240)),
         "heatingSensitivity": None, "coolingSensitivity": None, "trendAdjustmentPercent": 0.0,
-        "validation": validation, "confidence": confidence, "modelWeights": weights,
+        "validation": validation, "validationCacheHit": validation_cache_hit,
+        "confidence": confidence, "modelWeights": weights,
         "bestModel": validation.get("bestModel"), "modelWeightsByHorizon": weights_by_horizon,
         "haidaTrendForm": haida_model.get("trendForm"),
         "haidaSelectionMetrics": haida_model.get("selectionMetrics", {}),
@@ -2109,10 +2184,19 @@ def forecast_area(area: str, samples: list[dict], weather_history: dict[datetime
 
 def build_forecast(demand: dict[str, list[dict]], weather_maps: dict[str, dict[datetime, dict[str, float]]],
                    weather_payload: dict, weather_meta: dict, now: datetime,
-                   weather_vintages: dict[str, list[dict]] | None = None) -> dict:
+                   weather_vintages: dict[str, list[dict]] | None = None,
+                   previous_forecast: dict | None = None) -> dict:
     outputs, national_by_time = [], defaultdict(list)
+    previous_areas = {
+        row.get("area"): row
+        for row in (previous_forecast or {}).get("areas", [])
+        if isinstance(row, dict) and row.get("area") in AREAS
+    }
     for area in AREAS:
-        output = forecast_area(area, demand.get(area, []), weather_maps.get(area, {}), weather_payload, now, weather_vintages)
+        output = forecast_area(
+            area, demand.get(area, []), weather_maps.get(area, {}), weather_payload,
+            now, weather_vintages, previous_areas.get(area)
+        )
         outputs.append(output)
         for row in output.get("forecasts", []):
             national_by_time[row["time"]].append(row["predictedDemand"])
@@ -2131,6 +2215,7 @@ def build_forecast(demand: dict[str, list[dict]], weather_maps: dict[str, dict[d
         "summary": {
             "areaCount": len(outputs), "availableAreaCount": sum(row["forecastHours"] == FORECAST_HOURS for row in outputs),
             "weatherCalibratedAreaCount": sum(row["weatherCalibrated"] for row in outputs),
+            "validationCacheHitAreaCount": sum(bool(row.get("validationCacheHit")) for row in outputs),
             "totalForecastPoints": len(all_forecasts), "nationalForecastPoints": len(national),
             "historyWeatherSource": weather_meta.get("source"),
             "historyWeatherRange": {"start": weather_meta.get("rangeStart"), "end": weather_meta.get("rangeEnd")},
@@ -2269,6 +2354,19 @@ def self_test() -> None:
     assert all(len(predictions[name]) == 72 for name in MODEL_NAMES)
     validation = rolling_backtest(samples, weather, now)
     assert validation["status"] == "validated" and validation["folds"] >= 3
+    fingerprint = validation_input_fingerprint("東京", samples, weather, {})
+    assert fingerprint == validation_input_fingerprint("東京", samples, weather, {})
+    intraday_only = samples + [{
+        "time": stamp_text(now.replace(hour=0, minute=0) + timedelta(hours=1)),
+        "date": now.date().isoformat(), "demand": 999999.0,
+    }]
+    assert fingerprint == validation_input_fingerprint("東京", intraday_only, weather, {})
+    historical_change = [dict(row) for row in samples]
+    historical_change[10]["demand"] += 1.0
+    assert fingerprint != validation_input_fingerprint("東京", historical_change, weather, {})
+    changed_weather = dict(weather)
+    changed_weather[start] = {**weather[start], "temperature_2m": 999.0}
+    assert fingerprint != validation_input_fingerprint("東京", samples, changed_weather, {})
     assert validation["samples"] > 0 and validation["mape"] is not None
     assert validation["wape"] is not None and validation["bias"] is not None
     assert set(validation["ensembleWeights"]) == set(MODEL_NAMES)
@@ -2417,7 +2515,13 @@ def main() -> int:
     weather_vintages = load_weather_forecast_vintages(now)
     if archived_vintages:
         print(f"[OK] weather forecast vintages archived: {archived_vintages} area snapshots")
-    forecast = build_forecast(demand, weather_maps, weather_payload, weather_meta, now, weather_vintages)
+    previous_forecast = safe_json(ROOT / "demand_forecast.json", {})
+    if not isinstance(previous_forecast, dict):
+        previous_forecast = {}
+    forecast = build_forecast(
+        demand, weather_maps, weather_payload, weather_meta, now,
+        weather_vintages, previous_forecast
+    )
     if weather_error:
         forecast["weatherHistoryWarning"] = weather_error
         print(f"[WARN] weather history: {weather_error}")
