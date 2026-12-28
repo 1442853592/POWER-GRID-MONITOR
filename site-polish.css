@@ -335,3 +335,338 @@ body[data-pgm-theme] footer{
     transition-duration:.01ms!important;
   }
 }
+
+
+/* PGM_WIDE_RESERVE_TIMELINE_UI_20261228
+   Clear date controls, midnight-first guidance and a legible swipeable timeline. */
+#wide-reserve #occtoReservePanel{
+  padding:clamp(12px,1.5vw,20px);
+  border:1px solid var(--line,#263b52);
+  border-radius:16px;
+  background:linear-gradient(160deg,rgba(18,38,57,.96),rgba(9,23,38,.98));
+  box-shadow:0 12px 30px rgba(0,0,0,.16);
+}
+#wide-reserve #occtoPlanSwitcher{
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:8px;
+  margin:4px 0 14px!important;
+  padding:10px 12px;
+  border:1px solid rgba(145,189,156,.22);
+  border-radius:12px;
+  background:rgba(7,19,32,.62);
+}
+#wide-reserve #occtoPlanSwitcher>.small:first-child{
+  color:var(--muted,#8da3ba);
+  font-size:11px;
+  font-weight:750;
+  letter-spacing:.04em;
+}
+#wide-reserve #occtoPlanSwitcher .occto-day-button{
+  min-height:38px;
+  min-width:104px;
+  padding:8px 14px;
+  border-radius:9px;
+  font-weight:750;
+  transition:background .16s ease,border-color .16s ease,transform .16s ease;
+}
+#wide-reserve #occtoPlanSwitcher .occto-day-button[aria-pressed="true"]{
+  border-color:var(--cyan,#91bd9c);
+  background:linear-gradient(135deg,rgba(65,128,105,.34),rgba(30,72,67,.48));
+  box-shadow:inset 0 0 0 1px rgba(145,189,156,.12);
+}
+#wide-reserve #occtoPlanSwitcher #occtoModeHint{
+  flex:1 1 260px;
+  min-width:180px;
+  line-height:1.5;
+  color:var(--muted,#8da3ba);
+}
+#wide-reserve .occto-history-panel{
+  margin-top:14px;
+  padding:clamp(12px,1.35vw,18px);
+  border:1px solid var(--line,#263b52);
+  border-radius:15px;
+  background:linear-gradient(155deg,rgba(18,36,54,.92),rgba(10,24,39,.94));
+  box-shadow:0 8px 22px rgba(0,0,0,.13);
+}
+#wide-reserve .occto-section-heading{
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap:12px;
+  padding-bottom:11px;
+  margin-bottom:12px;
+  border-bottom:1px solid rgba(130,165,190,.16);
+}
+#wide-reserve .occto-section-heading h2{
+  margin:3px 0 4px;
+  font-size:clamp(15px,1.35vw,18px);
+  line-height:1.35;
+  letter-spacing:.01em;
+}
+#wide-reserve .occto-section-heading p{
+  margin:0;
+  max-width:760px;
+  color:var(--muted,#8da3ba);
+  font-size:12px;
+  line-height:1.55;
+}
+#wide-reserve .occto-kicker{
+  color:var(--cyan,#91bd9c);
+  font-size:9px;
+  font-weight:850;
+  letter-spacing:.14em;
+}
+#wide-reserve .occto-live-mark{
+  flex:0 0 auto;
+  display:inline-flex;
+  align-items:center;
+  min-height:27px;
+  padding:5px 9px;
+  border:1px solid rgba(145,189,156,.25);
+  border-radius:999px;
+  background:rgba(24,65,55,.28);
+  color:#b9e7c8;
+  font-size:9px;
+  font-weight:800;
+  letter-spacing:.08em;
+  white-space:nowrap;
+}
+#wide-reserve .occto-toolbar{
+  display:grid;
+  grid-template-columns:minmax(170px,1fr) auto auto;
+  align-items:end;
+  gap:10px;
+  margin:0 0 12px;
+  padding:11px;
+  border:1px solid rgba(130,165,190,.16);
+  border-radius:12px;
+  background:rgba(5,17,29,.48);
+}
+#wide-reserve .occto-date-control{
+  display:grid;
+  gap:5px;
+  min-width:0;
+}
+#wide-reserve .occto-date-control label{
+  color:var(--muted,#8da3ba);
+  font-size:10px;
+  font-weight:750;
+  letter-spacing:.04em;
+}
+#wide-reserve #occtoHistoryDate{
+  width:100%;
+  min-width:0;
+  min-height:38px;
+  padding:7px 10px;
+  border:1px solid rgba(130,165,190,.3);
+  border-radius:8px;
+  background:rgba(15,34,52,.92);
+  color:var(--text,#e7f0fa);
+  color-scheme:dark;
+  font-size:12px;
+  font-variant-numeric:tabular-nums;
+}
+#wide-reserve .occto-date-buttons{
+  display:flex;
+  flex-wrap:wrap;
+  gap:6px;
+  align-items:center;
+}
+#wide-reserve .occto-date-buttons .btn{
+  min-height:38px;
+  min-width:68px;
+  padding:7px 10px;
+  border-radius:8px;
+  font-size:11px;
+  font-weight:750;
+}
+#wide-reserve .occto-target-status{
+  justify-self:end;
+  align-self:center;
+  min-height:30px;
+  display:inline-flex;
+  align-items:center;
+  padding:6px 9px;
+  border-radius:8px;
+  font-size:10px;
+  font-weight:750;
+  white-space:normal;
+  text-align:center;
+}
+#wide-reserve #occtoArchiveRange{
+  grid-column:1/-1;
+  padding-top:8px;
+  border-top:1px solid rgba(130,165,190,.12);
+  color:var(--muted,#8da3ba);
+  font-size:10px;
+}
+#wide-reserve .occto-table-guide{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:6px;
+  margin:0 0 8px;
+  color:var(--muted,#8da3ba);
+  font-size:10px;
+  line-height:1.45;
+}
+#wide-reserve .occto-table-guide>span{
+  display:inline-flex;
+  align-items:center;
+  gap:4px;
+  min-height:26px;
+  padding:4px 8px;
+  border:1px solid rgba(130,165,190,.14);
+  border-radius:7px;
+  background:rgba(8,22,36,.52);
+}
+#wide-reserve .occto-table-guide .occto-guide-start{
+  border-color:rgba(145,189,156,.3);
+  background:rgba(30,76,57,.25);
+  color:#c5ebd0;
+  font-weight:750;
+}
+#wide-reserve .occto-guide-start b{
+  font-size:11px;
+  font-variant-numeric:tabular-nums;
+}
+#wide-reserve .occto-table-summary{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:6px 12px;
+  margin:0 0 8px;
+  color:var(--muted,#8da3ba);
+  font-size:10px;
+  line-height:1.45;
+}
+#wide-reserve .occto-scroll-shell{
+  position:relative;
+  width:100%;
+  max-width:100%;
+  overflow-x:auto!important;
+  overflow-y:hidden;
+  border:1px solid rgba(130,165,190,.2);
+  border-radius:10px;
+  background:rgba(5,16,28,.6);
+  overscroll-behavior-x:contain;
+  -webkit-overflow-scrolling:touch;
+  scrollbar-width:thin;
+  scrollbar-color:rgba(145,189,156,.65) rgba(130,165,190,.12);
+  touch-action:pan-x pan-y;
+}
+#wide-reserve .occto-scroll-shell>.occto-history{
+  width:max-content!important;
+  min-width:100%;
+  max-width:none!important;
+  border-collapse:separate;
+  border-spacing:0;
+  white-space:nowrap;
+}
+#wide-reserve .occto-history th,
+#wide-reserve .occto-history td{
+  min-width:76px;
+  padding:9px 8px;
+  border-right:1px solid rgba(130,165,190,.1);
+  border-bottom:1px solid rgba(130,165,190,.12);
+  font-size:12px;
+  font-variant-numeric:tabular-nums;
+  text-align:center;
+}
+#wide-reserve .occto-history thead th{
+  position:sticky;
+  top:0;
+  z-index:2;
+  min-height:36px;
+  background:#172d42;
+  color:#d9e8f4;
+  font-size:10px;
+  font-weight:800;
+}
+#wide-reserve .occto-history th:first-child,
+#wide-reserve .occto-history td:first-child{
+  position:sticky;
+  left:0;
+  z-index:3;
+  min-width:104px;
+  width:104px;
+  background:#12283c;
+  text-align:left;
+  box-shadow:5px 0 9px rgba(0,0,0,.16);
+}
+#wide-reserve .occto-history thead th:first-child{
+  z-index:5;
+  background:#1b354c;
+}
+#wide-reserve .occto-history tbody tr:nth-child(even) td:not(.is-current){
+  background:rgba(20,42,62,.7);
+}
+#wide-reserve .occto-history tbody tr:hover td:not(:first-child){
+  background-color:rgba(70,112,120,.18);
+}
+#wide-reserve .occto-history td b{
+  font-size:12px;
+  font-weight:800;
+  font-variant-numeric:tabular-nums;
+}
+#wide-reserve .occto-history .is-current{
+  background:rgba(42,125,125,.25)!important;
+  box-shadow:inset 0 0 0 1px rgba(95,216,224,.62);
+}
+#wide-reserve .occto-history .is-past{opacity:.48}
+#wide-reserve .occto-scroll-shell::-webkit-scrollbar{height:9px}
+#wide-reserve .occto-scroll-shell::-webkit-scrollbar-track{
+  border-radius:999px;
+  background:rgba(130,165,190,.1);
+}
+#wide-reserve .occto-scroll-shell::-webkit-scrollbar-thumb{
+  border:2px solid transparent;
+  border-radius:999px;
+  background:rgba(145,189,156,.62);
+  background-clip:padding-box;
+}
+#wide-reserve .occto-scroll-shell:focus-visible{
+  outline:2px solid var(--cyan,#91bd9c);
+  outline-offset:2px;
+}
+@media(max-width:760px){
+  #wide-reserve #occtoReservePanel{padding:10px;border-radius:13px}
+  #wide-reserve #occtoPlanSwitcher{gap:6px;padding:9px;margin-bottom:10px!important}
+  #wide-reserve #occtoPlanSwitcher .occto-day-button{flex:1 1 120px;min-width:0}
+  #wide-reserve #occtoPlanSwitcher #occtoModeHint{flex:1 1 100%;min-width:0}
+  #wide-reserve .occto-history-panel{padding:10px;margin-top:10px;border-radius:12px}
+  #wide-reserve .occto-section-heading{gap:8px;padding-bottom:9px;margin-bottom:9px}
+  #wide-reserve .occto-section-heading h2{font-size:14px}
+  #wide-reserve .occto-section-heading p{font-size:10.5px}
+  #wide-reserve .occto-live-mark{min-height:24px;padding:4px 7px;font-size:8px}
+  #wide-reserve .occto-toolbar{
+    grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);
+    gap:8px;
+    padding:9px;
+  }
+  #wide-reserve .occto-date-buttons{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+  #wide-reserve .occto-date-buttons .btn{min-width:0;padding:7px 5px;font-size:10px}
+  #wide-reserve .occto-target-status{grid-column:1/-1;justify-self:stretch;min-height:28px}
+  #wide-reserve #occtoArchiveRange{font-size:9.5px}
+  #wide-reserve .occto-table-guide{gap:5px}
+  #wide-reserve .occto-table-guide>span{min-height:24px;padding:4px 6px;font-size:9px}
+  #wide-reserve .occto-table-summary{font-size:9.5px}
+  #wide-reserve .occto-history th,
+  #wide-reserve .occto-history td{min-width:66px;padding:8px 6px;font-size:11px}
+  #wide-reserve .occto-history th:first-child,
+  #wide-reserve .occto-history td:first-child{
+    min-width:88px;
+    width:88px;
+  }
+  #wide-reserve .occto-history td b{font-size:11px}
+}
+@media(max-width:420px){
+  #wide-reserve .occto-toolbar{grid-template-columns:minmax(0,1fr)}
+  #wide-reserve .occto-date-buttons{grid-template-columns:repeat(3,minmax(0,1fr))}
+  #wide-reserve .occto-date-buttons .btn{min-height:36px}
+  #wide-reserve .occto-section-heading{align-items:center}
+  #wide-reserve .occto-section-heading p{max-width:100%}
+}
