@@ -120,6 +120,7 @@ class DashboardBrowserSmoke(unittest.TestCase):
             timeout=30000,
         )
         self.assertTrue(self.page.locator("#dfPlanAuditAreas").is_visible())
+        self.assertIn("異常値除外", self.page.locator("#dfPlanAuditSummary").text_content())
         self.assertIn("02", self.page.locator("#dfPlanAuditNote").text_content())
         self.assertNotIn("NaN", self.page.locator("#dfPlanAuditSummary").text_content())
 

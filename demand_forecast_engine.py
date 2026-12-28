@@ -170,6 +170,20 @@ def load_demand_series(now: datetime) -> dict[str, list[dict]]:
     raw_cutoff = max(cutoff, now_naive - timedelta(days=45))
     upper = now_naive + timedelta(hours=2)
     found: dict[str, dict[datetime, dict]] = {area: {} for area in AREAS}
+    quarantined_hours: dict[str, set[datetime]] = {area: set() for area in AREAS}
+    official_hourly_keys: set[tuple[str, datetime]] = set()
+
+    native_dir = ROOT / "official_demand_history"
+    for path in sorted(native_dir.glob("*.json.gz")):
+        payload = gzip_json(path, {})
+        rows = payload.get("records", []) if isinstance(payload, dict) else []
+        for row in rows if isinstance(rows, list) else []:
+            if not isinstance(row, dict) or row.get("qualityStatus") != "quarantined":
+                continue
+            area = row.get("area")
+            stamp = parse_dt(row.get("ts"))
+            if area in quarantined_hours and stamp is not None and cutoff <= stamp <= upper:
+                quarantined_hours[area].add(stamp.replace(minute=0, second=0, microsecond=0))
 
     def load_archive(directory: Path, source: str, *, overwrite: bool) -> None:
         for path in sorted(directory.glob("*.json.gz")):
@@ -182,6 +196,8 @@ def load_demand_series(now: datetime) -> dict[str, list[dict]]:
                 demand = finite(row.get("demand"))
                 if not stamp or not (cutoff <= stamp <= upper) or demand is None or demand <= 0:
                     continue
+                if row.get("area") == "北海道" and demand > 1000:
+                    continue
                 stamp = stamp.replace(minute=0, second=0, microsecond=0)
                 item = {
                     "time": stamp_text(stamp), "date": stamp.date().isoformat(),
@@ -191,6 +207,8 @@ def load_demand_series(now: datetime) -> dict[str, list[dict]]:
                     found[row["area"]][stamp] = item
                 else:
                     found[row["area"]].setdefault(stamp, item)
+                if source == "TSO official native archive":
+                    official_hourly_keys.add((row["area"], stamp))
 
     load_archive(ROOT / "occto_demand_history", "OCCTO", overwrite=False)
     load_archive(ROOT / "demand_history", "TSO/current archive", overwrite=True)
@@ -202,6 +220,13 @@ def load_demand_series(now: datetime) -> dict[str, list[dict]]:
         "TSO official native archive",
         overwrite=True,
     )
+    # A quarantined native hour is a tombstone for stale, lower-resolution
+    # derived values. Keep a replacement only when enough clean native rows
+    # produced a validated official hourly value.
+    for area, stamps in quarantined_hours.items():
+        for stamp in stamps:
+            if (area, stamp) not in official_hourly_keys:
+                found[area].pop(stamp, None)
 
     # Re-aggregate the newest raw TSO records after the monthly archives.
     # These are the source observations used by the dashboard and are a safer
@@ -217,6 +242,8 @@ def load_demand_series(now: datetime) -> dict[str, list[dict]]:
             stamp = parse_dt(row.get("ts"))
             demand = finite(row.get("demand"))
             if stamp is None or not (raw_cutoff <= stamp <= upper) or demand is None or demand <= 0:
+                continue
+            if row.get("area") == "北海道" and demand > 1000:
                 continue
 
             interval = row.get("nativeIntervalMinutes")
@@ -2704,6 +2731,15 @@ def self_test() -> None:
                     {"area": "東京", "time": "2020-01-01T02:00", "demand": 112.0},
                 ]
             })
+            native_dir = ROOT / "official_demand_history"
+            native_dir.mkdir(parents=True, exist_ok=True)
+            write_gzip_json(native_dir / "202612.json.gz", {
+                "records": [{
+                    "area": "北海道", "ts": "2026-12-28 19:00", "demand": 5107.0,
+                    "recordKind": "actual", "qualityStatus": "quarantined",
+                    "qualityReason": "hokkaido_actual_exceeds_1000_man_kw",
+                }]
+            })
             write_gzip_json(occto_dir / "202001.json.gz", {
                 "records": [
                     {"area": "東京", "time": "2020-01-01T00:00", "demand": 100.0},
@@ -2723,6 +2759,7 @@ def self_test() -> None:
             })
             write_gzip_json(current_dir / "202612.json.gz", {
                 "records": [
+                    {"area": "北海道", "time": "2026-12-28T19:00", "demand": 5107.0},
                     {"area": "北海道", "time": "2026-12-28T20:00", "demand": 1099.0},
                     {"area": "北海道", "time": "2026-12-28T21:00", "demand": 1090.0},
                     {"area": "北海道", "time": "2026-12-28T22:00", "demand": 1070.0},
@@ -2758,6 +2795,7 @@ def self_test() -> None:
             assert tokyo["2020-01-01T01:00"]["source"] == "OCCTO"
             assert tokyo["2020-01-01T02:00"]["demand"] == 112.0
             assert tokyo["2020-01-01T02:00"]["source"] == "TSO official native archive"
+            assert "2026-12-28T19:00" not in hokkaido
             assert hokkaido["2026-12-28T20:00"]["demand"] == 445.5
             assert hokkaido["2026-12-28T20:00"]["source"] == "TSO raw high-resolution archive"
             assert hokkaido["2026-12-28T21:00"]["demand"] == 435.5

@@ -80,6 +80,19 @@ def normalize_native_row(row: dict) -> bool:
     """Normalize provider-specific legacy interval and unit metadata."""
     source = str(row.get("source") or "")
     changed = False
+    hokkaido_demand = finite(row.get("demand"))
+    if (
+        row.get("area") == "北海道"
+        and hokkaido_demand is not None
+        and hokkaido_demand > 1000
+        and row.get("qualityStatus") != "quarantined"
+    ):
+        # Hokkaido area demand cannot plausibly reach 1,000 万kW.
+        # Retain the original source row, but make it ineligible for learning
+        # and exclude it from coverage metrics.
+        row["qualityStatus"] = "quarantined"
+        row["qualityReason"] = "hokkaido_actual_exceeds_1000_man_kw"
+        changed = True
     if (
         row.get("area") == "九州"
         and "/kouhyo/imbalance/22110_TSO9_0_" in source
@@ -1101,6 +1114,8 @@ def build_hourly_records(native_records: list[dict]) -> dict[str, list[dict]]:
             continue
         if interval not in (5, 30, 60) or len(stamp_text) != 16:
             continue
+        if row.get("qualityStatus") == "quarantined":
+            continue
         key = (area, stamp_text)
         previous = best.get(key)
         if previous is None or interval < int(previous["nativeIntervalMinutes"]) or (
@@ -1166,23 +1181,18 @@ def rebuild_model_history(now_text: str) -> tuple[int, int]:
                 write_gzip_atomic(path, payload)
             all_native.extend(normalized)
     incoming = build_hourly_records(all_native)
+    # The native official archive is the source of truth. Rebuild rather than
+    # merge each month so quarantined/corrected native rows cannot persist as
+    # stale hourly values in the model archive.
     written_months = total_rows = 0
+    for stale_path in MODEL_DIR.glob("*.json.gz"):
+        if stale_path.stem not in incoming:
+            stale_path.unlink(missing_ok=True)
     for month, new_rows in incoming.items():
         path = MODEL_DIR / f"{month}.json.gz"
         old_payload = load_gzip_json(path, {}) if path.exists() else {}
         old_rows = old_payload.get("records", []) if isinstance(old_payload, dict) else []
-        merged = {}
-        for row in old_rows if isinstance(old_rows, list) else []:
-            if not isinstance(row, dict):
-                continue
-            area = row.get("area")
-            stamp = str(row.get("time") or "")
-            demand = finite(row.get("demand"))
-            if area in AREAS and len(stamp) >= 16 and demand is not None and demand > 0:
-                merged[(area, stamp[:16])] = dict(row)
-        for row in new_rows:
-            merged[(row["area"], row["time"])] = row
-        ordered = sorted(merged.values(), key=lambda row: (row["time"], row["area"]))
+        ordered = sorted(new_rows, key=lambda row: (row["time"], row["area"]))
         payload = {
             "schemaVersion": 1, "month": month, "updatedAt": now_text,
             "unit": "万kW", "records": ordered,
@@ -1195,7 +1205,8 @@ def rebuild_model_history(now_text: str) -> tuple[int, int]:
 
 def refresh_coverage(index: dict, start: date, end: date, updated_at: str) -> None:
     by_area: dict[str, dict] = {
-        area: {"dates": set(), "intervals": defaultdict(int), "rows": 0, "first": None, "last": None, "values": []}
+        area: {"dates": set(), "intervals": defaultdict(int), "rows": 0, "quarantinedRows": 0,
+               "first": None, "last": None, "values": []}
         for area in AREAS
     }
     for path in sorted(NATIVE_DIR.glob("*.json.gz")):
@@ -1212,6 +1223,9 @@ def refresh_coverage(index: dict, start: date, end: date, updated_at: str) -> No
             if not (area_start <= stamp.date() <= end):
                 continue
             item = by_area[row["area"]]
+            if row.get("qualityStatus") == "quarantined":
+                item["quarantinedRows"] += 1
+                continue
             item["rows"] += 1
             demand_value = finite(row.get("demand"))
             if demand_value is not None:
@@ -1226,6 +1240,7 @@ def refresh_coverage(index: dict, start: date, end: date, updated_at: str) -> No
         target_days = (end - area_start).days + 1
         index["areas"][area] = {
             "daysWithActuals": len(item["dates"]), "rows": item["rows"],
+            "quarantinedRows": item["quarantinedRows"],
             "firstDate": item["first"], "lastDate": item["last"],
             "intervals": dict(item["intervals"]),
             "valueMin": round(min(item["values"]), 3) if item["values"] else None,
@@ -1545,6 +1560,16 @@ def self_test() -> None:
     mixed_hour = build_hourly_records(mixed)["202504"][0]
     assert mixed_hour["demand"] == 100.0 and mixed_hour["coverageMinutes"] == 60
 
+    suspicious = {
+        "area": "北海道", "ts": "2025-04-02 10:00", "demand": 5107.0,
+        "nativeIntervalMinutes": 5, "measurementInterval": "5分値",
+        "recordKind": "actual", "source": "self-test",
+    }
+    assert normalize_native_row(suspicious)
+    assert suspicious["qualityStatus"] == "quarantined"
+    assert build_hourly_records([suspicious]) == {}
+    assert normalize_native_row({"area": "北海道", "demand": 510.7}) is False
+
     # Verify that derived hourly rows are written into the isolated official tree.
     original_native_dir, original_model_dir = NATIVE_DIR, MODEL_DIR
     try:
@@ -1555,13 +1580,20 @@ def self_test() -> None:
             NATIVE_DIR.mkdir(parents=True, exist_ok=True)
             write_gzip_atomic(NATIVE_DIR / "202504.json.gz", {
                 "schemaVersion": 1, "month": "202504", "unit": "万kW",
-                "records": samples,
+                "records": samples + [dict(suspicious)],
             })
             months_written, rows_written = rebuild_model_history("2025-04-02T00:00:00+09:00")
             assert months_written == 1 and rows_written == 2
             model_payload = load_gzip_json(MODEL_DIR / "202504.json.gz", {})
             assert len(model_payload.get("records", [])) == 2
             assert model_payload["records"][0]["coverageMinutes"] == 60
+            native_payload = load_gzip_json(NATIVE_DIR / "202504.json.gz", {})
+            flagged = [row for row in native_payload["records"] if row.get("qualityStatus") == "quarantined"]
+            assert len(flagged) == 1 and flagged[0]["demand"] == 5107.0
+            coverage_index = {"areas": {}}
+            refresh_coverage(coverage_index, date(2025, 4, 1), date(2025, 4, 2), "2025-04-02T00:00+09:00")
+            assert coverage_index["areas"]["北海道"]["rows"] == 0
+            assert coverage_index["areas"]["北海道"]["quarantinedRows"] == 1
     finally:
         NATIVE_DIR, MODEL_DIR = original_native_dir, original_model_dir
 

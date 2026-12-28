@@ -395,6 +395,7 @@ def load_official_history_coverage(root: Path) -> dict:
                 "lastDate": item.get("lastDate"),
                 "targetDays": int(item.get("targetDays") or 0),
                 "coveragePercent": finite(item.get("coveragePercent")),
+                "quarantinedRows": int(item.get("quarantinedRows") or 0),
                 "intervals": item.get("intervals") if isinstance(item.get("intervals"), dict) else {},
                 "valueMin": finite(item.get("valueMin")),
                 "valueMedian": finite(item.get("valueMedian")),
