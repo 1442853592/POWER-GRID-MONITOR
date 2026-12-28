@@ -2359,10 +2359,13 @@ def self_test() -> None:
     assert validation["status"] == "validated" and validation["folds"] >= 3
     fingerprint = validation_input_fingerprint("東京", samples, weather, {})
     assert fingerprint == validation_input_fingerprint("東京", samples, weather, {})
-    intraday_only = samples + [{
-        "time": stamp_text(now.replace(hour=0, minute=0) + timedelta(hours=1)),
-        "date": now.date().isoformat(), "demand": 999999.0,
-    }]
+    latest_sample_stamp = max(parse_dt(row["time"]) for row in samples)
+    intraday_only = [dict(row) for row in samples if parse_dt(row["time"]) != latest_sample_stamp]
+    intraday_only.append({
+        "time": stamp_text(latest_sample_stamp),
+        "date": latest_sample_stamp.date().isoformat(),
+        "demand": float(samples[-1]["demand"]) + 999999.0,
+    })
     assert fingerprint == validation_input_fingerprint("東京", intraday_only, weather, {})
     historical_change = [dict(row) for row in samples]
     historical_change[10]["demand"] += 1.0
