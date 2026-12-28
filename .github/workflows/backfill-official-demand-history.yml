@@ -51,7 +51,7 @@ jobs:
       TZ: Asia/Tokyo
       START_DATE: ${{ github.event.inputs.start_date || '2025-04-01' }}
       END_DATE: ${{ github.event.inputs.end_date || '' }}
-      MAX_DAYS: ${{ github.event.inputs.max_days || '120' }}
+      MAX_DAYS: ${{ github.event.inputs.max_days || '21' }}
       FORCE_REFRESH: ${{ github.event.inputs.force_refresh || 'false' }}
 
     steps:
