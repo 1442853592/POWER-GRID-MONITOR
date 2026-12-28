@@ -440,7 +440,7 @@
       if (!body) return;
       body.replaceChildren();
       const row = document.createElement('tr'), cell = document.createElement('td');
-      cell.colSpan = body === areaBody ? 5 : 7;
+      cell.colSpan = body === areaBody ? 6 : 8;
       cell.textContent = failed ? '比較履歴を読み込めません。再読み込み後も続く場合は取得エラーを確認してください。' :
         '比較対象となる予測・実績データはまだありません。';
       row.appendChild(cell); body.appendChild(row);
@@ -453,8 +453,19 @@
     const summaryNode = $('dfCompareSummary'), statusNode = $('dfCompareStatus');
     if (!areaBody || !detailBody || !summaryNode) return;
     if (!payload || !Array.isArray(payload.areas)) {
-      const waiting = '保存済み予測の対象時刻を迎え、公式実績が公表されると比較日が自動で追加されます。初回は約24時間先の予測から始まり、約48時間先・72時間先の予測はそれぞれ2日後・3日後以降に順次追加されます。';
+      const archive = state.compareIndex?.archiveStatus || {};
+      const snapshots = Number(archive.snapshotCount || 0);
+      const archivedAreas = Number(archive.areasWithSnapshots || 0);
+      const archiveLine = snapshots > 0
+        ? '保存済み予測版 ' + number(snapshots, 0) + '回・' + archivedAreas + '/9エリア' +
+          (archive.firstIssuedAt ? ' · 保存開始 ' + stampLabel(archive.firstIssuedAt) : '') +
+          (archive.latestIssuedAt ? ' · 最新 ' + stampLabel(archive.latestIssuedAt) : '') + '。'
+        : '予測版を保存中です。';
+      const waiting = archiveLine + ' 実績が公表されると、同じ時刻の実績と保存済み予測を照合し、約24・48・72時間前の予測別に順次比較日が追加されます。実績欠損は補間せず、カバー率として表示します。';
       setCompareEmpty(state.compareError || waiting);
+      if (!state.compareError && $('dfCompareStatus')) {
+        $('dfCompareStatus').textContent = snapshots > 0 ? '予測蓄積中 ' + number(snapshots, 0) + '版' : '予測履歴を蓄積中';
+      }
       const note = $('dfCompareNote');
       if (note && !state.compareError) {
         note.textContent = waiting + ' 比較対象は導入後に実際に保存した予測版のみです。過去に保存されていない予測値を後から再現することはありません。';
@@ -469,13 +480,15 @@
     summaryNode.replaceChildren();
     const line = document.createElement('div');
     line.className = 'df-compare-summary-line';
-    line.textContent = labels[lead] + 'に出した予測の全エリア集計 · WAPE ' + fmt(overall.wape, 2, '%') +
+    line.textContent = labels[lead] + 'に出した予測 · WAPE ' + fmt(overall.wape, 2, '%') +
       ' · MAE ' + fmt(overall.mae, 1, ' 万kW') + ' · 平均偏差 ' +
       (Number(overall.bias) > 0 ? '+' : '') + fmt(overall.bias, 1, ' 万kW') +
-      ' · 比較 ' + number(overall.samples || 0, 0) + '時間分';
+      ' · 予測幅内率 ' + fmt(overall.intervalCoveragePercent, 1, '%') +
+      ' · 実績カバー ' + fmt(overall.coveragePercent, 1, '%') +
+      ' (' + number(overall.samples || 0, 0) + '/' + number(overall.expectedSamples || 216, 0) + '時間)';
     summaryNode.appendChild(line);
     const sub = document.createElement('small');
-    sub.textContent = '差分は予測−実績。＋は過大予測、−は過小予測。WAPEは9エリアの全時間値を合算して計算します。';
+    sub.textContent = '差分は予測−実績。予測幅内率は保存時の下限〜上限に実績が入った割合、実績カバーは9エリア×24時間に対する照合済み時間の割合です。欠損時間は補間せず、予測幅が保存されていない旧データは幅内率の分母から除外します。';
     summaryNode.appendChild(sub);
     if (statusNode) statusNode.textContent = payload.date + ' · 更新 ' + stampLabel(payload.generatedAt);
     areaBody.replaceChildren();
@@ -487,7 +500,8 @@
       addCell(row, metric.wape == null ? '—' : number(metric.wape, 2) + '%', 'num');
       addCell(row, metric.mae == null ? '—' : number(metric.mae, 1), 'num');
       addCell(row, metric.bias == null ? '—' : (metric.bias > 0 ? '+' : '') + number(metric.bias, 1), 'num');
-      addCell(row, number(metric.samples || 0, 0), 'num');
+      addCell(row, metric.intervalCoveragePercent == null ? '—' : number(metric.intervalCoveragePercent, 1) + '%', 'num');
+      addCell(row, number(metric.coveragePercent || 0, 1) + '% (' + number(metric.samples || 0, 0) + '/' + number(metric.expectedSamples || 24, 0) + ')', 'num');
       areaBody.appendChild(row);
     });
     const selectedArea = payload.areas.find((item) => item.area === state.area);
@@ -507,19 +521,29 @@
       const diffClass = diff == null ? 'num' : (diff > 0 ? 'num df-compare-over' : (diff < 0 ? 'num df-compare-under' : 'num'));
       addCell(row, diff == null ? '—' : (diff > 0 ? '+' : '') + number(diff), diffClass);
       addCell(row, comparison ? (comparison.percentageError > 0 ? '+' : '') + number(comparison.percentageError, 2) + '%' : '—', 'num');
+      const lower = Number(comparison?.lowerBound), upper = Number(comparison?.upperBound);
+      const hasInterval = Number.isFinite(lower) && Number.isFinite(upper);
+      const intervalLabel = !hasInterval ? '—' :
+        number(lower, 1) + '〜' + number(upper, 1) + ' (' +
+        (comparison.intervalStatus === 'inside' ? '範囲内' :
+          comparison.intervalStatus === 'below' ? '実績<下限' :
+          comparison.intervalStatus === 'above' ? '実績>上限' : '判定なし') + ')';
+      const intervalClass = comparison?.intervalStatus === 'inside' ? 'num df-compare-in' :
+        (comparison?.intervalStatus === 'below' || comparison?.intervalStatus === 'above') ? 'num df-compare-out' : 'num';
+      addCell(row, intervalLabel, intervalClass);
       addCell(row, comparison ? stampLabel(comparison.forecastIssuedAt) : '—');
       addCell(row, comparison ? number(comparison.leadHours, 1) + 'h' : '—', 'num');
       detailBody.appendChild(row);
     });
     if (!rows.length || !matched) {
       const row = document.createElement('tr'), cell = document.createElement('td');
-      cell.colSpan = 7;
+      cell.colSpan = 8;
       cell.textContent = !rows.length ? '選択日の実績がまだ公開されていません。' :
         'このリードタイムの保存済み予測がまだありません。別の日付またはリードタイムを選択してください。';
       row.appendChild(cell); detailBody.appendChild(row);
     }
     const note = $('dfCompareNote');
-    if (note) note.textContent = '比較履歴は導入後に実際に保存した予測版だけを使用します。各対象時刻について約24・48・72時間前の発表版から最も近い値を選択し、発表時刻と先行時間を残します。以前に保存されていない予測値を後から再現したものではありません。';
+    if (note) note.textContent = '比較履歴は実際に保存した予測版だけを使用し、同一時刻の公式実績と照合します。予測幅内率は発表済み予測幅の実測カバー率で、目標90%を保証する値ではありません。実績が不足する時間帯はカバー率に反映し、過去に保存されていない予測は再現しません。';
   }
 
   async function loadComparisonDate(date, force = false) {
