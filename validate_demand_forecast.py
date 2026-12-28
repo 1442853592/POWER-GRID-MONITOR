@@ -234,6 +234,67 @@ def validate_forecast(root: Path) -> dict[str, Any]:
             and {row.get("area") for row in daily.get("areas", [])} == AREAS,
             f"比較履歴の構造または9エリアが不正です: {comparison_date}",
         )
+        # New comparison files expose sample coverage and empirical prediction
+        # interval coverage. Older retained files remain readable without them.
+        for area_row in daily.get("areas", []):
+            require(isinstance(area_row, dict), f"{comparison_date}: エリア行が不正です")
+            metrics = area_row.get("metrics", {})
+            if not isinstance(metrics, dict):
+                continue
+            for lead, metric in metrics.items():
+                if lead not in HORIZONS or not isinstance(metric, dict):
+                    continue
+                samples = metric.get("samples")
+                expected = metric.get("expectedSamples")
+                coverage = metric.get("coveragePercent")
+                require(
+                    isinstance(samples, int) and samples >= 0
+                    and isinstance(expected, int) and expected >= samples
+                    and isinstance(coverage, (int, float))
+                    and math.isfinite(coverage) and 0 <= coverage <= 100,
+                    f"{comparison_date}/{area_row.get('area')}/{lead}: 実績カバー率が不正です",
+                )
+                interval_coverage = metric.get("intervalCoveragePercent")
+                if interval_coverage is not None:
+                    require(
+                        isinstance(interval_coverage, (int, float))
+                        and math.isfinite(interval_coverage)
+                        and 0 <= interval_coverage <= 100
+                        and isinstance(metric.get("intervalSamples"), int),
+                        f"{comparison_date}/{area_row.get('area')}/{lead}: 予測幅内率が不正です",
+                    )
+            for item in area_row.get("rows", []):
+                if not isinstance(item, dict):
+                    continue
+                for lead in HORIZONS:
+                    comparison = item.get(lead)
+                    if not isinstance(comparison, dict):
+                        continue
+                    lower, upper = comparison.get("lowerBound"), comparison.get("upperBound")
+                    if lower is None and upper is None:
+                        continue
+                    require(
+                        isinstance(lower, (int, float)) and isinstance(upper, (int, float))
+                        and math.isfinite(lower) and math.isfinite(upper) and lower <= upper
+                        and lower <= comparison.get("predictedDemand", lower)
+                        <= upper,
+                        f"{comparison_date}/{area_row.get('area')}/{lead}: 予測幅の上下限が不正です",
+                    )
+                    require(
+                        comparison.get("intervalStatus") in {"inside", "below", "above"},
+                        f"{comparison_date}/{area_row.get('area')}/{lead}: 予測幅の判定がありません",
+                    )
+
+    archive_status = comparison_index.get("archiveStatus")
+    if archive_status is not None:
+        require(
+            isinstance(archive_status, dict)
+            and isinstance(archive_status.get("snapshotCount"), int)
+            and archive_status["snapshotCount"] >= 0
+            and isinstance(archive_status.get("areaSnapshotCounts"), dict)
+            and set(archive_status["areaSnapshotCounts"]) == AREAS,
+            "予測版の保存状況が不正です",
+        )
 
     calibrated = sum(1 for area in areas if area.get("weatherCalibrated") is True)
     stats = {
