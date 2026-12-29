@@ -141,12 +141,17 @@ jobs:
           print(f"Newest active updater age: {active_age:.0f}s")
           print(f"Recent rescue dispatches: {len(recent_rescues)}")
 
-          if newest_active and active_age < 1080:
+          # The primary job has a 12-minute hard timeout. Do not enqueue another
+          # recovery while a queued run exists or a normal run is still within its
+          # timeout window; a genuinely stuck in-progress run is recoverable after 14m.
+          if newest_active and (
+              newest_active.get("status") == "queued" or active_age < 840
+          ):
               print("WAIT: the primary updater is queued or running; no duplicate dispatch.")
               sys.exit(0)
 
-          if latest_success and success_age < 420 and not latest_failed:
-              print("HEALTHY: a successful refresh completed within the last 7 minutes.")
+          if latest_success and success_age < 300 and not latest_failed:
+              print("HEALTHY: a successful refresh completed within the last 5 minutes.")
               sys.exit(0)
 
           if recent_rescues:
