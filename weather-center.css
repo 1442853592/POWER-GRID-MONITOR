@@ -1995,3 +1995,121 @@ body.weather-radar-open{overflow:hidden}
 @media(max-width:760px){
  #weather #weatherDaily .weather-day-icon > .weather-weather-flow--daily{gap:4px!important}
 }
+
+
+/* PGM_WEATHER_NATIONAL_AND_YAHOO_NOWCAST_20261230 */
+#weather .weather-national-panel,
+#weather .weather-yahoo-nowcast-panel{
+ min-width:0;
+ margin:0 0 12px;
+ padding:clamp(12px,1.8vw,18px);
+ border:1px solid var(--wx-border,var(--line));
+ border-radius:13px;
+ background:linear-gradient(145deg,rgba(17,39,56,.96),rgba(9,25,39,.96));
+}
+#weather .weather-national-panel .weather-forecast-section-head,
+#weather .weather-yahoo-nowcast-panel .weather-forecast-section-head{margin-bottom:10px}
+#weather .weather-national-overview{
+ display:grid;
+ grid-template-columns:repeat(5,minmax(0,1fr));
+ gap:8px;
+}
+#weather .weather-national-card{
+ display:grid;
+ grid-template-columns:minmax(0,1fr) auto;
+ align-content:start;
+ gap:4px 8px;
+ min-width:0;
+ min-height:126px;
+ padding:10px;
+ border:1px solid rgba(145,190,210,.2);
+ border-radius:10px;
+ background:linear-gradient(150deg,rgba(25,53,73,.94),rgba(11,30,46,.96));
+ color:var(--text);
+ text-align:left;
+ cursor:pointer;
+ transition:border-color .16s ease,background .16s ease,transform .16s ease;
+}
+#weather .weather-national-card:hover{border-color:rgba(108,205,177,.65);transform:translateY(-1px)}
+#weather .weather-national-card.is-selected{
+ border-color:#62c6a1;
+ background:linear-gradient(145deg,rgba(25,83,68,.78),rgba(12,45,42,.94));
+ box-shadow:inset 0 0 0 1px rgba(98,198,161,.28);
+}
+#weather .weather-national-area{font-size:12px;font-weight:850;letter-spacing:.02em}
+#weather .weather-national-city{grid-column:1/-1;color:#a9c1ce;font-size:9px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#weather .weather-national-main{grid-column:1/-1;display:flex;align-items:center;gap:8px;min-width:0;margin:2px 0}
+#weather .weather-national-icon{font-size:24px;line-height:1.2}
+#weather .weather-national-temp{font-size:25px;line-height:1;font-weight:850;font-variant-numeric:tabular-nums}
+#weather .weather-national-condition{grid-column:1/-1;color:#e0eef4;font-size:10px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#weather .weather-national-wind{grid-column:1/-1;color:#9eb8c6;font-size:9px;font-variant-numeric:tabular-nums}
+#weather .weather-current-meta{grid-template-columns:repeat(3,minmax(0,1fr))}
+#weather .weather-current-metric{min-width:0}
+#weather .weather-alert-link{justify-self:start;margin-top:3px;color:var(--cyan,#8ed8ef);font-size:10px;font-weight:750;text-decoration:none}
+#weather .weather-alert-link:hover{text-decoration:underline}
+#weather .weather-yahoo-nowcast{display:grid;gap:8px;min-width:0}
+#weather .weather-yahoo-nowcast-summary{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+#weather .weather-yahoo-nowcast-summary b{font-size:12px;color:#e6f3f7}
+#weather .weather-yahoo-nowcast-summary small{font-size:9px;color:var(--muted)}
+#weather .weather-yahoo-nowcast-timeline{
+ display:flex;
+ align-items:stretch;
+ gap:7px;
+ min-width:0;
+ padding:3px 2px 8px;
+ overflow-x:auto;
+ overscroll-behavior-x:contain;
+ scrollbar-width:thin;
+ scrollbar-color:#426c82 transparent;
+}
+#weather .weather-yahoo-nowcast-item{
+ display:grid;
+ grid-template-rows:auto 54px auto auto;
+ justify-items:center;
+ align-items:end;
+ gap:3px;
+ flex:1 0 68px;
+ min-width:0;
+ padding:7px 5px;
+ border:1px solid rgba(145,190,210,.18);
+ border-radius:8px;
+ background:rgba(17,40,57,.78);
+}
+#weather .weather-yahoo-nowcast-item.is-observation{border-color:rgba(98,198,161,.62);background:rgba(20,68,57,.48)}
+#weather .weather-yahoo-nowcast-time{font-size:9px;color:#c8dbe4;white-space:nowrap}
+#weather .weather-yahoo-nowcast-track{
+ display:flex;
+ align-items:flex-end;
+ justify-content:center;
+ width:100%;
+ height:54px;
+ border-bottom:1px solid rgba(148,186,203,.25);
+ background:linear-gradient(180deg,transparent,rgba(125,179,204,.04));
+}
+#weather .weather-yahoo-nowcast-bar{
+ display:block;
+ width:38%;
+ min-height:2px;
+ border-radius:5px 5px 2px 2px;
+ background:linear-gradient(180deg,#7ed5ef,#3188bb);
+ box-shadow:0 0 10px rgba(75,173,218,.14);
+}
+#weather .weather-yahoo-nowcast-value{font-size:11px;color:#f0f8fb;font-variant-numeric:tabular-nums}
+#weather .weather-yahoo-nowcast-type{font-size:8px;color:var(--muted)}
+#weather .weather-yahoo-nowcast-footer{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;color:#b7ccd7;font-size:9px;font-variant-numeric:tabular-nums}
+@media(max-width:900px){
+ #weather .weather-national-overview{grid-template-columns:repeat(3,minmax(0,1fr))}
+ #weather .weather-current-meta{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:560px){
+ #weather .weather-national-panel,#weather .weather-yahoo-nowcast-panel{padding:10px}
+ #weather .weather-national-overview{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+ #weather .weather-national-card{min-height:116px;padding:8px}
+ #weather .weather-national-temp{font-size:23px}
+ #weather .weather-current-meta{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #weather .weather-yahoo-nowcast-item{flex-basis:64px}
+}
+@media(prefers-reduced-motion:reduce){
+ #weather .weather-national-card{transition:none}
+ #weather .weather-national-card:hover{transform:none}
+}
