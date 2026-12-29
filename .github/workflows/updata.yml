@@ -144,7 +144,7 @@ jobs:
           ]
           if ('- cron: "*/5 * * * *"', 'timezone: "Asia/Tokyo"') not in schedule_pairs:
               raise SystemExit("自動更新スケジュールがJSTの00・05・10分…55分になっていません")
-          if 'group: update-power-data-v4-' not in workflow_text:
+          if 'group: update-power-data-v5-' not in workflow_text:
               raise SystemExit("5分定期更新がpush／手動実行と独立した排他グループになっていません")
           updater_workflow = Path(".github/workflows/updata.yml").read_text(encoding="utf-8")
           if re.search(r"^\s*python\s+backfill_official_demand_history\.py\s+--rebuild-model-history-only(?:\s|$)", updater_workflow, flags=re.MULTILINE):
