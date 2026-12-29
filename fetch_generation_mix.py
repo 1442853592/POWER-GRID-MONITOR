@@ -66,10 +66,13 @@ def official_candidate_urls(area: str, now: datetime) -> list[tuple[str, str]]:
             f"https://www.tepco.co.jp/forecast/html/images/eria_jukyu_{month}_03.csv",
             "https://www.tepco.co.jp/forecast/html/area_jukyu-j.html",
         )],
-        "北海道": [(
-            f"https://denkiyoho.hepco.co.jp/area/data/{now:%Y%m%d}_hokkaido_jukyu.csv",
-            "https://denkiyoho.hepco.co.jp/supply_demand_results.html",
-        )],
+        "北海道": [
+            (
+                f"https://denkiyoho.hepco.co.jp/area/data/{day:%Y%m%d}_hokkaido_jukyu.csv",
+                "https://denkiyoho.hepco.co.jp/supply_demand_results.html",
+            )
+            for day in (now, now - timedelta(days=1))
+        ],
         "四国": [(
             f"https://www.yonden.co.jp/nw/supply_demand/csv/eria_jukyu_{month}_08.csv",
             "https://www.yonden.co.jp/nw/supply_demand/",
@@ -304,6 +307,24 @@ def build_revision_changes(
 
 
 
+def merge_official_candidate_rows(
+    target: dict[str, dict], rows: list[dict], source_url: str, source_updated: str | None
+) -> None:
+    """Merge daily official CSVs by interval timestamp without losing provenance.
+
+    Candidate URLs are inspected newest-day first, so setdefault keeps the current
+    day's version if two daily files overlap on the same timestamp.
+    """
+    for source_row in rows:
+        row = dict(source_row)
+        timestamp = str(row.get("ts") or "")
+        if not timestamp:
+            continue
+        row["sourceUrl"] = source_url
+        row["sourceUpdated"] = source_updated
+        target.setdefault(timestamp, row)
+
+
 def fetch_area(item):
     area, _english, filename = item
     hub_url = BASE_URL + filename
@@ -312,6 +333,7 @@ def fetch_area(item):
     hub_source_updated = None
     official_error = None
     official_rows = None
+    official_rows_by_timestamp: dict[str, dict] = {}
     official_url = None
     official_source_updated = None
 
@@ -330,14 +352,24 @@ def fetch_area(item):
                 raise RuntimeError("official CSV has no parseable records")
             if not has_fuel_mix_data(candidate_rows):
                 raise RuntimeError("official CSV does not expose a sufficiently detailed fuel-specific mix")
+            candidate_updated = extract_source_updated(raw)
             candidate_latest = max(row["ts"] for row in candidate_rows)
-            current_latest = max((row["ts"] for row in (official_rows or [])), default="")
-            if candidate_latest > current_latest:
+            current_latest = max(official_rows_by_timestamp, default="")
+            merge_official_candidate_rows(
+                official_rows_by_timestamp, candidate_rows, candidate_url, candidate_updated
+            )
+            if candidate_latest >= current_latest:
                 official_url = candidate_url
-                official_rows = candidate_rows
-                official_source_updated = extract_source_updated(raw)
+                official_source_updated = candidate_updated
         except Exception as exc:
             official_errors.append(f"{candidate_url}: {type(exc).__name__}: {exc}")
+    if official_rows_by_timestamp:
+        official_rows = sorted(
+            official_rows_by_timestamp.values(), key=lambda row: row["ts"]
+        )
+        newest_official = official_rows[-1]
+        official_url = newest_official.get("sourceUrl") or official_url
+        official_source_updated = newest_official.get("sourceUpdated") or official_source_updated
     official_error = " / ".join(official_errors) if official_errors else None
 
     try:
@@ -435,6 +467,26 @@ def self_test():
     assert "eria_jukyu_202612_04.csv" in " ".join(url for url, _ in official_candidate_urls("中部", datetime(2026, 12, 26)))
     assert "eria_jukyu_202612_05.csv" in " ".join(url for url, _ in official_candidate_urls("北陸", datetime(2026, 12, 26)))
     assert "eria_jukyu_202612_09.csv" in " ".join(url for url, _ in official_candidate_urls("九州", datetime(2026, 12, 26)))
+    hokkaido_candidates = " ".join(url for url, _ in official_candidate_urls("北海道", datetime(2026, 12, 26)))
+    assert "20261226_hokkaido_jukyu.csv" in hokkaido_candidates
+    assert "20261225_hokkaido_jukyu.csv" in hokkaido_candidates
+    merged_official = {}
+    merge_official_candidate_rows(
+        merged_official,
+        [{"ts": "2026-12-25 23:30", "solar": 1.0}, {"ts": "2026-12-26 00:00", "solar": 2.0}],
+        "https://example.test/current.csv",
+        "2026-12-26T00:05:00+09:00",
+    )
+    merge_official_candidate_rows(
+        merged_official,
+        [{"ts": "2026-12-25 23:30", "solar": 9.0}, {"ts": "2026-12-25 23:00", "solar": 3.0}],
+        "https://example.test/previous.csv",
+        None,
+    )
+    assert len(merged_official) == 3
+    assert merged_official["2026-12-25 23:30"]["solar"] == 1.0
+    assert merged_official["2026-12-25 23:30"]["sourceUrl"].endswith("current.csv")
+    assert merged_official["2026-12-25 23:00"]["sourceUrl"].endswith("previous.csv")
 
     source_stamp = extract_source_updated("2026/12/26 13:50 UPDATE\nDATE,TIME,Demand\n")
     assert source_stamp == "2026-12-26T13:50:00+09:00"
@@ -573,8 +625,9 @@ def main():
                     )
                 warning = " / ".join(dict.fromkeys(warning_parts)) or None
                 source_meta = {
-                    "sourceUrl": url, "sourceName": source_name,
-                    "sourceType": source_type, "sourceUpdated": source_updated,
+                    "sourceUrl": newest.get("sourceUrl") or url, "sourceName": source_name,
+                    "sourceType": source_type,
+                    "sourceUpdated": newest.get("sourceUpdated") or source_updated,
                     "measurementInterval": "30分値",
                     "freshnessThresholdMinutes": FRESH_MAX_AGE_MINUTES,
                     "recordKind": "generation-mix",
@@ -588,6 +641,8 @@ def main():
                 })
                 window_records.extend({
                     **row, **source_meta,
+                    "sourceUrl": row.get("sourceUrl") or url,
+                    "sourceUpdated": row.get("sourceUpdated") or source_updated,
                     "dataTimestamp": row["ts"],
                     "qualityCheck": audit_generation_record(row),
                 } for row in usable)
