@@ -2204,7 +2204,6 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{
   <a href="#weatherGoogleCard">現在の天気</a>
   <a href="#weatherYahooNowcastPanel">短時間降水</a>
   <a href="#weatherRainIntelPanel">全国の雨・接近</a>
-  <a href="#weatherRain24Panel">24時間の降水</a>
   <a href="#weatherDailyPanel">週間予報</a>
   <a href="#weatherHourlyPanel">時間別予報</a>
   <a href="#weatherDetailPanel">気象グラフ</a>
@@ -2261,21 +2260,10 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{
   <p class="weather-footnote">降水強度（mm/h）はレーダーから換算した強さで、実際の10分間雨量（mm）ではありません。ランキングはデータ取得済み地点のみを対象とします。</p>
  </section>
 
- <section class="weather-rain24-panel" id="weatherRain24Panel" aria-label="選択日の24時間降水見通し">
-  <div class="weather-rain24-head">
-   <div><span class="weather-kicker">24-HOUR PRECIPITATION</span><h4>24時間の降水見通し</h4></div>
-   <small id="weatherRain24Meta">時間別予報を確認中</small>
-  </div>
-  <div class="weather-rain24-stats" id="weatherRain24Stats"></div>
-  <div class="weather-rain24-grid" id="weatherRain24Hours" aria-label="選択日の時間別降水量"></div>
-  <p class="weather-rain24-selected" id="weatherRain24Selected" aria-live="polite">時間帯を選択すると降水量と降水確率を表示します。</p>
-  <p class="weather-rain24-note">30分ごとに時間帯を選択できます。表示する雨量は対象1時間の予報値であり、30分雨量へ分割・補間した値ではありません。</p>
- </section>
-
  <div class="weather-forecast-grid weather-forecast-grid--stacked">
   <section class="weather-forecast-section weather-daily-panel" id="weatherDailyPanel">
    <div class="weather-forecast-section-head">
-    <div><span class="weather-kicker">7 DAY OUTLOOK</span><h3>週間予報</h3><p>日付を選ぶと、上の天気・降水見通し・時間別予報が連動します。</p></div>
+    <div><span class="weather-kicker">7 DAY OUTLOOK</span><h3>週間予報</h3><p>日付を選ぶと、上の天気情報と時間別予報が連動します。</p></div>
     <small>7日間</small>
    </div>
    <div id="weatherDaily" class="weather-daily-list"><div class="weather-empty">週間予報を取得しています。</div></div>
