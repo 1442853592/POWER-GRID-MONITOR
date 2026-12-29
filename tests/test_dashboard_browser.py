@@ -311,6 +311,51 @@ class DashboardBrowserSmoke(unittest.TestCase):
         self.assertEqual(self.page.locator('#pgmMapPins button.pgm-map-pin[data-area="東京"]').get_attribute("aria-pressed"), "false")
         self.assertEqual(self.page.locator('#pgmCommandDeck button[data-recorder-area="北海道"]').get_attribute("aria-pressed"), "true")
 
+    def test_rain_map_reuses_national_grid_japan_svg(self) -> None:
+        self.page.locator('#mainTabs .tab[data-view="weather"]').click()
+        self.page.wait_for_selector("#weatherRainMap svg.weather-rain-map-silhouette", timeout=20000)
+        self.page.wait_for_function(
+            "() => document.querySelectorAll('#weatherRainMap .weather-rain-map-marker').length === 10",
+            timeout=20000,
+        )
+        map_state = self.page.evaluate("""() => {
+            const shared = window.PGM_JAPAN_MAP;
+            const svg = document.querySelector('#weatherRainMap svg.weather-rain-map-silhouette');
+            const stage = document.querySelector('#weatherRainMap .weather-rain-map-stage');
+            return {
+                sharedPathCount: shared?.paths?.length || 0,
+                rainfallPathCount: svg?.querySelectorAll('.weather-rain-map-land').length || 0,
+                viewBox: svg?.getAttribute('viewBox') || '',
+                markers: [...(stage?.querySelectorAll('.weather-rain-map-marker') || [])].map(node => ({
+                    area: node.getAttribute('aria-label') || '',
+                    left: parseFloat(node.style.left),
+                    top: parseFloat(node.style.top),
+                })),
+            };
+        }""")
+        self.assertGreaterEqual(map_state["sharedPathCount"], 10)
+        self.assertEqual(map_state["rainfallPathCount"], map_state["sharedPathCount"],
+                         "rainfall view must render the shared national map geometry")
+        self.assertEqual(map_state["viewBox"], "0 0 600 760")
+        self.assertEqual(len(map_state["markers"]), 10)
+        self.assertEqual(len({round(item["left"], 2) for item in map_state["markers"]}), 10,
+                         "all ten representative points need distinct horizontal positions")
+        for item in map_state["markers"]:
+            self.assertGreaterEqual(item["left"], 0)
+            self.assertLessEqual(item["left"], 100)
+            self.assertGreaterEqual(item["top"], 0)
+            self.assertLessEqual(item["top"], 100)
+
+        for width in (390, 1366):
+            self.page.set_viewport_size({"width": width, "height": 844})
+            self.page.wait_for_timeout(100)
+            dimensions = self.page.locator("#weatherRainMap .weather-rain-map-stage").evaluate(
+                "node => ({width: node.getBoundingClientRect().width, height: node.getBoundingClientRect().height})"
+            )
+            self.assertGreater(dimensions["width"], 0)
+            self.assertGreater(dimensions["height"], 0)
+            self.assertAlmostEqual(dimensions["width"] / dimensions["height"], 600 / 760, delta=0.04)
+
     def test_google_style_weather_card_interactions(self) -> None:
         self.page.locator('#mainTabs .tab[data-view="weather"]').click()
         self.page.wait_for_selector("#weatherGoogleCard", timeout=20000)
