@@ -1,5 +1,5 @@
 'use strict';
-const VERSION='pgm-pwa-v193-five-minute-workflow-watchdog1';
+const VERSION='pgm-pwa-v194-css-cleanup1';
 const SHELL_CACHE=VERSION+'-shell';
 const DATA_CACHE=VERSION+'-data';
 const BASE=self.registration.scope;
@@ -27,15 +27,15 @@ const SHELL_FILES=[
  'demand-forecast.css?v=20261229-forecast-compare-calibration3',
  'site-layout-lock.css?v=20261224-pc-responsive1',
  'site-typography.css?v=20261224-pc-responsive1',
- 'site-readability.css?v=20261224-pc-responsive1',
+ 'site-readability.css?v=20261229-css-cleanup1',
  'layout-customizer.css?v=20261224-pc-responsive4',
  'responsive-density.css?v=20261224-pc-responsive1',
  'desktop-optimization.css?v=20261225-density2',
  'responsive-layout.css?v=20261225-view-hardguard1',
  'mobile-experience.css?v=20261225-mobile-final1',
  'device-finish.css?v=20261229-mobile-table-density2',
- 'site-control-bars.css?v=20261225-area-single-select1',
- 'site-polish.css?v=20261229-mobile-header-balance1',
+ 'site-control-bars.css?v=20261229-css-cleanup1',
+ 'site-polish.css?v=20261229-css-cleanup1',
  'tepcon-3d.js?v=20261224-fluid1',
  'tepcon-widget.js?v=20261225-mobile-chat-fullscreen1',
  'weather-center.js?v=20261225-weather-ui-refresh1',
