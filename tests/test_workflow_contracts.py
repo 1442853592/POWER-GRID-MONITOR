@@ -28,7 +28,7 @@ def load_workflow(path: Path) -> dict:
     require(isinstance(payload.get("on"), dict), f"{path.name}: event triggers are missing")
     require(isinstance(payload.get("jobs"), dict) and bool(payload["jobs"]), f"{path.name}: jobs are missing")
 
-    allowed_events = {"push", "pull_request", "workflow_dispatch", "schedule", "workflow_call", "repository_dispatch"}
+    allowed_events = {"push", "pull_request", "workflow_dispatch", "schedule", "workflow_call", "workflow_run", "repository_dispatch"}
     require(
         bool(allowed_events.intersection(payload["on"])),
         f"{path.name}: no supported workflow trigger is configured",
@@ -150,10 +150,15 @@ def main() -> int:
             "the watchdog must run every five minutes on an offset JST schedule")
     require(payloads[watchdog_path.name].get("permissions", {}).get("actions") == "write",
             "the watchdog needs Actions write permission to dispatch recovery")
+    watchdog_events = payloads[watchdog_path.name]["on"]
+    require("Update power grid data" in watchdog_events.get("workflow_run", {}).get("workflows", [])
+            and "completed" in watchdog_events.get("workflow_run", {}).get("types", []),
+            "the watchdog must react to completed primary updater runs")
     require("actions/workflows/updata.yml/dispatches" in watchdog
             and "success_age < 420" in watchdog
+            and "latest_failed" in watchdog
             and "recent_rescues" in watchdog,
-            "the watchdog must detect stale successful runs and dispatch recovery with cooldown")
+            "the watchdog must recover failed or stale runs and apply a dispatch cooldown")
 
     writers = {
         path.name
