@@ -1,5 +1,5 @@
 'use strict';
-const VERSION='pgm-pwa-v198-pinned-primary-nav1';
+const VERSION='pgm-pwa-v199-masthead-nav-tepcon1';
 const SHELL_CACHE=VERSION+'-shell';
 const DATA_CACHE=VERSION+'-data';
 const BASE=self.registration.scope;
@@ -30,9 +30,9 @@ const SHELL_FILES=[
  'site-readability.css?v=20261229-css-cleanup2',
  'layout-customizer.css?v=20261224-pc-responsive4',
  'responsive-density.css?v=20261224-pc-responsive1',
- 'responsive-system.css?v=20261229-ordered2',
+ 'responsive-system.css?v=20261229-ordered3',
  'tepcon-3d.js?v=20261224-fluid1',
- 'tepcon-widget.js?v=20261225-mobile-chat-fullscreen1',
+ 'tepcon-widget.js?v=20261229-overview-only-front1',
  'weather-center.js?v=20261225-weather-ui-refresh1',
  'demand-forecast.js?v=20261229-forecast-compare-calibration3',
  'advanced-monitor.js?v=20261229-main-nav-priority1',
@@ -41,7 +41,7 @@ const SHELL_FILES=[
  'manual-update-config.js?v=20261222-connection-fix',
  'manual-update.js?v=20261222-connection-fix',
  'site-intelligence.js?v=20261225-ai-actions2',
- 'site-ui.js?v=20261223-ui3',
+ 'site-ui.js?v=20261229-nav-after-masthead1',
  'grid-command-center.js?v=20261225-command-tabs1',
  'site-experience.js?v=20261224-pc-reset1',
  'site-quality-monitor.js?v=20261227-quality5',
