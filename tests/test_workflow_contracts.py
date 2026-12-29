@@ -157,7 +157,7 @@ def main() -> int:
     require("run.get(\"display_title\") == \"Watchdog recovery\"" in watchdog
             and 'inputs": {"recovery": "true"}' in watchdog
             and "actions/workflows/updata.yml/dispatches" in watchdog
-            and "success_age < 420" in watchdog
+            and "success_age < 300" in watchdog
             and "latest_failed" in watchdog
             and "recent_rescues" in watchdog,
             "the watchdog must recover failed or stale runs and cool down only its own rescue dispatches")
