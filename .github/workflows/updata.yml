@@ -440,8 +440,14 @@ jobs:
               if required not in html:
                   raise SystemExit(f"メインタブ操作要素がありません: {required}")
           main_script = html
-          if "item.draggable=editing" not in main_script or "defaultOrder=tabButtons.map" not in main_script:
-              raise SystemExit("メインタブのドラッグ並べ替え処理がありません")
+          if (
+              "item.draggable=editing" not in main_script
+              or "const PRIORITY_TAB_ORDER=" not in main_script
+              or "const LEGACY_DEFAULT_TAB_ORDER=" not in main_script
+              or "const defaultOrder=[" not in main_script
+              or "matchesLegacyDefault" not in main_script
+          ):
+              raise SystemExit("メインタブのドラッグ並べ替え／優先順移行処理がありません")
           advanced_js = Path("advanced-monitor.js").read_text(encoding="utf-8")
           for required in ("advSubtabReorderToggle", "persistSubtabOrder", "pointerdown", "pointermove"):
               if required not in advanced_js:
