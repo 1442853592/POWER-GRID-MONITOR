@@ -2034,8 +2034,8 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{
  </span>
 </div>
 
-<div class="actions"><button class="primary" id="manualUpdateBtn" type="button" aria-haspopup="dialog" aria-controls="manualUpdateDialog">↻ 全データ更新</button><button type="button" id="installAppBtn" class="ghost" onclick="installPwa()">ホーム画面に追加</button><button type="button" id="pgmLayoutToggle" class="ghost pgm-layout-entry" aria-pressed="false" aria-controls="pgmLayoutToolbar">▦ レイアウト編集</button><button onclick="window.print()">画面を印刷</button><button onclick="exportCSV()">CSVを書き出す</button><button class="primary" onclick="document.getElementById('csv').click()">CSVを読み込む</button><input id="csv" type="file" accept=".csv,text/csv" hidden></div></div>
-<div class="notice" id="notice">⚠ 未接続です。CSVを読み込むか、下の「サンプルデータを投入」で動作を確認できます。読み込んだデータはこのブラウザ内に保存されます。</div><div class="small" style="margin:-7px 0 12px">「全データ更新」はパスワード認証後に実行要求を送信します。定期自動更新とは別に、需給・OCCTO広域予備率・インバランス価格・再エネ抑制見通しをまとめて再取得します。</div><div class="data-freshness-banner" id="overviewFreshness" aria-live="polite"><div class="data-freshness-copy"><b>需給データの鮮度を確認中</b><span>取得元の更新時刻をエリア別に確認しています。</span></div></div><div id="siteRefreshStatus" class="small" role="status" aria-live="polite" hidden></div>
+<div class="actions"><button class="primary" id="manualUpdateBtn" type="button" aria-haspopup="dialog" aria-controls="manualUpdateDialog">↻ 全データ更新</button><button type="button" id="installAppBtn" class="ghost" onclick="installPwa()">ホーム画面に追加</button><button type="button" id="pgmLayoutToggle" class="ghost pgm-layout-entry" aria-pressed="false" aria-controls="pgmLayoutToolbar">▦ レイアウト編集</button><button onclick="window.print()">画面を印刷</button><button onclick="exportCSV()">CSVを書き出す</button></div></div>
+<div class="notice" id="notice">公式データを自動取得中です。取得時刻と更新状況はデータ鮮度欄で確認できます。</div><div class="small" style="margin:-7px 0 12px">「全データ更新」はパスワード認証後に実行要求を送信します。定期自動更新とは別に、需給・OCCTO広域予備率・インバランス価格・再エネ抑制見通しをまとめて再取得します。</div><div class="data-freshness-banner" id="overviewFreshness" aria-live="polite"><div class="data-freshness-copy"><b>需給データの鮮度を確認中</b><span>取得元の更新時刻をエリア別に確認しています。</span></div></div><div id="siteRefreshStatus" class="small" role="status" aria-live="polite" hidden></div>
 
 <section class="kpis">
 <div class="panel"><div class="kpi-label">データ取得エリア数</div><div class="kpi-value" id="kReserve">---<span class="unit"> %</span></div><div class="kpi-foot" id="kReserveFoot">データ未取得</div></div>
@@ -2378,9 +2378,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{
 </section>
 
 <section class="view" id="alerts" hidden>
-<div class="grid2"><div class="panel"><h2>監視アラート <span>しきい値: 予備率3%未満=逼迫 / 8%未満=注意</span></h2><div id="alertList"><div class="alertrow"><i class="alerticon" style="background:var(--green)"></i><div>異常なし<small class="small" style="display:block">データ未取得</small></div></div></div></div>
-<div class="panel"><h2>データ取込</h2><div class="drop" id="drop">ここにCSVをドロップ、またはクリックして選択<br><span class="small">対応列: 日時, エリア, 需要, 供給力, 太陽光, 風力, 水力, 火力, その他, 連系線, 太陽光制御, 風力制御</span></div><div class="fieldrow" style="margin-top:12px"><button class="primary" onclick="loadSample()">サンプルデータを投入</button><button class="ghost danger" onclick="clearData()">データを消去</button></div><p class="small">文字コードはUTF-8 / Shift_JISを自動判定します。ヘッダー名から列を自動マッピングします。</p></div></div>
-<div class="panel"><h2>データ取得元・参考リンク</h2><div class="source-list"><div class="source"><div>OCCTO 広域予備率（実取得元）<small>広域ブロック予備率・エリア別需要／供給力／予備力</small></div><a target="_blank" rel="noopener" href="https://web-kohyo.occto.or.jp/kks-web-public/">公式公表画面 ↗</a></div><div class="source"><div>資源エネルギー庁 なるほど！グリッド<small>出力制御・需要/送配電情報</small></div><a target="_blank" href="https://www.enecho.meti.go.jp/category/saving_and_new/saiene/grid/">公式サイト ↗</a></div><div class="source"><div>需給実績データの実取得元<small>9エリアの一般送配電事業者が公開する公式CSV。地域ごとの実績間隔・列構成を保ったまま直接取得します。</small></div><a target="_blank" rel="noopener" href="https://www4.tepco.co.jp/forecast/html/area_jukyu-j.html">公式取得先一覧（東京） ↗</a></div><div class="source"><div>資源エネルギー庁 出力制御実績の公開先一覧<small>各エリアの至近・過去の制御実績</small></div><a target="_blank" href="https://www.enecho.meti.go.jp/category/saving_and_new/saiene/grid/04_01.html">公式サイト ↗</a></div></div></div>
+<div class="grid2"><div class="panel"><h2>監視アラート <span>しきい値: 予備率3%未満=逼迫 / 8%未満=注意</span></h2><div id="alertList"><div class="alertrow"><i class="alerticon" style="background:var(--green)"></i><div>異常なし<small class="small" style="display:block">データ未取得</small></div></div></div></div><h2>データ取得元・参考リンク</h2><div class="source-list"><div class="source"><div>OCCTO 広域予備率（実取得元）<small>広域ブロック予備率・エリア別需要／供給力／予備力</small></div><a target="_blank" rel="noopener" href="https://web-kohyo.occto.or.jp/kks-web-public/">公式公表画面 ↗</a></div><div class="source"><div>資源エネルギー庁 なるほど！グリッド<small>出力制御・需要/送配電情報</small></div><a target="_blank" href="https://www.enecho.meti.go.jp/category/saving_and_new/saiene/grid/">公式サイト ↗</a></div><div class="source"><div>需給実績データの実取得元<small>9エリアの一般送配電事業者が公開する公式CSV。地域ごとの実績間隔・列構成を保ったまま直接取得します。</small></div><a target="_blank" rel="noopener" href="https://www4.tepco.co.jp/forecast/html/area_jukyu-j.html">公式取得先一覧（東京） ↗</a></div><div class="source"><div>資源エネルギー庁 出力制御実績の公開先一覧<small>各エリアの至近・過去の制御実績</small></div><a target="_blank" href="https://www.enecho.meti.go.jp/category/saving_and_new/saiene/grid/04_01.html">公式サイト ↗</a></div></div></div>
 </section>
 
 
@@ -2841,8 +2839,8 @@ function officialAreaSourceLinks(area,todayKey,meta={}){
 
  return links.join('');
 }
-const STORE='pgm_records_v1', MANUAL_STORE='pgm_manual_records_v1';
-let records=[], remoteRecords=[], manualRecords=[], datasetUpdated='', dataSourceNote='', areaStatuses=[];
+const STORE='pgm_records_v1';
+let records=[], remoteRecords=[], datasetUpdated='', dataSourceNote='', areaStatuses=[];
 let recordIndexByArea=new Map(),recordIndexByTimestamp=new Map(),recordTimestampList=[],recordIndexLatestByArea=new Map();
 function rebuildRecordIndex(){
  recordIndexByArea=new Map(AREAS.map(area=>[area,[]]));
@@ -3067,104 +3065,30 @@ const num=v=>{
  return Number.isFinite(value)?value:null;
 };
 const fmt=(v,d=1)=>v==null?'---':(+v).toLocaleString('ja-JP',{minimumFractionDigits:d,maximumFractionDigits:d});
-const recordKey=r=>String(r.ts||'')+'|'+String(r.area||'');
 function composeRecords(){
- const map=new Map();
- remoteRecords.forEach(r=>map.set(recordKey(r),Object.assign({},r)));
- manualRecords.forEach(r=>{
-  const key=recordKey(r);
-  map.set(key,Object.assign({},map.get(key)||{},r));
- });
- records=[...map.values()].filter(r=>AREAS.includes(r.area));
+ records=remoteRecords.filter(r=>r&&AREAS.includes(r.area)&&String(r.ts||'').trim());
  rebuildRecordIndex();
 }
 function save(){
- localStorage.setItem(STORE,JSON.stringify(records));
- localStorage.setItem(MANUAL_STORE,JSON.stringify(manualRecords));
+ try{
+  localStorage.setItem(STORE,JSON.stringify(records));
+ }catch(error){
+  console.warn('[PGM] local data cache could not be saved:',error);
+ }
 }
 function load(){
  try{
   try{localStorage.removeItem('pgm_bg_v1')}catch(_){}
   const cached=JSON.parse(localStorage.getItem(STORE)||'[]');
-  const manual=JSON.parse(localStorage.getItem(MANUAL_STORE)||'[]');
   const todayKey=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
-  // 端末キャッシュは当日分だけ先行表示し、日付をまたいだ前日値の再表示を防ぐ。
+  // Keep only today's previously published official values for fast first paint.
   remoteRecords=Array.isArray(cached)?cached.filter(r=>r&&AREAS.includes(r.area)&&String(r.ts||'').slice(0,10)===todayKey):[];
-  manualRecords=Array.isArray(manual)?manual.filter(r=>r&&AREAS.includes(r.area)):[];
   composeRecords();
- }catch(e){
-  records=[];remoteRecords=[];manualRecords=[];
+ }catch(error){
+  records=[];
+  remoteRecords=[];
+  rebuildRecordIndex();
  }
-}
-
-const ALIASES={
- ts:['日時','時刻','date','datetime','時間','コマ'],
- area:['エリア','地域','area'],
- demand:['需要','需要実績','demand'],
- supply:['供給力','供給','supply'],
- solar:['太陽光','pv','solar'],
- wind:['風力','wind'],
- hydro:['水力','hydro'],
- thermal:['火力','thermal'],
- other:['その他','others','other generation'],
- nuclear:['原子力','nuclear'],
- geothermal:['地熱','geothermal'],
- biomass:['バイオマス','biomass'],
- generation:['発電実績合計','generation','total generation'],
- tie:['連系線','連系','tie'],
- solarCut:['太陽光制御','太陽光制御量','pv_curtail'],
- windCut:['風力制御','風力制御量','wind_curtail'],
- plan:['計画','計画値','plan'],
- actual:['実績','実績値','actual']
-};
-function mapHeader(h){
- h=h.replace(/\s|　/g,'').toLowerCase();
- let best=null,bl=-1;
- for(const k in ALIASES){for(const a of ALIASES[k]){const al=a.toLowerCase();
-  if(h===al)return k;
-  if(h.includes(al)&&al.length>bl){bl=al.length;best=k}
- }}
- return best;
-}
-function parseCSV(text){
- text=text.replace(/^\uFEFF/,'');
- const lines=text.split(/\r?\n/).filter(l=>l.trim()!=='');
- if(!lines.length)return[];
- const delim=(lines[0].split('\t').length>lines[0].split(',').length)?'\t':',';
- const split=l=>{const out=[];let cur='',q=false;for(let i=0;i<l.length;i++){const c=l[i];if(c==='"'){if(q&&l[i+1]==='"'){cur+='"';i++}else q=!q}else if(c===delim&&!q){out.push(cur);cur=''}else cur+=c}out.push(cur);return out.map(s=>s.trim())};
- const heads=split(lines[0]).map(mapHeader);
- const rows=[];
- for(let i=1;i<lines.length;i++){
-  const cells=split(lines[i]);const o={};
-  heads.forEach((k,j)=>{if(k)o[k]=cells[j]});
-  const area=String(o.area||'').trim();
-  const ts=String(o.ts||'').trim();
-  if(!AREAS.includes(area)||!ts)continue;
-  const rec={ts,area};
-  ['demand','supply','solar','wind','hydro','thermal','other','tie','solarCut','windCut','plan','actual'].forEach(k=>rec[k]=num(o[k]));
-  if(rec.demand==null&&rec.supply==null&&rec.solar==null&&rec.wind==null)continue;
-  rows.push(rec);
- }
- return rows;
-}
-function decode(buf){
- const utf=new TextDecoder('utf-8',{fatal:false}).decode(buf);
- const bad=(utf.match(/\uFFFD/g)||[]).length;
- if(bad>3){try{return new TextDecoder('shift_jis').decode(buf)}catch(e){}}
- return utf;
-}
-function ingest(rows,src){
- const validRows=rows.filter(r=>r&&AREAS.includes(r.area)&&String(r.ts||'').trim());
- if(!validRows.length){toast('err','取り込める行がありませんでした。日時・エリア・列名を確認してください。');return}
- const map=new Map(manualRecords.map(r=>[recordKey(r),r]));
- validRows.forEach(r=>{
-  const key=recordKey(r);
-  map.set(key,Object.assign({},map.get(key)||{},r));
- });
- manualRecords=[...map.values()];
- composeRecords();
- save();renderAll();
- toast('ok',src+' から '+validRows.length+' 行を取り込みました（保存済み '+records.length+' 行）。');
 }
 
 function latestTs(){
@@ -3694,9 +3618,9 @@ function renderAlerts(){
  else{list.innerHTML=out.map(([kind,label])=>'<div class="alertrow"><i class="alerticon" style="background:var(--'+(kind==='bad'?'red':'yellow')+')"></i><div>'+label+'</div></div>').join('');}
  const sm=$('sysMonitor');
  sm.innerHTML=records.length?
-  '<div class="alertrow"><i class="alerticon" style="background:var(--green)"></i><div>データ投入済み<small class="small" style="display:block">'+records.length+'行 / 最新 '+latestTs()+'</small></div></div>'+
-  '<div class="alertrow"><i class="alerticon" style="background:var(--green)"></i><div>地域別CSV取得<small class="small" style="display:block">'+lat.length+' / 9 エリア</small></div></div>'
-  :'<div class="alertrow"><i class="alerticon"></i><div>データ未投入<small class="small" style="display:block">CSV読込または自動更新で開始</small></div></div>';
+  '<div class="alertrow"><i class="alerticon" style="background:var(--green)"></i><div>公式データ取得済み<small class="small" style="display:block">'+records.length+'行 / 最新 '+latestTs()+'</small></div></div>'+
+  '<div class="alertrow"><i class="alerticon" style="background:var(--green)"></i><div>公式9エリア実績<small class="small" style="display:block">'+lat.length+' / 9 エリア</small></div></div>'
+  :'<div class="alertrow"><i class="alerticon"></i><div>公式データ取得待ち<small class="small" style="display:block">data.jsonの公開状況を確認してください。</small></div></div>';
 }
 function toast(kind,msg){const n=$('notice');n.className='notice '+(kind==='ok'?'ok':kind==='err'?'err':'');n.textContent=(kind==='ok'?'✔ ':kind==='err'?'✖ ':'⚠ ')+msg}
 
@@ -4021,31 +3945,6 @@ if('serviceWorker'in navigator&&location.protocol==='https:'){
  window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js',{scope:'./',updateViaCache:'none'}).catch(error=>console.warn('PWA service worker registration failed',error)));
 }
 $('areaSelect').addEventListener('change',renderArea);
-$('csv').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{ingest(parseCSV(decode(r.result)),f.name)};r.readAsArrayBuffer(f);e.target.value=''});
-const drop=$('drop');
-drop.addEventListener('click',()=>$('csv').click());
-['dragover','dragenter'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('over')}));
-['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('over')}));
-drop.addEventListener('drop',e=>{const f=e.dataTransfer.files[0];if(!f)return;const r=new FileReader();r.onload=()=>ingest(parseCSV(decode(r.result)),f.name);r.readAsArrayBuffer(f)});
-
-function loadSample(){
- const sampleDate=imbJstDate();
- const tsList=['09:00','09:30','10:00','10:30','11:00','11:30','12:00','12:30'].map(time=>sampleDate+' '+time);
- const base={'北海道':[420,470],'東北':[780,860],'東京':[3600,3900],'中部':[1550,1680],'北陸':[330,370],'関西':[1750,1900],'中国':[720,800],'四国':[360,410],'九州':[980,1080]};
- const rows=[];tsList.forEach((t,ti)=>{
-  const sun=[0.2,0.4,0.6,0.8,0.95,1.0,0.98,0.9][ti];
-  AREAS.forEach(a=>{
-   const b=base[a];const dem=b[0]*(1+ti*0.008);const sup=b[1]*(1+ti*0.006);
-   const solar=Math.round(b[0]*0.28*sun), wind=Math.round(b[0]*0.04);
-   const thermal=Math.round(sup*0.52),hydro=Math.round(sup*0.12);
-   const other=Math.max(sup-solar-wind-thermal-hydro,0);
-   let sc=0;if(sun>0.85&&(a==='九州'||a==='四国'||a==='中国'))sc=Math.round(solar*0.15);
-   rows.push({ts:t,area:a,demand:Math.round(dem),supply:null,generation:Math.round(solar+wind+hydro+thermal+other),solar,wind,hydro,thermal,other,tie:Math.round((ti-3.5)*6+(AREAS.indexOf(a)-4)*2),solarCut:sc,windCut:0});
-  });
- });
- ingest(rows,'サンプルデータ');
-}
-function clearData(){if(!confirm('保存済みの需給データを全て消去しますか？'))return;records=[];remoteRecords=[];manualRecords=[];rebuildRecordIndex();save();renderAll();toast('ok','需給データを全て消去しました。')}
 function exportCSV(){
  if(!records.length){toast('err','書き出せるデータがありません。');return}
  const cols=['ts','area','demand','supply','generation','solar','wind','hydro','thermal','nuclear','geothermal','biomass','other','tie','solarCut','windCut'];
