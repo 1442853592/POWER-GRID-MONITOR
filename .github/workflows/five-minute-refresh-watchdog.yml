@@ -109,6 +109,7 @@ jobs:
           recent_rescues = [
               run for run in runs
               if run.get("event") == "workflow_dispatch"
+              and run.get("display_title") == "Watchdog recovery"
               and age_seconds(run.get("created_at"), now) < 600
           ]
 
@@ -158,6 +159,10 @@ jobs:
           dispatch_url = (
               f"{api}/repos/{repository}/actions/workflows/updata.yml/dispatches"
           )
-          request_json(dispatch_url, method="POST", payload={"ref": "main"})
+          request_json(
+              dispatch_url,
+              method="POST",
+              payload={"ref": "main", "inputs": {"recovery": "true"}},
+          )
           print("RECOVERY DISPATCHED: the primary five-minute updater was started manually.")
           PY
