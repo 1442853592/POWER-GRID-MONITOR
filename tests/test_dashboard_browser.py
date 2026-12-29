@@ -494,7 +494,7 @@ class DashboardBrowserSmoke(unittest.TestCase):
         )
         national_cards = self.page.locator("#weatherNationalOverview .weather-national-card")
         self.assertEqual(national_cards.count(), 10, "national weather snapshot should include all ten regions")
-        national_cards.filter(has=self.page.locator('[data-weather-area="北海道"]')).click()
+        self.page.locator('#weatherNationalOverview [data-weather-area="北海道"]').click()
         self.assertEqual(self.page.locator("#weatherArea").input_value(), "北海道")
         self.page.locator('#weatherNationalOverview [data-weather-area="東京"]').click()
         self.assertEqual(self.page.locator("#weatherArea").input_value(), "東京")
