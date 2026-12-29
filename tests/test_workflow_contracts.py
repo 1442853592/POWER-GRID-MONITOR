@@ -221,7 +221,19 @@ def main() -> int:
 
     # Add contracts for the phone table layout and archived same-hour comparison.
     advanced_js = (ROOT / "advanced-monitor.js").read_text(encoding="utf-8")
-    device_css = (ROOT / "device-finish.css").read_text(encoding="utf-8")
+    device_css = (ROOT / "responsive-system.css").read_text(encoding="utf-8")
+    responsive_sections = (
+        "01 / PC BASELINE",
+        "02 / RESPONSIVE BREAKPOINTS",
+        "03 / MOBILE EXPERIENCE",
+        "04 / FINAL DEVICE SAFEGUARDS",
+        "05 / CONTROL BARS + AREA TABLES",
+        "06 / FINAL GLOBAL POLISH",
+    )
+    section_positions = [device_css.find(section) for section in responsive_sections]
+    require(all(position >= 0 for position in section_positions)
+            and section_positions == sorted(section_positions),
+            "the unified responsive stylesheet must preserve its ordered cascade")
     require("'official_demand_history/hourly/'+ym+'.json.gz'" in advanced_js
             and "DecompressionStream('gzip')" in advanced_js,
             "historical comparisons must load the official hourly gzip archive")
