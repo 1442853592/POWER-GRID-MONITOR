@@ -63,13 +63,13 @@ body[data-pgm-theme] .readability-toolbar{
 }
 body[data-pgm-theme] .readability-intro{display:grid;gap:2px;min-width:150px}
 body[data-pgm-theme] .readability-intro b{font-size:14px;font-weight:800;letter-spacing:.02em}
-body[data-pgm-theme] .readability-intro span{font-size:12px;line-height:1.5;color:var(--muted)}
+body[data-pgm-theme] .readability-intro span{font-size:13px;line-height:1.6;color:var(--muted)}
 body[data-pgm-theme] .readability-options{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 body[data-pgm-theme] .readability-label{font-size:13px;font-weight:750;color:var(--text)}
 body[data-pgm-theme] .readability-size-group{display:inline-flex;gap:5px;padding:4px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
 body[data-pgm-theme] .readability-size-group button{
-  min-width:66px;min-height:42px;padding:7px 11px;border:1px solid transparent;border-radius:7px;
-  background:transparent;color:var(--text);font-size:13px!important;font-weight:750;
+  min-width:62px;min-height:46px;padding:7px 11px;border:1px solid transparent;border-radius:7px;
+  background:transparent;color:var(--text);font-size:14px!important;font-weight:750;
 }
 body[data-pgm-theme] .readability-size-group button[aria-pressed="true"]{
   border-color:color-mix(in srgb,var(--cyan) 65%,var(--line));
@@ -100,7 +100,7 @@ body[data-pgm-theme][data-pgm-contrast="high"] :where(button,.btn){border-color:
 body[data-pgm-theme][data-pgm-contrast="high"] .readability-size-group button[aria-pressed="true"],
 body[data-pgm-theme][data-pgm-contrast="high"] .readability-contrast[aria-pressed="true"]{background:#17465a!important;border-color:#a9f2ff!important;color:#fff!important}
 body[data-pgm-theme][data-pgm-contrast="high"] table thead th{background:#14263a!important;color:#fff!important}
-body[data-pgm-theme][data-pgm-contrast="high"] table tbody tr:nth-child(even) td{background:#0e1d2e!important}
+
 
 /* Touch layout and larger text remain operable on narrow screens. */
 @media(max-width:700px){
@@ -204,15 +204,6 @@ body[data-pgm-theme][data-pgm-contrast="high"] table tbody tr:nth-child(even) td
 }
 body[data-pgm-theme][data-pgm-contrast="high"] table tbody tr:hover td{
   background:#1b3d55!important;
-}
-body[data-pgm-theme] .readability-intro span{
-  font-size:13px;
-  line-height:1.6;
-}
-body[data-pgm-theme] .readability-size-group button{
-  min-width:62px;
-  min-height:46px;
-  font-size:14px!important;
 }
 @media(max-width:700px){
   body[data-pgm-theme]{
