@@ -1,5 +1,5 @@
 'use strict';
-const VERSION='pgm-pwa-v195-css-cleanup2';
+const VERSION='pgm-pwa-v196-responsive-system1';
 const SHELL_CACHE=VERSION+'-shell';
 const DATA_CACHE=VERSION+'-data';
 const BASE=self.registration.scope;
@@ -30,12 +30,7 @@ const SHELL_FILES=[
  'site-readability.css?v=20261229-css-cleanup2',
  'layout-customizer.css?v=20261224-pc-responsive4',
  'responsive-density.css?v=20261224-pc-responsive1',
- 'desktop-optimization.css?v=20261225-density2',
- 'responsive-layout.css?v=20261225-view-hardguard1',
- 'mobile-experience.css?v=20261225-mobile-final1',
- 'device-finish.css?v=20261229-mobile-table-density2',
- 'site-control-bars.css?v=20261229-css-cleanup1',
- 'site-polish.css?v=20261229-css-cleanup2',
+ 'responsive-system.css?v=20261229-ordered1',
  'tepcon-3d.js?v=20261224-fluid1',
  'tepcon-widget.js?v=20261225-mobile-chat-fullscreen1',
  'weather-center.js?v=20261225-weather-ui-refresh1',
