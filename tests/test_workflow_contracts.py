@@ -192,10 +192,14 @@ def main() -> int:
     dashboard_html = (ROOT / "index.html").read_text(encoding="utf-8")
     service_worker = (ROOT / "service-worker.js").read_text(encoding="utf-8")
     require("const SITE_DATA_STALE_MS=5*60*1000" in dashboard_html
+            and "SITE_DATA_MONITOR_STARTED_AT=Date.now()" in dashboard_html
             and "function requestSiteRefreshIfStale(activeView)" in dashboard_html
             and "data.json?__pgm_retry=" in dashboard_html
-            and "setInterval(checkSiteDataStaleness,15*1000)" in dashboard_html,
-            "the open dashboard must re-request JSON when its published generation timestamp is at least five minutes old")
+            and "setInterval(checkSiteDataStaleness,15*1000)" in dashboard_html
+            and "staleAge=age==null?Date.now()-SITE_DATA_MONITOR_STARTED_AT:age" in dashboard_html
+            and "SITE_DATA_FETCH_TIMEOUT_MS=30000" in dashboard_html
+            and "5分後に再リクエストします。" in dashboard_html,
+            "the open dashboard must keep retrying every five minutes when the published JSON is stale or has no timestamp, with bounded requests")
     require("fetch(request,{cache:'no-store'})" in service_worker
             and "searchParams.delete('__pgm_retry')" in service_worker,
             "the service worker must bypass HTTP cache on refresh while keeping one normalized offline cache key")
