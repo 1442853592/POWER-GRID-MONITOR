@@ -668,7 +668,7 @@ function renderNow(){
  const flow=node(copy,'div','');renderWeatherFlow(flow,dayRow,dayInfo,'weather-weather-flow--hero');
  node(copy,'div','weather-current-condition',dayInfo.label);
  node(copy,'div','weather-current-feels',isToday?'体感 '+n(feels,1)+'°C':(plan.transition?plan.fromTime+' → '+(plan.toTime||''):'時間帯ごとの予報'));
- const meta=node(root,'div','weather-current-meta');let metrics=[];
+ const meta=node(root,'div','weather-current-meta'+(isToday?' weather-current-meta--six':''));let metrics=[];
  if(isToday){
   const gust=d.windGusts??d.wind_gusts_10m,windDirection=d.windDirection??d.wind_direction_10m,precip=d.precipitation;
   metrics=[
