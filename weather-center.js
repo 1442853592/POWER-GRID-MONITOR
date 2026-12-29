@@ -25,7 +25,7 @@ const METRICS={
  humidity:{label:'湿度',key:'relative_humidity_2m',unit:'%',digits:0,summary:'時間ごとの相対湿度予報'}
 };
 let data=null,area='東京',busy=false,promise=null;
-let selectedForecastDate='',selectedMetric='temperature',selectedRainHour='',
+let selectedForecastDate='',selectedMetric='temperature',selectedRainHour='';
 const n=(v,d=1)=>v===null||v===undefined||v===''||!Number.isFinite(Number(v))?'—':Number(v).toLocaleString('ja-JP',{maximumFractionDigits:d,minimumFractionDigits:d});
 const s=(v,otherwise='—')=>v===null||v===undefined||v===''?otherwise:String(v);
 const stamp=v=>{if(!v)return '—';const m=String(v).match(/(\d{2})-(\d{2})[T ](\d{2}):?(\d{2})?/);return m?m[1]+'/'+m[2]+' '+m[3]+(m[4]?':'+m[4]:''):String(v)};
