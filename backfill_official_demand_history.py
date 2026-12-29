@@ -34,6 +34,7 @@ JST = timezone(timedelta(hours=9))
 ROOT = Path(__file__).resolve().parent
 AREAS = tuple(area for area, _, _ in official.AREAS)
 START_DATE = date(2025, 4, 1)
+TOKYO_EXTRA_MONTHLY_START = date(2024, 2, 1)
 HOKKAIDO_ARCHIVE_START = date(2022, 4, 1)
 # Bump this when interpreting Hokkaido monthly CSV demand units differently.
 HOKKAIDO_MONTHLY_PARSER_VERSION = 3
@@ -1370,9 +1371,16 @@ def run_backfill(args: argparse.Namespace) -> int:
 
     # Keep monthly CSV sources for Tokyo, Kansai, Chugoku, Shikoku, and use
     # them as a gap-filling fallback for months missing from Hokkaido/Chubu ZIPs.
+    # TEPCO's official monthly area-demand archive starts in Feb 2024. Fetch this
+    # additional period for Tokyo only; other providers retain the caller's range.
     for area in ("北海道", "東京", "中部", "関西", "中国", "四国"):
+        area_start = start
+        area_months = months
+        if area == "東京" and not force:
+            area_start = min(start, TOKYO_EXTRA_MONTHLY_START)
+            area_months = month_keys(area_start, end)
         success, failures = download_monthly_area(
-            area, months, index, month_cache, start, end, fetched_at, force
+            area, area_months, index, month_cache, area_start, end, fetched_at, force
         )
         monthly_success += success
         monthly_failures += failures
@@ -1436,6 +1444,10 @@ def self_test() -> None:
     hourly_five = build_hourly_records(five)
     assert hourly_five["202504"][0]["sourceSamples"] == 12
     assert hourly_five["202504"][0]["coverageMinutes"] == 60
+    # Tokyo's added 2024-02 archive start resolves to the official monthly CSV template.
+    assert monthly_url_candidates("東京", "202402", []) == [
+        "https://www4.tepco.co.jp/forecast/html/images/eria_jukyu_202402_03.csv"
+    ]
     # Parser conversion and native-interval detection use the same official parser as live data.
     csv_text = (
         "DATE,TIME,当日実績(30分値)(万kW)\n"

@@ -21,7 +21,7 @@ JST = timezone(timedelta(hours=9))
 START = date(2016, 4, 1)
 END = date(2024, 3, 31)
 
-TOKYO_PAGE = "https://www4.tepco.co.jp/forecast/html/area_jukyu_p-j.html"
+TOKYO_PAGE = "https://www.tepco.co.jp/forecast/html/area_jukyu_p-j.html"
 CHUGOKU_PAGE = "https://www.energia.co.jp/nw/service/retailer/data/area/index.html"
 KANSAI_PAGE = "https://www.kansai-td.co.jp/denkiyoho/area-performance/past.html"
 HOKURIKU_PAGE = "https://www.rikuden.co.jp/nw_jyukyudata/area_jisseki.html"
@@ -61,7 +61,18 @@ def quarter_range(year: int, quarter: int, fiscal: bool = False) -> tuple[date, 
 def period_from_link(area: str, href: str, label: str) -> tuple[date, date] | None:
     text = _norm(f"{label} {href}")
 
-    # Kyushu names quarterly files with Japanese-era fiscal-year codes (H28=2016, R1=2019).
+    # Kyushu archives use both Japanese-era and Gregorian fiscal-quarter names.
+    # Parse the filename before the generic page heading (which may be a later-year notice).
+    if area == "九州":
+        kyushu = re.search(
+            r"(?:^|[/_])area_jyukyu_jisseki_(20\d{2})[_-]([1-4])Q(?:\.|_|$)",
+            href, re.I,
+        )
+        if kyushu:
+            year, quarter = map(int, kyushu.groups())
+            return quarter_range(year, quarter, fiscal=True)
+
+    # Older Kyushu archive filenames use Japanese-era fiscal-year codes (H28=2016, R1=2019).
     era = re.search(r"(?:^|[/_])([HR])(\d{1,2})[_-]([1-4])Q(?:\.|_|$)", href, re.I)
     if era:
         prefix, number, quarter = era.groups()
@@ -382,6 +393,15 @@ def self_test() -> None:
     assert period_from_link("九州", "/csv/area_jukyu_jisseki_H28_1Q.csv", "") == (
         date(2016, 4, 1), date(2016, 6, 30)
     )
+    # The broad section title must not override the actual FY/quarter in the filename.
+    kyushu_notice = "電源別発電実績の公表について 2023年度3月実績分より移行"
+    assert period_from_link("九州", "/csv/area_jyukyu_jisseki_2019_1Q.csv", kyushu_notice) == (
+        date(2019, 4, 1), date(2019, 6, 30)
+    )
+    assert period_from_link("九州", "/csv/area_jyukyu_jisseki_2022_4Q.csv", kyushu_notice) == (
+        date(2023, 1, 1), date(2023, 3, 31)
+    )
+    assert TOKYO_PAGE == "https://www.tepco.co.jp/forecast/html/area_jukyu_p-j.html"
     assert period_from_link("北陸", "/area_jisseki_rikuden201604_06.csv", "") == (
         date(2016, 4, 1), date(2016, 6, 30)
     )
