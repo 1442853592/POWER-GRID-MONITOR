@@ -497,6 +497,40 @@ class DashboardBrowserSmoke(unittest.TestCase):
         self.assertIn("一部欠損・更新遅延", result["complete"])
         self.assertIn("正常 1 / 一部欠損 1 / 更新遅延 1", result["complete"])
 
+    def test_national_yahoo_rain_intelligence_surfaces(self) -> None:
+        self.page.locator('#mainTabs .tab[data-view="weather"]').click()
+        self.page.wait_for_selector("#weatherRainIntelPanel", timeout=20000)
+        self.page.wait_for_selector("#weatherRainAlerts", timeout=10000)
+        self.page.wait_for_selector("#weatherRainMap", timeout=10000)
+        self.page.wait_for_selector("#weatherRainRankings", timeout=10000)
+        self.page.wait_for_selector("#weatherRainTrend", timeout=10000)
+        self.page.wait_for_function(
+            "() => document.querySelectorAll('#weatherRainMap .weather-rain-map-marker').length === 10",
+            timeout=15000,
+        )
+        self.assertEqual(self.page.locator("#weatherRainRankings .weather-rain-rank-panel").count(), 3)
+        self.assertEqual(self.page.locator("#weatherRainTrend .weather-rain-trend-card").count(), 10)
+        self.assertEqual(self.page.locator("#weatherRainMap .weather-rain-map-row").count(), 10)
+
+        for width in (1440, 390):
+            self.page.set_viewport_size({"width": width, "height": 900})
+            metrics = self.page.locator("#weatherRainIntelPanel").evaluate("""panel => {
+                const stage = panel.querySelector('.weather-rain-map-stage');
+                const rankings = panel.querySelector('.weather-rain-rankings');
+                return {
+                    stageWidth: stage?.getBoundingClientRect().width || 0,
+                    pageWidth: document.documentElement.scrollWidth,
+                    rankScroll: rankings?.scrollWidth || 0,
+                    rankClient: rankings?.clientWidth || 0
+                };
+            }""")
+            self.assertGreater(metrics["stageWidth"], 0)
+            self.assertLessEqual(metrics["pageWidth"], width + 1,
+                                 "rain intelligence must not widen the page")
+            self.assertGreaterEqual(metrics["rankScroll"], metrics["rankClient"],
+                                    "rankings should remain accessible when they exceed the panel width")
+        self.assertEqual(self.page_errors, [], "rain-intelligence JavaScript errors: " + " | ".join(self.page_errors))
+
     def test_weather_visual_refresh_layout_and_readability(self) -> None:
         self.page.locator('#mainTabs .tab[data-view="weather"]').click()
         self.page.wait_for_selector("#weatherGoogleCard", timeout=20000)
