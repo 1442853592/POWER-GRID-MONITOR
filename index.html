@@ -2203,6 +2203,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{
   <a href="#weatherNationalPanel">全国概況</a>
   <a href="#weatherGoogleCard">現在の天気</a>
   <a href="#weatherYahooNowcastPanel">短時間降水</a>
+  <a href="#weatherRainIntelPanel">全国の雨・接近</a>
   <a href="#weatherRain24Panel">24時間の降水</a>
   <a href="#weatherDailyPanel">週間予報</a>
   <a href="#weatherHourlyPanel">時間別予報</a>
@@ -2234,6 +2235,30 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{
    <div class="weather-empty">Yahoo!降水ナウキャストを取得しています。</div>
   </div>
   <p class="weather-footnote">降水強度（mm/h）は気象レーダーから換算した強さで、実際にその時間に降った雨量（mm）とは異なります。10分刻みの参考情報です。</p>
+ </section>
+
+ <section class="panel weather-rain-intel-panel" id="weatherRainIntelPanel" aria-label="全国の降水監視">
+  <div class="weather-forecast-section-head">
+   <div><span class="weather-kicker">NATIONAL RAIN INTELLIGENCE</span><h3>全国の雨・接近監視</h3><p>Yahoo! JAPANの10地点データで、雨の強まり・分布・時間変化を確認します。</p></div>
+   <span class="weather-source-badge">10地点 · 10分間隔</span>
+  </div>
+  <section class="weather-rain-subsection" aria-label="雨の接近通知">
+   <h4>雨の接近通知</h4>
+   <div id="weatherRainAlerts" class="weather-rain-alerts" aria-live="polite"><div class="weather-empty">予測データを確認しています。</div></div>
+  </section>
+  <section class="weather-rain-subsection" aria-label="全国10地点の降水強度マップ">
+   <h4>全国雨量マップ（10地点）</h4>
+   <div id="weatherRainMap" class="weather-rain-map" aria-live="polite"><div class="weather-empty">地点別データを確認しています。</div></div>
+  </section>
+  <section class="weather-rain-subsection" aria-label="降水強度ランキング">
+   <h4>雨の強さランキング</h4>
+   <div id="weatherRainRankings" class="weather-rain-rankings" aria-live="polite"><div class="weather-empty">ランキングを集計しています。</div></div>
+  </section>
+  <section class="weather-rain-subsection" aria-label="過去2時間の降水強度比較">
+   <h4>過去2時間との比較</h4>
+   <div id="weatherRainTrend" class="weather-rain-trend" aria-live="polite"><div class="weather-empty">過去の実測データを確認しています。</div></div>
+  </section>
+  <p class="weather-footnote">降水強度（mm/h）はレーダーから換算した強さで、実際の10分間雨量（mm）ではありません。ランキングはデータ取得済み地点のみを対象とします。</p>
  </section>
 
  <section class="weather-rain24-panel" id="weatherRain24Panel" aria-label="選択日の24時間降水見通し">
