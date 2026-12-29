@@ -234,6 +234,16 @@ def main() -> int:
     require(all(position >= 0 for position in section_positions)
             and section_positions == sorted(section_positions),
             "the unified responsive stylesheet must preserve its ordered cascade")
+    retired_layout_files = (
+        "desktop-optimization.css",
+        "responsive-layout.css",
+        "mobile-experience.css",
+        "device-finish.css",
+        "site-control-bars.css",
+        "site-polish.css",
+    )
+    require(not any((ROOT / name).exists() for name in retired_layout_files),
+            "retired responsive stylesheet fragments must not return")
     require("'official_demand_history/hourly/'+ym+'.json.gz'" in advanced_js
             and "DecompressionStream('gzip')" in advanced_js,
             "historical comparisons must load the official hourly gzip archive")
