@@ -304,3 +304,11 @@ AIに送信するのは質問文、直近の会話履歴、公開監視データ
 - メイン画面タブはスクリーンリーダー向けの選択状態を提供し、左右矢印キー、Home、Endで移動できます。
 - `.github/workflows/browser-smoke.yml` はPlaywright/Chromiumで、9画面の切り替え、キーボード操作、表示設定の保存、全国マップのエリア選択、未処理JavaScript例外を検査します。コード変更時・手動実行・毎日1回の定期実行で動作します。
 - ブラウザーテストは実データの正しさや各公表元の稼働を保証するものではありません。データ取得検証は既存の更新ワークフローで別に実施します。
+
+## CSS architecture
+
+- `site-experience.css` is the foundation layer for the shared page frame and geographic-map placement. It is loaded before the feature styles.
+- `responsive-system.css` is the single final presentation layer for PC, tablet, and phone layouts. Its internal order is intentional: PC baseline → responsive breakpoints and view guards → mobile experience → device safeguards → control bars and area tables → final polish.
+- The HTML stylesheet order and the Service Worker `SHELL_FILES` list must stay aligned. When changing the responsive bundle, update its version in both places and keep the six internal sections in order.
+- The former separate files `desktop-optimization.css`, `responsive-layout.css`, `mobile-experience.css`, `device-finish.css`, `site-control-bars.css`, and `site-polish.css` have been consolidated into `responsive-system.css`.
+
