@@ -1444,9 +1444,9 @@ def self_test() -> None:
         (chubu_csv_url, "2023年度 CSV"), (chubu_zip_url, "2023年度 ZIP")
     ]) == chubu_zip_url
     chubu_csv = (
-        "DATE,TIME,エリア需要(30分値)(万kW)\\n"
-        "2019/04/01,00:00,230\\n"
-        "2019/04/01,00:30,235\\n"
+        "DATE,TIME,エリア需要(30分値)(万kW)\n"
+        "2019/04/01,00:00,230\n"
+        "2019/04/01,00:30,235\n"
     )
     chubu_rows = native_rows_from_csv(
         "中部", chubu_csv, chubu_csv_url, date(2019, 4, 1), date(2019, 4, 1),
