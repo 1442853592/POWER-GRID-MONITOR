@@ -981,6 +981,7 @@ function renderDataQuality(){
   else if(p.checkedAt)node(card,'small','weather-quality-time','最終確認 '+stamp(p.checkedAt)+' JST');
   else node(card,'small','weather-quality-time','確認時刻なし');
   if(fresh.limit)node(card,'small','weather-quality-detail','鮮度判定目安 '+fresh.limit+'分以内');
+  if(fresh.limit)node(card,'small','weather-quality-detail','鮮度判定目安 '+fresh.limit+'分以内');
   if(p.sourceUpdatedAt&&p.sourceUpdatedAt!==p.checkedAt)node(card,'small','weather-quality-time','元データ '+stamp(p.sourceUpdatedAt)+' JST');
   if(id==='open_meteo'){
    const count=Object.values(region()?.sources?.open_meteo?.models||{}).filter(m=>m?.daily?.length||m?.hourly?.length||m?.current).length;
