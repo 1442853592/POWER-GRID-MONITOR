@@ -4943,13 +4943,48 @@ async function requestSiteRefreshIfStale(activeView){
    await autoLoad({silent:true,force:true});
    lastHeavyRefresh=Date.now();
    await startSecondaryLoads(activeView,true);
+
+   // The browser refreshes read-only feeds first. If the published dataset is
+   // still stale, ask the Worker to inspect GitHub Actions and dispatch one
+   // guarded recovery run. The browser never receives or stores a GitHub token.
+   let workflowStatus='';
+   let gatewayUrl=String(window.PGM_UPDATE_GATEWAY_URL||'https://eit-manual-update.1442853592fan.workers.dev');
+   while(gatewayUrl.endsWith('/'))gatewayUrl=gatewayUrl.slice(0,-1);
+   if(gatewayUrl){
+    try{
+     const controller=new AbortController();
+     const timeoutId=window.setTimeout(()=>controller.abort(),12000);
+     let response;
+     try{
+      response=await fetch(gatewayUrl+'/watchdog',{
+       method:'POST',mode:'cors',credentials:'omit',cache:'no-store',signal:controller.signal,
+       headers:{'Content-Type':'application/json'},
+       body:JSON.stringify({action:'watchdog',dataUpdatedAt:previousStamp,requestedAt:new Date().toISOString()})
+      });
+     }finally{window.clearTimeout(timeoutId);}
+     let result={};try{result=await response.json()}catch(error){}
+     if(!response.ok||result.accepted!==true)throw new Error(result.message||('HTTP '+response.status));
+     const states={
+      dispatched:'GitHub Actionsへ自動復旧を要求しました。',
+      running:'GitHub Actionsの更新処理が実行中です。重複要求は行いません。',
+      queued:'GitHub Actionsに更新処理が待機中です。重複要求は行いません。',
+      recovery_pending:'自動復旧要求は既に受け付け済みです。',
+      cooldown:'重複実行防止のため自動復旧を待機中です。',
+      healthy:'GitHub Actionsは直近5分以内に正常終了しています。'
+     };
+     workflowStatus=states[result.state]||'GitHub Actionsの更新状態を確認しました。';
+    }catch(error){
+     workflowStatus='GitHub自動復旧の要求に失敗しました（'+(error.message||'Worker接続エラー')+'）。Workerの最新版反映を確認してください。';
+     console.warn('[PGM] workflow watchdog request failed',error);
+    }
+   }
    const nextAge=publishedDatasetAgeMs();
    if(datasetUpdated&&datasetUpdated!==previousStamp&&nextAge!=null&&nextAge<SITE_DATA_STALE_MS){
     const time=new Date(Date.parse(datasetUpdated)).toLocaleTimeString('ja-JP',{timeZone:'Asia/Tokyo',hour:'2-digit',minute:'2-digit',second:'2-digit'});
-    setSiteRefreshStatus('最新JSONを再取得しました（'+time+' JST）。','ok');
+    setSiteRefreshStatus('最新JSONを再取得しました（'+time+' JST）。'+(workflowStatus?' '+workflowStatus:''),'ok');
    }else{
     const reason=nextAge==null?'生成時刻が不明':nextAge>=SITE_DATA_STALE_MS?'生成時刻が5分以上古い':'生成時刻が変化していない';
-    setSiteRefreshStatus('公開JSONを再取得しましたが更新を確認できません（'+reason+'）。5分後に再リクエストします。','warn');
+    setSiteRefreshStatus('公開JSONを再取得しましたが更新を確認できません（'+reason+'）。'+(workflowStatus?' '+workflowStatus:'5分後に再リクエストします。'),'warn');
    }
    return true;
   }catch(error){
@@ -5142,7 +5177,7 @@ function checkSiteDataStaleness(){
  const activeView=document.querySelector('.view.active')?.id;
  requestSiteRefreshIfStale(activeView).catch(error=>console.warn('[PGM] site refresh watchdog failed',error));
 }
-setInterval(checkSiteDataStaleness,15*1000);
+setInterval(checkSiteDataStaleness,15*1000); // 5分以上古い場合はフィード再取得後にGitHub Actionsへ復旧要求
 setTimeout(checkSiteDataStaleness,5000);
 document.addEventListener('visibilitychange',()=>{
  if(document.visibilityState==='visible')checkSiteDataStaleness();
