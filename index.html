@@ -2041,7 +2041,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{
 <div class="panel"><div class="kpi-label">データ取得エリア数</div><div class="kpi-value" id="kReserve">---<span class="unit"> %</span></div><div class="kpi-foot" id="kReserveFoot">データ未取得</div></div>
 <div class="panel"><div class="kpi-label">全国エリア需要</div><div class="kpi-value" id="kDemand">---<span class="unit"> 万kW</span></div><div class="kpi-foot" id="kDemandFoot">データ未取得</div></div>
 <div class="panel"><div class="kpi-label">再エネ出力制御量</div><div class="kpi-value" id="kCurtail">---<span class="unit"> 万kW</span></div><div class="kpi-foot" id="kCurtailFoot">データ未取得</div></div>
-<div class="panel"><div class="kpi-label">データセット生成時刻</div><div class="kpi-value" id="kUpdated" style="font-size:20px">未接続</div><div class="kpi-foot" id="kUpdatedFoot">生成時刻と実績時刻を分けて表示</div></div>
+<div class="panel"><div class="kpi-label">データセット生成時刻</div><div class="kpi-value" id="kUpdated" style="font-size:20px">確認中</div><div class="kpi-foot" id="kUpdatedFoot">生成時刻と実績時刻を分けて表示</div></div>
 </section>
 
 
@@ -2087,7 +2087,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{
 <div class="grid3">
 <div class="panel"><h2>電源構成 <span>最新コマ</span></h2><div class="chart"><canvas id="mixChart"></canvas></div><div class="legend" id="mixLegend"></div></div>
 <div class="panel"><h2>再エネ出力制御状況</h2><div class="kpi-value" id="ovCurtail" style="font-size:24px">データ未取得</div><p class="small" id="ovCurtailNote">太陽光・風力の制御実績、制御率をエリア別に集約します。</p><span class="status warn" id="ovCurtailBadge">未取得</span></div>
-<div class="panel"><h2>システム監視</h2><div id="sysMonitor"><div class="alertrow"><i class="alerticon"></i><div>データ未投入<small class="small" style="display:block">CSV読込またはサンプル投入で開始</small></div></div></div></div>
+<div class="panel"><h2>システム監視</h2><div id="sysMonitor"><div class="alertrow"><i class="alerticon"></i><div>公式データ確認中<small class="small" style="display:block">data.jsonの最新公開状態を確認しています。</small></div></div></div></div>
 </div></section>
 
 <section class="view" id="demand-forecast" hidden>
@@ -3273,7 +3273,7 @@ function renderKPI(){
   :'未取得';
  $('kUpdated').textContent=datasetUpdated
   ?new Date(datasetUpdated).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'})
-  :'未接続';
+  :'未取得';
  $('kUpdatedFoot').textContent='エリア別最新実績 '+latestObservedShort+' JST · 実績データ '+latestAreaRows.length+'/9エリア';
 }
 function renderOverviewFreshness(){
