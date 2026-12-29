@@ -386,6 +386,11 @@ class DashboardBrowserSmoke(unittest.TestCase):
             expected_metrics,
             "current day should show six metrics and another selected day four forecast metrics",
         )
+        if expected_metrics == 4:
+            selected_grid_columns = self.page.locator("#weatherNow .weather-current-meta").evaluate(
+                "node => getComputedStyle(node).gridTemplateColumns.trim().split(/\\s+/).length"
+            )
+            self.assertEqual(selected_grid_columns, 4, "future-day weather metrics should use four desktop columns")
 
         self.page.wait_for_function(
             "() => document.querySelectorAll('#weatherRain24Hours [data-rain24-slot]').length >= 48"
