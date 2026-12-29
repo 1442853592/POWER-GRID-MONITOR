@@ -35,6 +35,9 @@ ROOT = Path(__file__).resolve().parent
 AREAS = tuple(area for area, _, _ in official.AREAS)
 START_DATE = date(2025, 4, 1)
 TOKYO_EXTRA_MONTHLY_START = date(2024, 2, 1)
+TOHOKU_ARCHIVE_START = date(2016, 4, 1)
+TOHOKU_ARCHIVE_END = date(2024, 1, 31)
+TOHOKU_ARCHIVE_PAGE = "https://setsuden.nw.tohoku-epco.co.jp/download.html"
 HOKKAIDO_ARCHIVE_START = date(2022, 4, 1)
 # Bump this when interpreting Hokkaido monthly CSV demand units differently.
 HOKKAIDO_MONTHLY_PARSER_VERSION = 3
@@ -192,6 +195,28 @@ def as_of_for(day: date) -> datetime:
 
 def fiscal_year(day: date) -> int:
     return day.year if day.month >= 4 else day.year - 1
+
+def tohoku_quarter_periods(start: date = TOHOKU_ARCHIVE_START,
+                            end: date = TOHOKU_ARCHIVE_END):
+    """Yield official Tohoku fiscal-quarter CSV coverage, clipped to 2016-04..2024-01."""
+    first = max(start, TOHOKU_ARCHIVE_START)
+    last = min(end, TOHOKU_ARCHIVE_END)
+    if last < first:
+        return
+    for year in range(fiscal_year(first), fiscal_year(last) + 1):
+        periods = (
+            (1, date(year, 4, 1), date(year, 6, 30)),
+            (2, date(year, 7, 1), date(year, 9, 30)),
+            (3, date(year, 10, 1), date(year, 12, 31)),
+            (4, date(year + 1, 1, 1), date(year + 1, 3, 31)),
+        )
+        for quarter, quarter_start, quarter_end in periods:
+            if year == 2023 and quarter == 4:
+                quarter_end = date(2024, 1, 31)
+            period_start = max(first, quarter_start)
+            period_end = min(last, quarter_end)
+            if period_start <= period_end:
+                yield year, quarter, period_start, period_end
 
 def month_token_matches(value: str, month: str) -> bool:
     compact = re.sub(r"\D", "", value)
@@ -636,6 +661,11 @@ def native_rows_from_csv(area: str, body: str, source_url: str, start: date, end
     is_hokkaido_monthly = (
         area == "北海道" and "/supply_demand_results/csv/eria_jukyu_" in source_url
     )
+    is_tohoku_quarterly = (
+        area == "東北" and bool(re.search(
+            r"/juyo_20\d{2}_tohoku_[1-4]Q\.csv(?:\?|$)", source_url
+        ))
+    )
     # Some monthly TSO archive revisions omit the unit token in the demand
     # header. Their documented series is MW; explicit CSV units still win.
     source_cfg = official.OFFICIAL_SOURCES[area]
@@ -643,7 +673,7 @@ def native_rows_from_csv(area: str, body: str, source_url: str, start: date, end
     prior_interval = source_cfg["interval"]
     if is_shikoku_monthly or is_hokkaido_monthly:
         source_cfg["unit"] = "MW"
-    if is_hokkaido_monthly:
+    if is_hokkaido_monthly or is_tohoku_quarterly:
         source_cfg["interval"] = 30
     try:
         parsed = official.parse_official_csv(body, area, now=as_of_for(end))
@@ -659,6 +689,7 @@ def native_rows_from_csv(area: str, body: str, source_url: str, start: date, end
         interval = int(row.pop("_intervalMinutes", cfg.get("interval", 60)))
         if (
             is_hokkaido_monthly
+            or is_tohoku_quarterly
             or (area == "九州" and "/kouhyo/imbalance/22110_TSO9_0_" in source_url)
             or (area == "四国" and "/supply_demand/csv/eria_jukyu_" in source_url)
             or (area == "北陸" and "/juyo_05_" in source_url)
@@ -678,6 +709,7 @@ def native_rows_from_csv(area: str, body: str, source_url: str, start: date, end
                     or (area == "四国" and "/supply_demand/csv/eria_jukyu_" in source_url)
                     or (area == "北陸" and "/juyo_05_" in source_url)
                     or is_hokkaido_monthly
+                    or is_tohoku_quarterly
                 )
                 else row.get("measurementInterval") or ("1時間値" if interval == 60 else f"{interval}分値")
             ),
@@ -950,6 +982,64 @@ def download_chubu_archives(months: list[str], index: dict, month_cache: dict[st
             print(f"[MISS] 中部 {year}年度: {exc}")
             failures += 1
     return success, failures
+
+
+def download_tohoku_archives(index: dict, month_cache: dict[str, dict],
+                             fetched_at: str, force: bool) -> tuple[int, int]:
+    """Import the official 2016-04..2024-01 Tohoku quarterly area-demand CSVs."""
+    successes = failures = 0
+    for year, quarter, first, last in tohoku_quarter_periods():
+        archive_key = f"archive_{year}Q{quarter}"
+        previous = index["monthlyStatus"]["東北"].get(archive_key, {})
+        if not force and previous.get("status") == "ok" and int(previous.get("rows") or 0) > 0:
+            continue
+        url = (
+            "https://setsuden.nw.tohoku-epco.co.jp/common/demand/"
+            f"juyo_{year}_tohoku_{quarter}Q.csv"
+        )
+        try:
+            raw = download_bytes(url, TOHOKU_ARCHIVE_PAGE)
+            body = official.decode_csv(raw)
+            if body.lstrip().startswith("<!DOCTYPE html") or "<html" in body[:500].lower():
+                raise RuntimeError("公式CSVではなくHTMLが返されました")
+            rows = native_rows_from_csv("東北", body, url, first, last, fetched_at)
+            if not rows:
+                raise RuntimeError("対象期間に有効な30分需要実績がありません")
+            bad_intervals = sorted({
+                int(row.get("nativeIntervalMinutes") or 0)
+                for row in rows if int(row.get("nativeIntervalMinutes") or 0) != 30
+            })
+            if bad_intervals:
+                raise RuntimeError(f"30分値以外の観測間隔を検出しました: {bad_intervals}")
+            merge_native_rows(rows, month_cache)
+            month_counts: dict[str, int] = {}
+            for row in rows:
+                month_key = str(row["ts"][:7]).replace("-", "")
+                month_counts[month_key] = month_counts.get(month_key, 0) + 1
+            for month_key, row_count in month_counts.items():
+                index["monthlyStatus"]["東北"][month_key] = {
+                    "status": "ok", "rows": row_count, "source": url,
+                    "fetchedAt": fetched_at, "archive": archive_key,
+                }
+            index["monthlyStatus"]["東北"][archive_key] = {
+                "status": "ok", "rows": len(rows), "source": url,
+                "from": first.isoformat(), "to": last.isoformat(),
+                "fetchedAt": fetched_at, "nativeIntervalMinutes": 30,
+            }
+            print(f"[ARCHIVE] 東北 {year}年度 Q{quarter} {first}..{last}: "
+                  f"{len(rows)} rows via {url}")
+            successes += 1
+        except Exception as exc:
+            index["monthlyStatus"]["東北"][archive_key] = {
+                "status": "error", "rows": 0, "source": url,
+                "from": first.isoformat(), "to": last.isoformat(),
+                "attemptedAt": fetched_at,
+                "errors": [f"{type(exc).__name__}: {exc}"[:700]],
+            }
+            print(f"[MISS] 東北 {year}年度 Q{quarter}: {type(exc).__name__}: {exc}")
+            failures += 1
+    return successes, failures
+
 
 def hokkaido_quarter_periods(start: date, end: date):
     """Yield the quarter ranges used by Hokkaido's official historical ZIP archive."""
@@ -1315,7 +1405,11 @@ def refresh_coverage(index: dict, start: date, end: date, updated_at: str) -> No
                 stamp = datetime.strptime(str(row.get("ts")), "%Y-%m-%d %H:%M")
             except ValueError:
                 continue
-            area_start = HOKKAIDO_ARCHIVE_START if row["area"] == "北海道" else start
+            area_start = (
+                HOKKAIDO_ARCHIVE_START if row["area"] == "北海道"
+                else TOHOKU_ARCHIVE_START if row["area"] == "東北"
+                else start
+            )
             if not (area_start <= stamp.date() <= end):
                 continue
             item = by_area[row["area"]]
@@ -1332,7 +1426,11 @@ def refresh_coverage(index: dict, start: date, end: date, updated_at: str) -> No
             item["first"] = min(item["first"], stamp.date().isoformat()) if item["first"] else stamp.date().isoformat()
             item["last"] = max(item["last"], stamp.date().isoformat()) if item["last"] else stamp.date().isoformat()
     for area, item in by_area.items():
-        area_start = HOKKAIDO_ARCHIVE_START if area == "北海道" else start
+        area_start = (
+            HOKKAIDO_ARCHIVE_START if area == "北海道"
+            else TOHOKU_ARCHIVE_START if area == "東北"
+            else start
+        )
         target_days = (end - area_start).days + 1
         index["areas"][area] = {
             "daysWithActuals": len(item["dates"]), "rows": item["rows"],
@@ -1346,7 +1444,10 @@ def refresh_coverage(index: dict, start: date, end: date, updated_at: str) -> No
             "coveragePercent": round(len(item["dates"]) / max(1, target_days) * 100, 2),
         }
     index["updatedAt"] = updated_at
-    index["period"] = {"start": min(start, HOKKAIDO_ARCHIVE_START).isoformat(), "end": end.isoformat()}
+    index["period"] = {
+        "start": min(start, HOKKAIDO_ARCHIVE_START, TOHOKU_ARCHIVE_START).isoformat(),
+        "end": end.isoformat(),
+    }
 
 def run_backfill(args: argparse.Namespace) -> int:
     start = date.fromisoformat(args.start_date)
@@ -1366,6 +1467,11 @@ def run_backfill(args: argparse.Namespace) -> int:
     # dedicated ZIP importers must run before the monthly CSV fallback; the
     # month-level success markers below prevent duplicate downloads.
     monthly_success = monthly_failures = 0
+    tohoku_success, tohoku_failures = download_tohoku_archives(
+        index, month_cache, fetched_at, force
+    )
+    monthly_success += tohoku_success
+    monthly_failures += tohoku_failures
     # Hokkaido's official quarter-ZIP page currently lists archives from
     # 2022-04. Keep the request range aligned to the actually published source.
     hokkaido_archive_start = HOKKAIDO_ARCHIVE_START
@@ -1435,6 +1541,12 @@ def run_backfill(args: argparse.Namespace) -> int:
 
 def self_test() -> None:
     global NATIVE_DIR, MODEL_DIR
+    tohoku_periods = list(tohoku_quarter_periods())
+    assert len(tohoku_periods) == 32
+    assert tohoku_periods[0] == (2016, 1, date(2016, 4, 1), date(2016, 6, 30))
+    assert tohoku_periods[-1] == (2023, 4, date(2024, 1, 1), date(2024, 1, 31))
+    assert sum((period_end - period_start).days + 1
+               for _year, _quarter, period_start, period_end in tohoku_periods) == 2862
     # Chubu's older official annual archives are CSV; newer ones are ZIP.
     chubu_csv_url = "https://example.invalid/chubu_2019.csv"
     chubu_zip_url = "https://example.invalid/chubu_2019.zip"
@@ -1453,6 +1565,20 @@ def self_test() -> None:
         "2019-04-02T00:00:00+09:00"
     )
     assert len(chubu_rows) == 2 and chubu_rows[0]["demand"] == 230.0
+    tohoku_url = "https://setsuden.nw.tohoku-epco.co.jp/common/demand/juyo_2016_tohoku_1Q.csv"
+    tohoku_csv = (
+        "DATE,TIME,当日実績(30分値)(万kW)\n"
+        "2016/04/01,00:00,820\n"
+        "2016/04/01,00:30,815\n"
+    )
+    tohoku_rows = native_rows_from_csv(
+        "東北", tohoku_csv, tohoku_url, date(2016, 4, 1), date(2016, 4, 1),
+        "2026-12-30T00:00:00+09:00"
+    )
+    assert len(tohoku_rows) == 2
+    assert all(row["nativeIntervalMinutes"] == 30 for row in tohoku_rows)
+    assert all(row["measurementInterval"] == "30分値" for row in tohoku_rows)
+    assert all(row["demand"] in (820.0, 815.0) for row in tohoku_rows)
     samples = [
         {"area": "東京", "ts": "2025-04-01 00:00", "demand": 100.0,
          "nativeIntervalMinutes": 30, "measurementInterval": "30分値", "fetchedAt": "a"},
