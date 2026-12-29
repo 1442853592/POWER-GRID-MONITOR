@@ -157,12 +157,15 @@ jobs:
           priority_order = [
               workflow_text.index('      - name: Fetch and validate data.json'),
               workflow_text.index('      - name: Fetch and validate OCCTO reserve-rate CSV'),
+              workflow_text.index('      - name: Validate OCCTO daily history archive'),
+              workflow_text.index('      - name: Fetch and validate OCCTO day-after reserve-rate CSV'),
               workflow_text.index('      - name: Fetch official imbalance prices and basis data'),
+              workflow_text.index('      - name: Validate official imbalance dataset'),
               workflow_text.index('      - name: Publish priority feeds early (power, wide-area reserve and imbalance)'),
               workflow_text.index('      - name: Fetch and validate nine-area generation mix'),
           ]
           if priority_order != sorted(priority_order):
-              raise SystemExit("広域予備率・インバランス料金が他データより先に取得・公開されていません")
+              raise SystemExit("広域予備率02・05とインバランス料金が他データより先に取得・公開されていません")
           updater_workflow = Path(".github/workflows/updata.yml").read_text(encoding="utf-8")
           if re.search(r"^\s*python\s+backfill_official_demand_history\.py\s+--rebuild-model-history-only(?:\s|$)", updater_workflow, flags=re.MULTILINE):
               raise SystemExit("公式時間値アーカイブはバックフィル専用です。5分更新側から書き込まないでください")
@@ -849,6 +852,77 @@ jobs:
           print(f"OCCTO日別アーカイブ検証OK: {day} / {len(by_time)}コマ / 最大10エリア / 累積{index.get('dateCount', 0)}日")
           PY
 
+      - name: Fetch and validate OCCTO day-after reserve-rate CSV
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          # If the next-day plan is not yet published, the fetcher retains the last good file.
+          python fetch_occto_reserve.py --day-after
+          if [[ ! -f occto_reserve_dayafter.json ]]; then
+            echo "翌々日データはまだ未公表です。次回の定期取得で再確認します。"
+          else
+            python - <<'PY'
+          import json
+          from collections import defaultdict
+          from pathlib import Path
+
+          payload = json.loads(Path("occto_reserve_dayafter.json").read_text(encoding="utf-8"))
+          if payload.get("dataType") != "05":
+              raise SystemExit("OCCTOデータ種別が翌々日(05)ではありません")
+          required = {
+              "対象年月日", "区分名", "時刻", "ブロックNo", "エリア名",
+              "広域ブロック需要(MW)", "広域ブロック供給力(MW)",
+              "広域ブロック予備力(MW)", "広域予備率(%)",
+              "広域使用率(%)", "エリア需要(MW)", "エリア供給力(MW)", "エリア予備力(MW)",
+          }
+          if required - set(payload.get("csvColumns", [])):
+              raise SystemExit("翌々日CSVの必要列が不足しています")
+          target = payload.get("defaultTargetDate")
+          if not target:
+              print("::warning::05の前回データに対象日がありません。次回の5分定期取得で再確認します。")
+              raise SystemExit(0)
+          from datetime import datetime, date, timedelta
+          from zoneinfo import ZoneInfo
+          today = datetime.now(ZoneInfo("Asia/Tokyo")).date()
+          expected_target = (today + timedelta(days=2)).isoformat()
+          target_from = str(payload.get("queryDateFrom", "")).replace("/", "-")
+          target_to = str(payload.get("queryDateTo", "")).replace("/", "-")
+          # 05がまだ未公表、または取得要求がHTML応答となった場合は
+          # fetcherが前回正常ファイルを保持する。これは失敗ではなく待機状態。
+          if target != expected_target or target_from != expected_target or target_to != expected_target:
+              print(
+                  f"::warning::翌々日 {expected_target} はまだ公表・取得されていません。"
+                  f"前回データ {target}（取得要求 {target_from}〜{target_to}）を保持し、"
+                  "次回の5分定期取得で再確認します。"
+              )
+              raise SystemExit(0)
+          expected_areas = {"北海道", "東北", "東京", "中部", "北陸", "関西", "中国", "四国", "九州"}
+          expected_times = {
+              f"{hour:02d}:{minute:02d}"
+              for hour in range(24) for minute in (30, 0)
+          }
+          expected_times.add("24:00")
+          expected_times.discard("00:00")
+          groups = defaultdict(set)
+          for row in payload.get("records", []):
+              if row.get("targetDate") != target:
+                  continue
+              if row.get("area") not in expected_areas:
+                  raise SystemExit("翌々日データに対象外エリアがあります")
+              groups[(row.get("time"), row.get("category"))].add(row["area"])
+          present_times = set()
+          for (time, category), areas in groups.items():
+              if areas != expected_areas:
+                  raise SystemExit(f"翌々日 {time} の9エリアが揃っていません: {sorted(areas)}")
+              present_times.add(time)
+          if present_times != expected_times:
+              missing = sorted(expected_times - present_times)
+              extra = sorted(present_times - expected_times)
+              raise SystemExit(f"翌々日の48コマが揃っていません。欠落={missing} 余分={extra}")
+          print(f"OCCTO翌々日検証OK: {target} / 9エリア / 48コマ / {payload.get('sourceDataUpdated')}")
+          PY
+          fi
+
       - name: Fetch official imbalance prices and basis data
         run: python fetch_imbalance.py
 
@@ -1285,77 +1359,6 @@ jobs:
               f"実績照合 {report.get('actualCoverage', {}).get('matchedSamples')}件"
           )
           PY
-
-      - name: Fetch and validate OCCTO day-after reserve-rate CSV
-        shell: bash
-        run: |
-          set -Eeuo pipefail
-          # If the next-day plan is not yet published, the fetcher retains the last good file.
-          python fetch_occto_reserve.py --day-after
-          if [[ ! -f occto_reserve_dayafter.json ]]; then
-            echo "翌々日データはまだ未公表です。次回の定期取得で再確認します。"
-          else
-            python - <<'PY'
-          import json
-          from collections import defaultdict
-          from pathlib import Path
-
-          payload = json.loads(Path("occto_reserve_dayafter.json").read_text(encoding="utf-8"))
-          if payload.get("dataType") != "05":
-              raise SystemExit("OCCTOデータ種別が翌々日(05)ではありません")
-          required = {
-              "対象年月日", "区分名", "時刻", "ブロックNo", "エリア名",
-              "広域ブロック需要(MW)", "広域ブロック供給力(MW)",
-              "広域ブロック予備力(MW)", "広域予備率(%)",
-              "広域使用率(%)", "エリア需要(MW)", "エリア供給力(MW)", "エリア予備力(MW)",
-          }
-          if required - set(payload.get("csvColumns", [])):
-              raise SystemExit("翌々日CSVの必要列が不足しています")
-          target = payload.get("defaultTargetDate")
-          if not target:
-              print("::warning::05の前回データに対象日がありません。次回の5分定期取得で再確認します。")
-              raise SystemExit(0)
-          from datetime import datetime, date, timedelta
-          from zoneinfo import ZoneInfo
-          today = datetime.now(ZoneInfo("Asia/Tokyo")).date()
-          expected_target = (today + timedelta(days=2)).isoformat()
-          target_from = str(payload.get("queryDateFrom", "")).replace("/", "-")
-          target_to = str(payload.get("queryDateTo", "")).replace("/", "-")
-          # 05がまだ未公表、または取得要求がHTML応答となった場合は
-          # fetcherが前回正常ファイルを保持する。これは失敗ではなく待機状態。
-          if target != expected_target or target_from != expected_target or target_to != expected_target:
-              print(
-                  f"::warning::翌々日 {expected_target} はまだ公表・取得されていません。"
-                  f"前回データ {target}（取得要求 {target_from}〜{target_to}）を保持し、"
-                  "次回の5分定期取得で再確認します。"
-              )
-              raise SystemExit(0)
-          expected_areas = {"北海道", "東北", "東京", "中部", "北陸", "関西", "中国", "四国", "九州"}
-          expected_times = {
-              f"{hour:02d}:{minute:02d}"
-              for hour in range(24) for minute in (30, 0)
-          }
-          expected_times.add("24:00")
-          expected_times.discard("00:00")
-          groups = defaultdict(set)
-          for row in payload.get("records", []):
-              if row.get("targetDate") != target:
-                  continue
-              if row.get("area") not in expected_areas:
-                  raise SystemExit("翌々日データに対象外エリアがあります")
-              groups[(row.get("time"), row.get("category"))].add(row["area"])
-          present_times = set()
-          for (time, category), areas in groups.items():
-              if areas != expected_areas:
-                  raise SystemExit(f"翌々日 {time} の9エリアが揃っていません: {sorted(areas)}")
-              present_times.add(time)
-          if present_times != expected_times:
-              missing = sorted(expected_times - present_times)
-              extra = sorted(present_times - expected_times)
-              raise SystemExit(f"翌々日の48コマが揃っていません。欠落={missing} 余分={extra}")
-          print(f"OCCTO翌々日検証OK: {target} / 9エリア / 48コマ / {payload.get('sourceDataUpdated')}")
-          PY
-          fi
 
       # Tohoku's outlook is an image; install Japanese OCR before fetching it. Keep the OCR parser and its dependencies validated on every update.
       - name: Install PDF and image OCR dependencies for Tohoku outlook
