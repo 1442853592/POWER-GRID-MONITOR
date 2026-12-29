@@ -1,6 +1,17 @@
 name: Five-minute power data refresh watchdog
 
 on:
+  # Validate watchdog changes and recover the updater immediately after a failed run.
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/five-minute-refresh-watchdog.yml"
+      - ".github/workflows/updata.yml"
+  workflow_run:
+    workflows:
+      - Update power grid data
+    types: [completed]
+    branches: [main]
   # Run away from the busiest minute boundaries to catch missed primary schedule ticks.
   schedule:
     - cron: "2-57/5 * * * *"
@@ -100,6 +111,17 @@ jobs:
               and age_seconds(run.get("created_at"), now) < 600
           ]
 
+          latest_run = max(
+              runs,
+              key=lambda run: run.get("created_at") or "",
+              default=None,
+          )
+          latest_failed = bool(
+              latest_run
+              and latest_run.get("status") == "completed"
+              and latest_run.get("conclusion") not in {None, "success", "neutral", "skipped"}
+          )
+
           success_age = age_seconds(
               (latest_success or {}).get("updated_at")
               or (latest_success or {}).get("created_at"),
@@ -111,14 +133,11 @@ jobs:
           )
 
           print(f"Workflow runs inspected: {len(runs)}")
+          print(f"Latest run conclusion: {(latest_run or {}).get('conclusion')}")
           print(f"Latest successful refresh age: {success_age:.0f}s")
           print(f"Active updater runs: {len(active_runs)}")
           print(f"Newest active updater age: {active_age:.0f}s")
           print(f"Recent rescue dispatches: {len(recent_rescues)}")
-
-          if latest_success and success_age < 420:
-              print("HEALTHY: a successful refresh completed within the last 7 minutes.")
-              sys.exit(0)
 
           if newest_active and active_age < 1080:
               print("WAIT: the primary updater is queued or running; no duplicate dispatch.")
@@ -126,6 +145,12 @@ jobs:
 
           if recent_rescues:
               print("WAIT: a watchdog dispatch was already sent within the last 10 minutes.")
+              sys.exit(0)
+
+          if latest_failed:
+              print("RECOVERY: the latest updater run failed; dispatching an immediate retry.")
+          elif latest_success and success_age < 420:
+              print("HEALTHY: a successful refresh completed within the last 7 minutes.")
               sys.exit(0)
 
           dispatch_url = (
