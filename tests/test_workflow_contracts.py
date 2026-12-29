@@ -248,7 +248,7 @@ def main() -> int:
             "the site settings editor must use the same default tab order")
     pinned_navigation_css = (ROOT / "responsive-system.css").read_text(encoding="utf-8")
     require("body[data-pgm-theme] header" in pinned_navigation_css
-            and "position:relative!important" in device_css
+            and "position:relative!important" in pinned_navigation_css
             and "body[data-pgm-theme] #mainTabs.tabs" in pinned_navigation_css
             and "position:sticky!important;" in pinned_navigation_css
             and "top:0!important;" in pinned_navigation_css,
