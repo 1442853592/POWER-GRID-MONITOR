@@ -1,4 +1,5 @@
 name: Update power grid data
+run-name: ${{ inputs.recovery && 'Watchdog recovery' || 'Power grid data refresh' }}
 
 on:
   push:
@@ -61,6 +62,12 @@ on:
     - cron: "*/5 * * * *"
       timezone: "Asia/Tokyo"
   workflow_dispatch:
+    inputs:
+      recovery:
+        description: "Internal watchdog recovery flag; leave false for a normal manual refresh."
+        required: false
+        type: boolean
+        default: false
 
 # data.json の自動コミットに必要な最小権限
 permissions:
