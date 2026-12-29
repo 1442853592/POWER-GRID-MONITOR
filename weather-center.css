@@ -2113,3 +2113,16 @@ body.weather-radar-open{overflow:hidden}
  #weather .weather-national-card{transition:none}
  #weather .weather-national-card:hover{transform:none}
 }
+
+
+/* Selected-date metric density: six current values, four forecast values. */
+#weather .weather-current-meta{grid-template-columns:repeat(4,minmax(0,1fr))}
+#weather .weather-current-meta--six{grid-template-columns:repeat(6,minmax(0,1fr))}
+@media(max-width:900px){
+ #weather .weather-current-meta,
+ #weather .weather-current-meta--six{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:560px){
+ #weather .weather-current-meta,
+ #weather .weather-current-meta--six{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
