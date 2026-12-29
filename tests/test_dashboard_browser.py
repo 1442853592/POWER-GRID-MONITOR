@@ -315,7 +315,7 @@ class DashboardBrowserSmoke(unittest.TestCase):
         self.page.locator('#mainTabs .tab[data-view="weather"]').click()
         self.page.wait_for_selector("#weatherGoogleCard", timeout=20000)
         targets = (
-            "#weatherGoogleCard", "#weatherRain24Panel", "#weatherDailyPanel",
+            "#weatherGoogleCard", "#weatherQualityPanel", "#weatherDailyPanel",
             "#weatherHourlyPanel", "#weatherDetailPanel", "#weatherModelPanel",
             "#weatherSourcePanel",
         )
@@ -352,21 +352,10 @@ class DashboardBrowserSmoke(unittest.TestCase):
         }""")
         self.assertEqual(daily_alignment["icon"], "center", "weekly forecast icons should be centered")
         self.assertEqual(daily_alignment["flow"], "center", "weather transition should be centered as one group")
-        rain24_layout = self.page.locator("#weatherRain24Hours").evaluate("""host => {
-            const probe = document.createElement("button");
-            probe.className = "weather-rain24-hour is-current-time";
-            host.appendChild(probe);
-            const result = {
-                flow: getComputedStyle(host).gridAutoFlow,
-                overflowX: getComputedStyle(host).overflowX,
-                highlighted: getComputedStyle(probe).borderTopColor
-            };
-            probe.remove();
-            return result;
-        }""")
-        self.assertEqual(rain24_layout["flow"], "column", "24-hour rain timeline should scroll horizontally")
-        self.assertIn(rain24_layout["overflowX"], ("auto", "scroll"), "24-hour rain timeline should be horizontally scrollable")
-        self.assertNotEqual(rain24_layout["highlighted"], "rgba(0, 0, 0, 0)", "current rain time should be highlighted")
+        self.assertEqual(self.page.locator("#weatherRain24Panel").count(), 0,
+                         "the 24-hour precipitation outlook should be removed")
+        self.assertEqual(self.page.locator('.weather-section-nav a[href="#weatherRain24Panel"]').count(), 0,
+                         "the removed section must not remain in navigation")
 
         daily = self.page.locator("#weatherDaily button[data-weather-date]")
         self.assertGreaterEqual(daily.count(), 3, "weekly forecast cards are missing")
@@ -392,16 +381,6 @@ class DashboardBrowserSmoke(unittest.TestCase):
             )
             self.assertEqual(selected_grid_columns, 4, "future-day weather metrics should use four desktop columns")
 
-        self.page.wait_for_function(
-            "() => document.querySelectorAll('#weatherRain24Hours [data-rain24-slot]').length >= 48"
-        )
-        rain24 = self.page.locator("#weatherRain24Hours [data-rain24-slot]")
-        self.assertEqual(rain24.count(), 48, "the selected day should expose 48 half-hour selection marks")
-        selected_rain = self.page.locator("#weatherRain24Selected")
-        rain24.nth(3).click()
-        self.assertIn("01:30選択", selected_rain.text_content())
-        self.assertEqual(rain24.nth(3).get_attribute("aria-pressed"), "true")
-
         self.assertGreater(self.page.locator("#weatherDaily .weather-weather-flow").count(), 0)
         self.assertTrue(self.page.locator(".weather-forecast-grid").is_visible())
         self.assertTrue(self.page.locator(".weather-analysis-grid").is_visible())
@@ -414,7 +393,7 @@ class DashboardBrowserSmoke(unittest.TestCase):
             "(node) => getComputedStyle(node).gridTemplateColumns.split(' ').length"
         )
         self.assertEqual(layout, 1, "current weather should use the full available width")
-        self.assertTrue(self.page.locator("#weatherRain24Panel").is_visible())
+        self.assertTrue(self.page.locator("#weatherQualityPanel").is_visible())
         self.assertTrue(self.page.locator("#weatherSourceCards").is_visible())
         self.assertTrue(self.page.locator("#weatherModelRows").is_visible())
         precipitation = self.page.locator('#weatherMetricTabs button[data-weather-metric="precipitation"]')
@@ -531,6 +510,25 @@ class DashboardBrowserSmoke(unittest.TestCase):
                                     "rankings should remain accessible when they exceed the panel width")
         self.assertEqual(self.page_errors, [], "rain-intelligence JavaScript errors: " + " | ".join(self.page_errors))
 
+    def test_weather_data_quality_and_model_spread(self) -> None:
+        self.page.locator('#mainTabs .tab[data-view="weather"]').click()
+        self.page.wait_for_selector("#weatherQualityPanel", timeout=20000)
+        self.page.wait_for_function(
+            "() => document.querySelectorAll('#weatherQualitySources .weather-quality-source').length === 4",
+            timeout=20000,
+        )
+        self.assertGreaterEqual(self.page.locator("#weatherModelSpread .weather-model-spread-item").count(), 2)
+        self.assertIn("モデル間の幅", self.page.locator("#weatherModelSpread").text_content())
+        sources = self.page.locator("#weatherQualitySources .weather-quality-source")
+        self.assertEqual(sources.count(), 4)
+        for item in sources.all():
+            self.assertTrue(item.get_attribute("data-source"))
+            self.assertTrue(item.get_attribute("data-state"))
+            self.assertTrue(item.locator(".weather-quality-state").is_visible())
+            self.assertIn("確認", item.text_content())
+        self.assertEqual(self.page.locator("#weatherRain24Panel").count(), 0)
+        self.assertEqual(self.page_errors, [], "weather-quality JavaScript errors: " + " | ".join(self.page_errors))
+
     def test_weather_visual_refresh_layout_and_readability(self) -> None:
         self.page.locator('#mainTabs .tab[data-view="weather"]').click()
         self.page.wait_for_selector("#weatherGoogleCard", timeout=20000)
@@ -566,15 +564,16 @@ class DashboardBrowserSmoke(unittest.TestCase):
             const summary = root.querySelector(".weather-summary-strip");
             const daily = root.querySelector("#weatherDaily");
             const hourly = root.querySelector("#weatherHourly");
-            const rain = root.querySelector("#weatherRain24Hours");
+            const quality = root.querySelector("#weatherQualityPanel");
+            const qualitySources = root.querySelector("#weatherQualitySources");
             const metrics = root.querySelector(".weather-current-meta");
             return {
                 summaryColumns: getComputedStyle(summary).gridTemplateColumns.trim().split(/\\s+/).length,
                 dailyFlow: getComputedStyle(daily).gridAutoFlow,
                 hourlyDisplay: getComputedStyle(hourly).display,
                 hourlyOverflow: getComputedStyle(hourly).overflowX,
-                rainFlow: getComputedStyle(rain).gridAutoFlow,
-                rainOverflow: getComputedStyle(rain).overflowX,
+                qualityWidth: quality.getBoundingClientRect().width,
+                qualitySourcesColumns: getComputedStyle(qualitySources).gridTemplateColumns.trim().split(/\\s+/).length,
                 metricColumns: getComputedStyle(metrics).gridTemplateColumns.trim().split(/\\s+/).length
             };
         }""")
@@ -582,8 +581,8 @@ class DashboardBrowserSmoke(unittest.TestCase):
         self.assertEqual(mobile["dailyFlow"], "column", "mobile weekly forecast should scroll horizontally")
         self.assertEqual(mobile["hourlyDisplay"], "flex", "mobile hourly forecast should be a horizontal card rail")
         self.assertIn(mobile["hourlyOverflow"], ("auto", "scroll"), "mobile hourly forecast should scroll horizontally")
-        self.assertEqual(mobile["rainFlow"], "column", "mobile rain timeline should remain horizontal")
-        self.assertIn(mobile["rainOverflow"], ("auto", "scroll"), "mobile rain timeline should scroll horizontally")
+        self.assertGreater(mobile["qualityWidth"], 0, "data quality panel should remain visible on phones")
+        self.assertEqual(mobile["qualitySourcesColumns"], 2, "quality-source cards should use two phone columns")
         self.assertEqual(mobile["metricColumns"], 2, "mobile current-weather metrics should use a readable two-column grid")
 
         # Test the real CSS layout independently of forecast API availability.
