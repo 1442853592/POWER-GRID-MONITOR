@@ -377,7 +377,15 @@ class DashboardBrowserSmoke(unittest.TestCase):
         hero = self.page.locator("#weatherNow .weather-google-current")
         self.assertEqual(hero.get_attribute("data-selected-date"), selected_date)
         self.assertEqual(self.page.locator("#weatherNow .weather-current-scene").count(), 0)
-        self.assertEqual(self.page.locator("#weatherNow .weather-current-metric").count(), 4)
+        expected_metrics = self.page.locator("#weatherNow").evaluate("""host => {
+            const today = new Intl.DateTimeFormat("en-CA", {timeZone: "Asia/Tokyo"}).format(new Date());
+            return host.querySelector(".weather-google-current")?.dataset.selectedDate === today ? 6 : 4;
+        }""")
+        self.assertEqual(
+            self.page.locator("#weatherNow .weather-current-metric").count(),
+            expected_metrics,
+            "current day should show six metrics and another selected day four forecast metrics",
+        )
 
         self.page.wait_for_function(
             "() => document.querySelectorAll('#weatherRain24Hours [data-rain24-slot]').length >= 48"
