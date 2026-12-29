@@ -2043,7 +2043,7 @@ body.weather-radar-open{overflow:hidden}
 #weather .weather-national-temp{font-size:25px;line-height:1;font-weight:850;font-variant-numeric:tabular-nums}
 #weather .weather-national-condition{grid-column:1/-1;color:#e0eef4;font-size:10px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #weather .weather-national-wind{grid-column:1/-1;color:#9eb8c6;font-size:9px;font-variant-numeric:tabular-nums}
-#weather .weather-current-meta{grid-template-columns:repeat(3,minmax(0,1fr))}
+#weather .weather-current-meta{grid-template-columns:repeat(6,minmax(0,1fr))}
 #weather .weather-current-metric{min-width:0}
 #weather .weather-alert-link{justify-self:start;margin-top:3px;color:var(--cyan,#8ed8ef);font-size:10px;font-weight:750;text-decoration:none}
 #weather .weather-alert-link:hover{text-decoration:underline}
