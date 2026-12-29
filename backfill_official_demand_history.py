@@ -865,7 +865,7 @@ def download_monthly_area(area: str, months: list[str], index: dict,
     return successes, failures
 
 def find_chubu_annual_link(year: int, links: list[tuple[str, str]]) -> str | None:
-    """Select the fiscal-year area-demand actual archive, not monthly system-plan ZIPs."""
+    """Select a fiscal-year area-demand actual archive in either ZIP or CSV format."""
     candidates = []
     year_token = f"{year}年度"
     for href, label in links:
@@ -874,9 +874,16 @@ def find_chubu_annual_link(year: int, links: list[tuple[str, str]]) -> str | Non
             continue
         path = href.split("?", 1)[0].lower()
         if path.endswith(".zip") or re.search(r"\bzip\b", label, re.I):
-            candidates.append((0 if year_token in label else 1, href))
-    candidates.sort(key=lambda item: item[0])
-    return candidates[0][1] if candidates else None
+            # Chubu's recent annual actuals are published as ZIP; keep these first
+            # when a year exposes both a ZIP and a CSV variant.
+            extension_rank = 0
+        elif path.endswith(".csv") or re.search(r"\bcsv\b", label, re.I):
+            extension_rank = 1
+        else:
+            continue
+        candidates.append((0 if year_token in label else 1, extension_rank, href))
+    candidates.sort(key=lambda item: (item[0], item[1]))
+    return candidates[0][2] if candidates else None
 
 
 def download_chubu_archives(months: list[str], index: dict, month_cache: dict[str, dict],
@@ -900,16 +907,27 @@ def download_chubu_archives(months: list[str], index: dict, month_cache: dict[st
         if not url:
             index["monthlyStatus"]["中部"][key] = {
                 "status": "error", "attemptedAt": fetched_at,
-                "errors": [f"{year}年度の公式ZIPリンクを検出できませんでした"],
+                "errors": [f"{year}年度の公式CSV/ZIPリンクを検出できませんでした"],
             }
-            print(f"[MISS] 中部 {year}年度: official ZIP link not found")
+            print(f"[MISS] 中部 {year}年度: official CSV/ZIP link not found")
             failures += 1
             continue
         try:
             body = download_bytes(url, MONTHLY_PAGES["中部"])
             fy_start = date(year, 4, 1)
             fy_end = date(year + 1, 3, 31)
-            rows = parse_zip_archive("中部", body, url, max(start, fy_start), min(end, fy_end), fetched_at)
+            archive_start, archive_end = max(start, fy_start), min(end, fy_end)
+            if zipfile.is_zipfile(__import__("io").BytesIO(body)):
+                rows = parse_zip_archive("中部", body, url, archive_start, archive_end, fetched_at)
+            else:
+                # The official page publishes older fiscal years as CSV and newer
+                # years as ZIP. Parse both through the same measured-demand parser.
+                csv_body = official.decode_csv(body)
+                if csv_body.lstrip().startswith("<!DOCTYPE html") or "<html" in csv_body[:500].lower():
+                    raise RuntimeError("公式CSV/ZIPではなくHTMLが返されました")
+                rows = native_rows_from_csv("中部", csv_body, url, archive_start, archive_end, fetched_at)
+                if not rows:
+                    raise RuntimeError("年度CSVに対象期間の有効な需要実績がありません")
             merge_native_rows(rows, month_cache)
             month_counts: dict[str, int] = {}
             for row in rows:
@@ -922,7 +940,7 @@ def download_chubu_archives(months: list[str], index: dict, month_cache: dict[st
             index["monthlyStatus"]["中部"][key] = {
                 "status": "ok", "rows": len(rows), "source": url, "fetchedAt": fetched_at,
             }
-            print(f"[ZIP] 中部 {year}年度: {len(rows)} rows via {url}")
+            print(f"[ARCHIVE] 中部 {year}年度: {len(rows)} rows via {url}")
             success += 1
         except Exception as exc:
             index["monthlyStatus"]["中部"][key] = {
@@ -1417,6 +1435,24 @@ def run_backfill(args: argparse.Namespace) -> int:
 
 def self_test() -> None:
     global NATIVE_DIR, MODEL_DIR
+    # Chubu's older official annual archives are CSV; newer ones are ZIP.
+    chubu_csv_url = "https://example.invalid/chubu_2019.csv"
+    chubu_zip_url = "https://example.invalid/chubu_2019.zip"
+    assert find_chubu_annual_link(2019, [(chubu_csv_url, "2019年度 CSV")]) == chubu_csv_url
+    assert find_chubu_annual_link(2025, [(chubu_zip_url, "2025年度 ZIP")]) == chubu_zip_url
+    assert find_chubu_annual_link(2023, [
+        (chubu_csv_url, "2023年度 CSV"), (chubu_zip_url, "2023年度 ZIP")
+    ]) == chubu_zip_url
+    chubu_csv = (
+        "DATE,TIME,エリア需要(30分値)(万kW)\\n"
+        "2019/04/01,00:00,230\\n"
+        "2019/04/01,00:30,235\\n"
+    )
+    chubu_rows = native_rows_from_csv(
+        "中部", chubu_csv, chubu_csv_url, date(2019, 4, 1), date(2019, 4, 1),
+        "2019-04-02T00:00:00+09:00"
+    )
+    assert len(chubu_rows) == 2 and chubu_rows[0]["demand"] == 230.0
     samples = [
         {"area": "東京", "ts": "2025-04-01 00:00", "demand": 100.0,
          "nativeIntervalMinutes": 30, "measurementInterval": "30分値", "fetchedAt": "a"},
