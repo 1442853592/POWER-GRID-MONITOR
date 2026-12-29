@@ -62,6 +62,7 @@ MONTHLY_PAGES = {
 MONTHLY_TEMPLATES = {
     "北海道": "https://www.hepco.co.jp/network/con_service/public_document/supply_demand_results/csv/eria_jukyu_{month}_01.csv",
     "東京": "https://www.tepco.co.jp/forecast/html/images/eria_jukyu_{month}_03.csv",
+    "中部": "https://powergrid.chuden.co.jp/denki_yoho_content_data/eria_jukyu_{month}_04.csv",
     "関西": "https://www.kansai-td.co.jp/interchange/denkiyoho/area-performance/eria_jukyu_{month}_06.csv",
     "中国": "https://www.energia.co.jp/nw/jukyuu/sys/eria_jukyu_{month}_07.csv",
     "四国": "https://www.yonden.co.jp/nw/supply_demand/csv/eria_jukyu_{month}_08.csv",
@@ -661,6 +662,9 @@ def native_rows_from_csv(area: str, body: str, source_url: str, start: date, end
     is_hokkaido_monthly = (
         area == "北海道" and "/supply_demand_results/csv/eria_jukyu_" in source_url
     )
+    is_chubu_monthly = (
+        area == "中部" and "/denki_yoho_content_data/eria_jukyu_" in source_url
+    )
     is_tohoku_quarterly = (
         area == "東北" and bool(re.search(
             r"/juyo_20\d{2}_tohoku_[1-4]Q\.csv(?:\?|$)", source_url
@@ -671,9 +675,9 @@ def native_rows_from_csv(area: str, body: str, source_url: str, start: date, end
     source_cfg = official.OFFICIAL_SOURCES[area]
     prior_unit = source_cfg["unit"]
     prior_interval = source_cfg["interval"]
-    if is_shikoku_monthly or is_hokkaido_monthly:
+    if is_shikoku_monthly or is_hokkaido_monthly or is_chubu_monthly:
         source_cfg["unit"] = "MW"
-    if is_hokkaido_monthly or is_tohoku_quarterly:
+    if is_hokkaido_monthly or is_tohoku_quarterly or is_chubu_monthly:
         source_cfg["interval"] = 30
     try:
         parsed = official.parse_official_csv(body, area, now=as_of_for(end))
@@ -693,6 +697,7 @@ def native_rows_from_csv(area: str, body: str, source_url: str, start: date, end
             or (area == "九州" and "/kouhyo/imbalance/22110_TSO9_0_" in source_url)
             or (area == "四国" and "/supply_demand/csv/eria_jukyu_" in source_url)
             or (area == "北陸" and "/juyo_05_" in source_url)
+            or is_chubu_monthly
         ):
             # These providers publish 30-minute average-demand historical rows;
             # their downloadable CSV revisions may omit the interval label.
@@ -710,6 +715,7 @@ def native_rows_from_csv(area: str, body: str, source_url: str, start: date, end
                     or (area == "北陸" and "/juyo_05_" in source_url)
                     or is_hokkaido_monthly
                     or is_tohoku_quarterly
+                    or is_chubu_monthly
                 )
                 else row.get("measurementInterval") or ("1時間値" if interval == 60 else f"{interval}分値")
             ),
@@ -931,6 +937,9 @@ def download_chubu_archives(months: list[str], index: dict, month_cache: dict[st
             print(f"[DISCOVER-LINK] {label[:100]} | {href}")
     years = sorted({fiscal_year(date(int(m[:4]), int(m[4:]), 1)) for m in months})
     success = failures = 0
+    if "中部" in MONTHLY_TEMPLATES and not any(find_chubu_annual_link(year, links) for year in years):
+        print("[INFO] 中部: 年度リンクが検出できないため公式月別CSVテンプレートに切替")
+        return 0, 0
     for year in years:
         key = str(year)
         if not force and index["monthlyStatus"]["中部"].get(key, {}).get("status") == "ok":
@@ -1809,6 +1818,23 @@ def self_test() -> None:
         ("https://example.invalid/system_202504.zip", "系統の需給に関する情報 毎日更新 2025年4月 ZIP"),
     ])
     assert chubu_monthly_candidates == ["https://example.invalid/load_202504.zip"]
+    assert MONTHLY_TEMPLATES["中部"].format(month="202504") == (
+        "https://powergrid.chuden.co.jp/denki_yoho_content_data/eria_jukyu_202504_04.csv"
+    )
+    chubu_area_source = MONTHLY_TEMPLATES["中部"].format(month="202504")
+    chubu_area_csv = (
+        "Date and Time,Area Demand (MW)\\n"
+        "2025/04/01 00:00,25000\\n"
+        "2025/04/01 00:30,24800\\n"
+    )
+    chubu_area_rows = native_rows_from_csv(
+        "中部", chubu_area_csv, chubu_area_source,
+        date(2025, 4, 1), date(2025, 4, 1), "2025-04-02T00:00:00+09:00"
+    )
+    assert len(chubu_area_rows) == 2
+    assert [row["demand"] for row in chubu_area_rows] == [2500.0, 2480.0]
+    assert all(row["nativeIntervalMinutes"] == 30 for row in chubu_area_rows)
+    assert all(row["measurementInterval"] == "30分値" for row in chubu_area_rows)
     chubu_archive_links = [
         ("https://example.invalid/2025-04_system_supply.zip", "2025年4月 ZIP"),
         ("https://example.invalid/2025-area-demand.zip", "2025年度 ZIP"),
