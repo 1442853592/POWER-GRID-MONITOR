@@ -4867,6 +4867,8 @@ let lastAutoLoadToastKey='';
 let lastAutoLoadDataStamp='';
 let autoLoadInFlight=false;
 const SITE_DATA_STALE_MS=5*60*1000;
+const SITE_DATA_MONITOR_STARTED_AT=Date.now();
+const SITE_DATA_FETCH_TIMEOUT_MS=30000;
 let lastSiteRefreshRetryAt=0;
 let siteRefreshRetryPromise=null;
 async function autoLoad({silent=false,force=false}={}){
@@ -4875,7 +4877,14 @@ async function autoLoad({silent=false,force=false}={}){
   loadGenerationMixDataset().catch(error=>console.warn('[PGM] generation mix load failed',error));
   try{
     const dataUrl=force?'data.json?__pgm_retry='+Date.now():'data.json';
-    const res=await fetch(dataUrl,{cache:force?'no-store':'no-cache'});
+    const controller=new AbortController();
+    const timeoutId=window.setTimeout(()=>controller.abort(),SITE_DATA_FETCH_TIMEOUT_MS);
+    let res;
+    try{
+      res=await fetch(dataUrl,{cache:force?'no-store':'no-cache',signal:controller.signal});
+    }finally{
+      window.clearTimeout(timeoutId);
+    }
     if(!res.ok)throw new Error('HTTP '+res.status);
     const j=await res.json();
     dashboardPowerPayload=j;
@@ -4917,7 +4926,10 @@ function setSiteRefreshStatus(message,state=''){
 }
 async function requestSiteRefreshIfStale(activeView){
  const age=publishedDatasetAgeMs();
- if(age==null||age<SITE_DATA_STALE_MS||!navigator.onLine)return false;
+ // If the JSON has no usable timestamp yet, start the five-minute timer at page load
+ // instead of silently disabling the client-side recovery loop.
+ const staleAge=age==null?Date.now()-SITE_DATA_MONITOR_STARTED_AT:age;
+ if(staleAge<SITE_DATA_STALE_MS||!navigator.onLine)return false;
  if(siteRefreshRetryPromise)return await siteRefreshRetryPromise;
  const now=Date.now();
  if(now-lastSiteRefreshRetryAt<SITE_DATA_STALE_MS||autoLoadInFlight)return false;
@@ -4936,7 +4948,8 @@ async function requestSiteRefreshIfStale(activeView){
     const time=new Date(Date.parse(datasetUpdated)).toLocaleTimeString('ja-JP',{timeZone:'Asia/Tokyo',hour:'2-digit',minute:'2-digit',second:'2-digit'});
     setSiteRefreshStatus('最新JSONを再取得しました（'+time+' JST）。','ok');
    }else{
-    setSiteRefreshStatus('公開JSONを再取得しましたが生成時刻は変わりません。5分後に再確認します（公開元の未公表・更新処理待ちの可能性があります）。','warn');
+    const reason=nextAge==null?'生成時刻が不明':nextAge>=SITE_DATA_STALE_MS?'生成時刻が5分以上古い':'生成時刻が変化していない';
+    setSiteRefreshStatus('公開JSONを再取得しましたが更新を確認できません（'+reason+'）。5分後に再リクエストします。','warn');
    }
    return true;
   }catch(error){
@@ -5131,6 +5144,9 @@ function checkSiteDataStaleness(){
 }
 setInterval(checkSiteDataStaleness,15*1000);
 setTimeout(checkSiteDataStaleness,5000);
+document.addEventListener('visibilitychange',()=>{
+ if(document.visibilityState==='visible')checkSiteDataStaleness();
+});
 window.addEventListener('pgm:occto-slot-updated',()=>{
  updateBalanceSourceStatus();
  const activeView=document.querySelector('.view.active')?.id;
