@@ -376,17 +376,27 @@ def parse_weathernews(payload) -> dict:
 
 
 def parse_yahoo(payload) -> dict:
-    ydf = payload.get("YDF", {}) if isinstance(payload, dict) else {}
-    result_info = ydf.get("ResultInfo", {})
-    if str(result_info.get("Status", "")) not in ("200", "None", ""):
-        raise ValueError("Yahoo API status " + str(result_info.get("Status")))
+    if not isinstance(payload, dict):
+        raise ValueError("Yahoo API response is not a JSON object")
+    # Yahoo's JSON response is commonly emitted with ResultInfo/Feature at the
+    # top level. Some wrappers retain the XML-style YDF envelope; accept both.
+    ydf = payload.get("YDF")
+    if not isinstance(ydf, dict):
+        ydf = payload
+    result_info = ydf.get("ResultInfo", payload.get("ResultInfo", {})) or {}
+    status = result_info.get("Status")
+    if status not in (None, "", 200, "200"):
+        raise ValueError("Yahoo API status " + str(status))
     features = ydf.get("Feature", [])
     if isinstance(features, dict):
         features = [features]
     if not features:
-        raise ValueError("Yahoo APIに地点データがありません")
+        keys = ",".join(sorted(str(key) for key in payload.keys())[:12])
+        raise ValueError("Yahoo APIに地点データがありません (response keys: " + keys + ")")
     parsed = []
     for feature in as_list(features):
+        if not isinstance(feature, dict):
+            continue
         prop = feature.get("Property", {}) or {}
         weather_list = prop.get("WeatherList", {}) or {}
         weather = weather_list.get("Weather", [])
@@ -400,8 +410,10 @@ def parse_yahoo(payload) -> dict:
                 "type": item.get("Type"),
                 "time": item.get("Date"),
                 "rainfall": finite(item.get("Rainfall")),
-            } for item in as_list(weather)[:20]],
+            } for item in as_list(weather)[:20] if isinstance(item, dict)],
         })
+    if not parsed:
+        raise ValueError("Yahoo APIのFeatureに有効な地点データがありません")
     return {"status": "ok", "locations": parsed}
 
 
@@ -730,6 +742,15 @@ def self_test():
         ]}}
     }]}}
     assert parse_yahoo(yahoo_sample)["locations"][0]["items"][1]["rainfall"] == 0.5
+    # Yahoo JSON can also expose ResultInfo and Feature at the root level.
+    yahoo_root_sample = {
+        "ResultInfo": {"Status": 200},
+        "Feature": yahoo_sample["YDF"]["Feature"],
+    }
+    assert parse_yahoo(yahoo_root_sample)["locations"][0]["items"][0]["rainfall"] == 0.1
+    # A singleton Feature object must be normalized to a one-item list.
+    yahoo_root_sample["Feature"] = yahoo_root_sample["Feature"][0]
+    assert len(parse_yahoo(yahoo_root_sample)["locations"]) == 1
     print("weather parser self-test: OK")
 
 
