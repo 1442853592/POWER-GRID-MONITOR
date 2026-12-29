@@ -586,6 +586,31 @@ function initTepconAi(){
 }
 
 initTepconAi();
+function syncTepconTabVisibility(viewId){
+ var activeId=String(viewId||document.querySelector('.view.active')?.id||document.querySelector('#mainTabs .tab.active')?.dataset.view||'overview');
+ var show=activeId==='overview';
+ card.classList.toggle('is-tab-hidden',!show);
+ card.setAttribute('aria-hidden',String(!show));
+ card.inert=!show;
+ var chatPanel=document.querySelector('.tepcon-ai-panel');
+ if(!show&&chatPanel)chatPanel.hidden=true;
+}
+syncTepconTabVisibility();
+var mainNavigation=document.getElementById('mainTabs');
+if(mainNavigation){
+ mainNavigation.addEventListener('click',function(event){
+  var tab=event.target.closest('.tab[data-view]');
+  if(!tab||mainNavigation.classList.contains('reorder-mode'))return;
+  syncTepconTabVisibility(tab.dataset.view);
+ });
+}
+var activeViewObserver=new MutationObserver(function(){
+ var activeView=document.querySelector('.view.active');
+ syncTepconTabVisibility(activeView?.id||'overview');
+});
+document.querySelectorAll('.view').forEach(function(view){
+ activeViewObserver.observe(view,{attributes:true,attributeFilter:['class']});
+});
 restorePosition();showMessage(0);
 var messageTimer=0,snapshotTimer=0;
 function startMascotTimers(){
