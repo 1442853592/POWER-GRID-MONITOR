@@ -144,15 +144,16 @@ jobs:
               print("WAIT: the primary updater is queued or running; no duplicate dispatch.")
               sys.exit(0)
 
+          if latest_success and success_age < 420 and not latest_failed:
+              print("HEALTHY: a successful refresh completed within the last 7 minutes.")
+              sys.exit(0)
+
           if recent_rescues:
-              print("WAIT: a watchdog dispatch was already sent within the last 10 minutes.")
+              print("WAIT: a watchdog/manual dispatch was already sent within the last 10 minutes.")
               sys.exit(0)
 
           if latest_failed:
               print("RECOVERY: the latest updater run failed; dispatching an immediate retry.")
-          elif latest_success and success_age < 420:
-              print("HEALTHY: a successful refresh completed within the last 7 minutes.")
-              sys.exit(0)
 
           dispatch_url = (
               f"{api}/repos/{repository}/actions/workflows/updata.yml/dispatches"
