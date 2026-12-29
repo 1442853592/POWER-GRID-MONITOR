@@ -68,11 +68,9 @@ permissions:
 
 # 同じブランチでの重複実行・push競合を防止
 concurrency:
-  # Keep the five-minute scheduled polling lane independent from code pushes and manual runs.
-  # This prevents a burst of push events from replacing the next scheduled refresh.
-  group: update-power-data-v4-${{ github.ref }}-${{ github.event_name }}
-  # Retain every scheduled tick while a previous refresh is running or waiting for a runner.
-  # The default concurrency behavior keeps only one pending run and replaces older pending runs.
+  # All update triggers write the same datasets, so serialize them in one FIFO queue.
+  # Preserve scheduled ticks instead of replacing pending work when a run is already active.
+  group: update-power-data-v5-${{ github.ref }}
   queue: max
   cancel-in-progress: false
 
