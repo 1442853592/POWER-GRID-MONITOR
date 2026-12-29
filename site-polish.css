@@ -9,11 +9,8 @@
   --pgm-polish-edge:color-mix(in srgb,var(--line) 84%,var(--text) 16%);
 }
 
-body[data-pgm-theme]{
-  text-rendering:optimizeLegibility;
-  -webkit-font-smoothing:antialiased;
-  font-kerning:normal;
-}
+/* text rendering and font smoothing are owned by site-clarity.css. */
+body[data-pgm-theme]{font-kerning:normal}
 
 body[data-pgm-theme] main{
   width:100%;
