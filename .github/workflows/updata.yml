@@ -146,6 +146,14 @@ jobs:
               raise SystemExit("自動更新スケジュールがJSTの00・05・10分…55分になっていません")
           if 'group: update-power-data-v5-' not in workflow_text:
               raise SystemExit("5分定期更新がpush／手動実行と独立した排他グループになっていません")
+          watchdog_text = Path(".github/workflows/five-minute-refresh-watchdog.yml").read_text(encoding="utf-8")
+          worker_text = Path("worker/manual-update.js").read_text(encoding="utf-8")
+          if "success_age < 300" not in watchdog_text or "active_age < 840" not in watchdog_text:
+              raise SystemExit("Watchdogの5分鮮度判定／実行タイムアウト保護がありません")
+          if "async function handlePublicWatchdog(" not in worker_text or "pathname === '/watchdog'" not in worker_text:
+              raise SystemExit("Cloudflare Workerの安全な自動復旧エンドポイントがありません")
+          if "gatewayUrl+'/watchdog'" not in html or "action:'watchdog'" not in html:
+              raise SystemExit("サイト側の5分停止検知からWorkerへの再実行要求がありません")
           updater_workflow = Path(".github/workflows/updata.yml").read_text(encoding="utf-8")
           if re.search(r"^\s*python\s+backfill_official_demand_history\.py\s+--rebuild-model-history-only(?:\s|$)", updater_workflow, flags=re.MULTILINE):
               raise SystemExit("公式時間値アーカイブはバックフィル専用です。5分更新側から書き込まないでください")
