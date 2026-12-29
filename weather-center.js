@@ -786,13 +786,16 @@ function selectedHourlyRows(){
  return result;
 }
 function renderSummary(){
- const main=['jma','weathernews','yahoo','open_meteo','met_no'];
- const count=main.filter(id=>['ok','partial','stale'].includes(provider(id).status)).length;
- $('weatherLoadStatus').textContent=data?'気象データ取得済み':'データ未取得';
- $('weatherProviderSummary').textContent=count+'/5系統に有効データ';
- $('weatherLastUpdated').textContent=stamp(data?.updatedAt);
+ const primary=PRIMARY_FORECAST_SOURCES.map(id=>providerFreshness(id));
+ const fresh=primary.filter(item=>item.state==='fresh').length;
+ const delayed=primary.some(item=>['delayed','stale','error','clock'].includes(item.state));
+ const rain=providerFreshness('yahoo');
+ const rainLabel=rain.state==='fresh'?'雨情報も正常':rain.label;
+ $('weatherLoadStatus').textContent=data?(delayed?'取得済み・更新遅れあり':'気象データ取得済み'):'データ未取得';
+ $('weatherProviderSummary').textContent='予報 '+fresh+'/'+primary.length+'系統正常 · '+rainLabel;
+ $('weatherLastUpdated').textContent=stamp(data?.updatedAt)+' JST';
  $('weatherSelectedPlace').textContent=area+' · '+s(region()?.city,'地点未設定');
- $('weatherSourceCount').textContent=count+'/5系統';
+ $('weatherSourceCount').textContent=fresh+'/'+primary.length+'予報系統 · 雨 '+rain.label;
 }
 function renderAlerts(){
  const host=$('weatherAlerts');host.replaceChildren();node(host,'b','','気象庁・気象警報／注意報');
@@ -892,7 +895,7 @@ function renderDaily(){
  });
  host.querySelectorAll('button[data-weather-date]').forEach(button=>button.addEventListener('click',()=>{
   selectedForecastDate=button.dataset.weatherDate;selectedRainHour='';
-  renderDaily();renderNow();renderHourly();renderMetricGraph();renderModels();
+  renderDaily();renderNow();renderDataQuality();renderHourly();renderMetricGraph();renderModels();
  }));
 }
 function svgEl(name,attrs,parent){
@@ -1072,15 +1075,16 @@ function renderDataQuality(){
 function renderSources(){
  const host=$('weatherSourceCards');host.replaceChildren();
  PROVIDERS.forEach(meta=>{
-  const p=provider(meta.id),st=status(p.status),card=document.createElement('article');card.className='weather-source-card '+st[1];
+  const p=provider(meta.id),st=status(p.status),fresh=providerFreshness(meta.id),card=document.createElement('article');card.className='weather-source-card '+st[1]+' is-'+fresh.state;
   const top=document.createElement('div');top.className='weather-source-top';node(top,'b','',meta.name);node(top,'span','weather-status '+st[1],st[0]);card.appendChild(top);
   node(card,'small','weather-source-kind',meta.kind);node(card,'p','weather-source-role',meta.role);
-  if(p.checkedAt)node(card,'small','weather-source-meta','最終確認 '+stamp(p.checkedAt));
-  if(p.sourceUpdatedAt)node(card,'small','weather-source-meta','元データ更新 '+stamp(p.sourceUpdatedAt));
+  node(card,'small','weather-source-freshness is-'+fresh.state,fresh.label+(fresh.ageMinutes===null?'':' · '+ageLabel(fresh.ageMinutes)));
+  if(p.checkedAt)node(card,'small','weather-source-meta','確認 '+stamp(p.checkedAt)+' JST');
+  if(p.sourceUpdatedAt)node(card,'small','weather-source-meta','元データ '+stamp(p.sourceUpdatedAt)+' JST');
   if(p.message)node(card,'small','weather-source-message',p.message);
   const a=document.createElement('a');a.href=meta.url;a.target='_blank';a.rel='noopener noreferrer';a.textContent='情報源・API仕様 ↗';card.appendChild(a);host.appendChild(card);
  });
- $('weatherSourceNote').textContent='気象庁の公式予報・警報と、数値予報モデルの時間別予報・週間予報を表示します。別枠の24時間降水見通しはモデルの時間別降水量を集約した参考値です。Open-Meteoの4モデルは同一集約元のモデル比較です。Yahoo!気象情報APIはClient ID、ウェザーニュースWxTechはAPIキーが必要です。';
+ $('weatherSourceNote').textContent='確認時刻と元データの時刻は分けて表示します。予報は観測実績ではなく、モデル間の幅は的中確率を示しません。Open-Meteoの4モデルは同一配信元のモデル比較です。Yahoo! JAPANは降水ナウキャスト専用です。未接続・契約が必要な情報源は代替取得したように表示しません。';
 }
 function render(){
  if(!region()){$('weatherLoadStatus').textContent='選択地点のデータなし';return}
