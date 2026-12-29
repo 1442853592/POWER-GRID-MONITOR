@@ -2896,8 +2896,9 @@ async function loadGenerationMixDataset(force=false){
   generationMixPayload=payload;generationMixLoadedAt=Date.now();
   try{window.dispatchEvent(new Event('pgm:data-updated'))}catch(error){}
   const activeView=document.querySelector('.view.active')?.id;
-  if(activeView==='overview'){renderOverview();drawBalance();}
+  if(activeView==='overview'){renderOverview();drawBalance();renderKPI();}
   else if(activeView==='area')renderArea();
+  else if(activeView==='renewable')renderKPI();
   return payload;
  })();
  try{return await generationMixLoadPromise}finally{generationMixLoadPromise=null}
@@ -3288,9 +3289,19 @@ function renderKPI(){
  const dem=common.length===9?common.reduce((s,r)=>s+(Number(r.demand)||0),0):null;
  $('kDemand').innerHTML=(dem==null?'---':fmt(dem,1))+'<span class="unit"> 万kW</span>';
  $('kDemandFoot').textContent=dem==null?'全9エリア同時刻のデータなし':'全9エリア共通時刻 '+common[0].ts;
- const cut=common.length===9?common.reduce((s,r)=>s+(Number(r.solarCut)||0)+(Number(r.windCut)||0),0):null;
+ const mixLatest=Array.isArray(generationMixPayload?.latestByArea)?generationMixPayload.latestByArea:[];
+ const mixByArea=new Map(mixLatest.map(row=>[row.area,row]));
+ const knownCurtail=AREAS.filter(area=>{
+  const row=mixByArea.get(area);
+  return row&&row.solarCut!==null&&row.solarCut!==undefined&&row.windCut!==null&&row.windCut!==undefined
+   &&Number.isFinite(Number(row.solarCut))&&Number.isFinite(Number(row.windCut));
+ });
+ const completeCurtail=knownCurtail.length===9;
+ const cut=completeCurtail?knownCurtail.reduce((sum,area)=>{
+  const row=mixByArea.get(area);return sum+Number(row.solarCut)+Number(row.windCut);
+ },0):null;
  $('kCurtail').innerHTML=(cut==null?'---':fmt(cut,1))+'<span class="unit"> 万kW</span>';
- $('kCurtailFoot').textContent=cut==null?'全9エリア同時刻のデータなし':'全9エリア共通時刻 '+common[0].ts;
+ $('kCurtailFoot').textContent=completeCurtail?'発電構成データ・全国9エリアの既知値':(generationMixPayload?'制御値確認 '+knownCurtail.length+'/9エリア · 全国合計は未確定':'発電構成データ確認中');
  const latestAreaRows=atLatest();
  const latestObserved=latestAreaRows.map(row=>String(row?.ts||'')).filter(Boolean).sort().pop()||latestTs()||'';
  const latestObservedShort=latestObserved
@@ -3610,24 +3621,62 @@ function renderAreaLatestGeneration(selectedArea){
 }
 
 function renderRenewable(){
- const lat=atCommonLatest();
- const sc=lat.reduce((s,r)=>s+(Number(r.solarCut)||0),0), wc=lat.reduce((s,r)=>s+(Number(r.windCut)||0),0);
- const base=lat.reduce((s,r)=>s+(r.solar||0)+(r.solarCut||0),0);
- const rate=base>0?sc/base*100:null;
- const nArea=lat.filter(r=>(r.solarCut||0)+(r.windCut||0)>0).length;
- $('renSummary').innerHTML=lat.length?
-  '<tr><td>太陽光 制御量</td><td class="num">'+fmt(sc)+'</td><td class="num">万kW</td></tr>'+
-  '<tr><td>太陽光 制御率</td><td class="num">'+(rate==null?'---':fmt(rate))+'</td><td class="num">%</td></tr>'+
-  '<tr><td>風力 制御量</td><td class="num">'+fmt(wc)+'</td><td class="num">万kW</td></tr>'+
-  '<tr><td>制御実施エリア数</td><td class="num">'+nArea+'</td><td class="num">エリア</td></tr>'
-  :'<tr><td colspan="3" class="small">データ未取得</td></tr>';
- $('curtailRows').innerHTML=AREAS.map(a=>{
-  const r=lat.filter(x=>x.area===a).slice(-1)[0];
-  if(!r)return '<tr><td>'+a+'</td><td class="num">---</td><td class="num">---</td><td class="num">---</td><td><span class="status warn">未取得</span></td></tr>';
-  const s=r.solarCut||0,w=r.windCut||0;
-  const rr=(r.solar||0)+s>0?s/((r.solar||0)+s)*100:0;
-  const st=s+w>0?['実施','bad']:['なし','good'];
-  return '<tr><td>'+a+'</td><td class="num">'+fmt(s)+'</td><td class="num">'+fmt(w)+'</td><td class="num">'+fmt(rr)+'%</td><td><span class="status '+st[1]+'">'+st[0]+'</span></td></tr>';
+ const summary=$('renSummary'),table=$('curtailRows');
+ const mix=generationMixPayload||window.PGM_DATA?.generationMix||null;
+ if(!mix){
+  summary.innerHTML='<tr><td colspan="3" class="small">発電構成データを取得しています。</td></tr>';
+  table.innerHTML=AREAS.map(area=>'<tr><td>'+area+'</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td><span class="status warn">取得中</span></td></tr>').join('');
+  loadGenerationMixDataset(false).then(()=>renderRenewable()).catch(error=>{
+   summary.innerHTML='<tr><td colspan="3" class="small">発電構成データを取得できません: '+escapeHtml(error.message||String(error))+'</td></tr>';
+   table.querySelectorAll('.status').forEach(item=>{item.textContent='取得エラー';item.className='status warn'});
+  });
+  return;
+ }
+ const numeric=value=>value!==null&&value!==undefined&&value!==''&&Number.isFinite(Number(value))?Number(value):null;
+ const latestByArea=new Map();
+ const consider=row=>{
+  if(!row||!AREAS.includes(row.area))return;
+  const timestamp=String(row.dataTimestamp||row.ts||'');
+  const current=latestByArea.get(row.area);
+  if(!current||timestamp>String(current.dataTimestamp||current.ts||''))latestByArea.set(row.area,row);
+ };
+ (Array.isArray(mix.latestByArea)?mix.latestByArea:[]).forEach(consider);
+ (Array.isArray(mix.records48h)?mix.records48h:[]).forEach(consider);
+ const rows=AREAS.map(area=>({area,row:latestByArea.get(area)||null}));
+ const solarKnown=rows.filter(item=>item.row&&numeric(item.row.solarCut)!==null);
+ const windKnown=rows.filter(item=>item.row&&numeric(item.row.windCut)!==null);
+ const solarTotal=solarKnown.reduce((sum,item)=>sum+numeric(item.row.solarCut),0);
+ const windTotal=windKnown.reduce((sum,item)=>sum+numeric(item.row.windCut),0);
+ const rateRows=rows.filter(item=>item.row&&numeric(item.row.solarCut)!==null&&numeric(item.row.solar)!==null);
+ const rateBase=rateRows.reduce((sum,item)=>sum+Math.max(0,numeric(item.row.solar)+numeric(item.row.solarCut)),0);
+ const rate=rateBase>0?rateRows.reduce((sum,item)=>sum+numeric(item.row.solarCut),0)/rateBase*100:null;
+ const confirmed=rows.filter(item=>item.row&&(numeric(item.row.solarCut)!==null||numeric(item.row.windCut)!==null));
+ const active=rows.filter(item=>{
+  if(!item.row)return false;
+  return (numeric(item.row.solarCut)||0)>0||(numeric(item.row.windCut)||0)>0;
+ }).length;
+ const totalRows=[
+  ['太陽光 制御量（判明分）',solarKnown.length?fmt(solarTotal):'—','万kW'],
+  ['太陽光 制御率（既知データ）',rate===null?'—':fmt(rate),'%'],
+  ['風力 制御量（判明分）',windKnown.length?fmt(windTotal):'—','万kW'],
+  ['制御実施エリア数（確認分）',active+' / '+confirmed.length,'エリア'],
+  ['制御データ確認エリア数',confirmed.length+' / 9','エリア']
+ ];
+ summary.innerHTML=totalRows.map(([label,value,unit])=>'<tr><td>'+label+'</td><td class="num">'+value+'</td><td class="num">'+unit+'</td></tr>').join('');
+ table.innerHTML=rows.map(({area,row})=>{
+  if(!row)return '<tr><td>'+area+'</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td><span class="status warn">未取得</span></td></tr>';
+  const solarCut=numeric(row.solarCut),windCut=numeric(row.windCut),solar=numeric(row.solar);
+  const rateValue=solarCut!==null&&solar!==null&&solar+solarCut>0?solarCut/(solar+solarCut)*100:null;
+  let label='未公表・欠測',kind='warn';
+  if(solarCut!==null&&windCut!==null){if(solarCut>0||windCut>0){label='実施';kind='bad'}else{label='なし';kind='good'}}
+  else if(solarCut!==null||windCut!==null){label='一部取得';kind='warn'}
+  const timestamp=String(row.dataTimestamp||row.ts||'').replace(/^(\d{4})-(\d{2})-(\d{2}) (\d{2}:\d{2})$/,'$2/$3 $4');
+  const source=row.sourceName||'発電構成データ';
+  return '<tr><td>'+area+'</td>'+
+   '<td class="num">'+(solarCut===null?'—':fmt(solarCut))+'</td>'+
+   '<td class="num">'+(windCut===null?'—':fmt(windCut))+'</td>'+
+   '<td class="num">'+(rateValue===null?'—':fmt(rateValue)+'%')+'</td>'+
+   '<td><span class="status '+kind+'">'+label+'</span><small class="small" style="display:block">'+escapeHtml(timestamp||'時刻不明')+' · '+escapeHtml(source)+'</small></td></tr>';
  }).join('');
 }
 function renderAlerts(){
