@@ -2035,7 +2035,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{
 </div>
 
 <div class="actions"><button class="primary" id="manualUpdateBtn" type="button" aria-haspopup="dialog" aria-controls="manualUpdateDialog">↻ 全データ更新</button><button type="button" id="installAppBtn" class="ghost" onclick="installPwa()">ホーム画面に追加</button><button type="button" id="pgmLayoutToggle" class="ghost pgm-layout-entry" aria-pressed="false" aria-controls="pgmLayoutToolbar">▦ レイアウト編集</button><button onclick="window.print()">画面を印刷</button><button onclick="exportCSV()">CSVを書き出す</button><button class="primary" onclick="document.getElementById('csv').click()">CSVを読み込む</button><input id="csv" type="file" accept=".csv,text/csv" hidden></div></div>
-<div class="notice" id="notice">⚠ 未接続です。CSVを読み込むか、下の「サンプルデータを投入」で動作を確認できます。読み込んだデータはこのブラウザ内に保存されます。</div><div class="small" style="margin:-7px 0 12px">「全データ更新」はパスワード認証後に実行要求を送信します。定期自動更新とは別に、需給・OCCTO広域予備率・インバランス価格・再エネ抑制見通しをまとめて再取得します。</div><div class="data-freshness-banner" id="overviewFreshness" aria-live="polite"><div class="data-freshness-copy"><b>需給データの鮮度を確認中</b><span>取得元の更新時刻をエリア別に確認しています。</span></div></div>
+<div class="notice" id="notice">⚠ 未接続です。CSVを読み込むか、下の「サンプルデータを投入」で動作を確認できます。読み込んだデータはこのブラウザ内に保存されます。</div><div class="small" style="margin:-7px 0 12px">「全データ更新」はパスワード認証後に実行要求を送信します。定期自動更新とは別に、需給・OCCTO広域予備率・インバランス価格・再エネ抑制見通しをまとめて再取得します。</div><div class="data-freshness-banner" id="overviewFreshness" aria-live="polite"><div class="data-freshness-copy"><b>需給データの鮮度を確認中</b><span>取得元の更新時刻をエリア別に確認しています。</span></div></div><div id="siteRefreshStatus" class="small" role="status" aria-live="polite" hidden></div>
 
 <section class="kpis">
 <div class="panel"><div class="kpi-label">データ取得エリア数</div><div class="kpi-value" id="kReserve">---<span class="unit"> %</span></div><div class="kpi-foot" id="kReserveFoot">データ未取得</div></div>
@@ -2741,7 +2741,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{
    <div class="adv-setting-group adv-admin-info">
     <div class="adv-setting-title">自動更新・管理者設定</div>
     <div class="adv-admin-info-grid">
-     <div><b>データ更新の定期起動</b><span>GitHub Actionsで5分間隔。公開元の更新待ちや実行待ち時間により、データ自体が5分ごとに更新されるとは限りません。</span></div>
+     <div><b>データ更新の定期起動</b><span>GitHub Actionsで5分間隔。公開JSONの生成時刻が5分以上変わらない場合は、表示中のサイトからキャッシュを避けて再取得します。公式データの未公表時刻を早める機能ではありません。</span></div>
      <div><b>ブラウザー側の設定</b><span>画面表示・通知しきい値はこの端末に保存されます。データの取得元や解析処理には影響しません。</span></div>
      <div><b>管理者による変更</b><span>公式URL、取得方式、更新スケジュール、データ保存、AI接続先の変更はリポジトリ側のプログラム設定で管理します。</span></div>
     </div>
@@ -4866,12 +4866,16 @@ function shiftImbDay(days){
 let lastAutoLoadToastKey='';
 let lastAutoLoadDataStamp='';
 let autoLoadInFlight=false;
-async function autoLoad({silent=false}={}){
+const SITE_DATA_STALE_MS=5*60*1000;
+let lastSiteRefreshRetryAt=0;
+let siteRefreshRetryPromise=null;
+async function autoLoad({silent=false,force=false}={}){
   if(autoLoadInFlight)return;
   autoLoadInFlight=true;
   loadGenerationMixDataset().catch(error=>console.warn('[PGM] generation mix load failed',error));
   try{
-    const res=await fetch('data.json',{cache:'no-cache'});
+    const dataUrl=force?'data.json?__pgm_retry='+Date.now():'data.json';
+    const res=await fetch(dataUrl,{cache:force?'no-store':'no-cache'});
     if(!res.ok)throw new Error('HTTP '+res.status);
     const j=await res.json();
     dashboardPowerPayload=j;
@@ -4899,6 +4903,53 @@ async function autoLoad({silent=false}={}){
   }finally{
     autoLoadInFlight=false;
   }
+}
+function publishedDatasetAgeMs(){
+ const stamp=Date.parse(String(datasetUpdated||''));
+ return Number.isFinite(stamp)?Math.max(0,Date.now()-stamp):null;
+}
+function setSiteRefreshStatus(message,state=''){
+ const el=$('siteRefreshStatus');
+ if(!el)return;
+ el.hidden=!message;
+ el.textContent=message;
+ el.dataset.state=state;
+}
+async function requestSiteRefreshIfStale(activeView){
+ const age=publishedDatasetAgeMs();
+ if(age==null||age<SITE_DATA_STALE_MS||!navigator.onLine)return false;
+ if(siteRefreshRetryPromise)return await siteRefreshRetryPromise;
+ const now=Date.now();
+ if(now-lastSiteRefreshRetryAt<SITE_DATA_STALE_MS||autoLoadInFlight)return false;
+ lastSiteRefreshRetryAt=now;
+ const previousStamp=datasetUpdated;
+ setSiteRefreshStatus('データセット生成時刻が5分以上更新されていないため、最新JSONを再取得しています…','pending');
+ siteRefreshRetryPromise=(async()=>{
+  try{
+   // Bypass browser/CDN HTTP caches for the primary dataset, then re-request the
+   // read-only public feeds through the same loaders used by the dashboard.
+   await autoLoad({silent:true,force:true});
+   lastHeavyRefresh=Date.now();
+   await startSecondaryLoads(activeView,true);
+   const nextAge=publishedDatasetAgeMs();
+   if(datasetUpdated&&datasetUpdated!==previousStamp&&nextAge!=null&&nextAge<SITE_DATA_STALE_MS){
+    const time=new Date(Date.parse(datasetUpdated)).toLocaleTimeString('ja-JP',{timeZone:'Asia/Tokyo',hour:'2-digit',minute:'2-digit',second:'2-digit'});
+    setSiteRefreshStatus('最新JSONを再取得しました（'+time+' JST）。','ok');
+   }else{
+    setSiteRefreshStatus('公開JSONを再取得しましたが生成時刻は変わりません。5分後に再確認します（公開元の未公表・更新処理待ちの可能性があります）。','warn');
+   }
+   return true;
+  }catch(error){
+   setSiteRefreshStatus('最新JSONの再取得に失敗しました。オンライン状態を確認し、次の判定で再試行します。','error');
+   console.warn('[PGM] stale data re-request failed',error);
+   return true;
+  }
+ })();
+ try{
+  return await siteRefreshRetryPromise;
+ }finally{
+  siteRefreshRetryPromise=null;
+ }
 }
 async function loadSolarOutlook(){
  try{
@@ -5073,6 +5124,13 @@ function refreshVisibleDashboard(){
  if(activeView==='wide-reserve')updateOcctoHistoryLights();
 }
 setInterval(refreshVisibleDashboard,60*1000);
+function checkSiteDataStaleness(){
+ if(document.visibilityState==='hidden')return;
+ const activeView=document.querySelector('.view.active')?.id;
+ requestSiteRefreshIfStale(activeView).catch(error=>console.warn('[PGM] site refresh watchdog failed',error));
+}
+setInterval(checkSiteDataStaleness,15*1000);
+setTimeout(checkSiteDataStaleness,5000);
 window.addEventListener('pgm:occto-slot-updated',()=>{
  updateBalanceSourceStatus();
  const activeView=document.querySelector('.view.active')?.id;
