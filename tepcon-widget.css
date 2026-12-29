@@ -640,3 +640,13 @@
 .tepcon-card[data-character3d="ready"] .tepcon-bunny{
   filter:drop-shadow(0 7px 9px rgba(30,22,35,.24))!important;
 }
+
+
+/* The mascot is a true foreground companion; hide it on tabs other than overview. */
+.tepcon-card {z-index:12000!important}
+.tepcon-card.is-tab-hidden {
+  display:none!important;
+  visibility:hidden!important;
+  pointer-events:none!important;
+}
+.tepcon-ai-panel {z-index:12001!important}
