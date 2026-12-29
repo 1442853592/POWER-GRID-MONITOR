@@ -1,5 +1,5 @@
 'use strict';
-const VERSION='pgm-pwa-v196-responsive-system1';
+const VERSION='pgm-pwa-v197-experience-foundation1';
 const SHELL_CACHE=VERSION+'-shell';
 const DATA_CACHE=VERSION+'-data';
 const BASE=self.registration.scope;
@@ -22,7 +22,7 @@ const SHELL_FILES=[
  'site-ui.css?v=20261224-pc-responsive1',
  'site-clarity.css?v=20261224-pc-responsive1',
  'grid-command-center.css?v=20261224-pc-responsive1',
- 'site-experience.css?v=20261224-pc-responsive1',
+ 'site-experience.css?v=20261229-experience-foundation1',
  'weather-center.css?v=20261225-weekly-icon-centered-v2',
  'demand-forecast.css?v=20261229-forecast-compare-calibration3',
  'site-layout-lock.css?v=20261224-pc-responsive1',
