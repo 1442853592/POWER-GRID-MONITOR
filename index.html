@@ -2001,7 +2001,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{
 <!-- Responsive cascade: density, desktop baseline, breakpoints, mobile and final device fixes. Order is intentional. -->
 <link rel="stylesheet" href="responsive-density.css?v=20261224-pc-responsive1">
 <!-- Ordered responsive bundle: PC baseline → responsive breakpoints → mobile → device guards → controls → final polish. -->
-<link rel="stylesheet" href="responsive-system.css?v=20261229-ordered1">
+<link rel="stylesheet" href="responsive-system.css?v=20261229-ordered2">
 </head>
 <body data-pgm-theme="true">
 <a class="pgm-skip-link" href="#main-content">本文へスキップ</a>
@@ -2074,8 +2074,8 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{
   <span class="readability-feedback" id="readabilityFeedback" role="status" aria-live="polite"></span>
  </div>
 </section>
-<nav class="tabs" id="mainTabs">
-<button class="tab active" data-view="overview" data-default-label="全国概況">全国概況</button><button class="tab" data-view="demand-forecast" data-default-label="需要予測">需要予測</button><button class="tab" data-view="wide-reserve" data-default-label="広域予備率">広域予備率</button><button class="tab" data-view="imbalance" data-default-label="インバランス価格">インバランス価格</button><button class="tab" data-view="area" data-default-label="エリア需給">エリア需給</button><button class="tab" data-view="renewable" data-default-label="再エネ・出力制御">再エネ・出力制御</button><button class="tab" data-view="solar-sources" data-default-label="太陽光抑制">太陽光抑制</button><button class="tab" data-view="alerts" data-default-label="アラート・データ">アラート・データ</button><button class="tab" data-view="weather" data-default-label="天気">天気</button><button class="tab" data-view="advanced-monitor" data-default-label="高度分析・監視">高度分析・監視</button>
+<nav class="tabs" id="mainTabs" aria-label="主要画面ナビゲーション">
+<button class="tab active" data-view="overview" data-default-label="全国概況">全国概況</button><button class="tab" data-view="wide-reserve" data-default-label="広域予備率">広域予備率</button><button class="tab" data-view="solar-sources" data-default-label="太陽光抑制">太陽光抑制</button><button class="tab" data-view="imbalance" data-default-label="インバランス価格">インバランス価格</button><button class="tab" data-view="weather" data-default-label="天気">天気</button><button class="tab" data-view="demand-forecast" data-default-label="需要予測">需要予測</button><button class="tab" data-view="area" data-default-label="エリア需給">エリア需給</button><button class="tab" data-view="renewable" data-default-label="再エネ・出力制御">再エネ・出力制御</button><button class="tab" data-view="alerts" data-default-label="アラート・データ">アラート・データ</button><button class="tab" data-view="advanced-monitor" data-default-label="高度分析・監視">高度分析・監視</button>
 </nav>
 
 <section class="view active" id="overview">
@@ -3659,6 +3659,8 @@ function pieChart(id,vals,cols){
 
 
 const TAB_ORDER_STORE='pgm_tab_order_v1';
+const TAB_ORDER_REVISION_STORE='pgm_tab_order_revision_v1';
+const TAB_ORDER_REVISION='20261229-priority-nav-v1';
 function setupTabReordering(){
  const nav=$('mainTabs');
  const toggle=$('tabReorderToggle');
@@ -3757,7 +3759,21 @@ function setupTabReordering(){
  nav.addEventListener('pointerup',finishPointerDrag);
  nav.addEventListener('pointercancel',finishPointerDrag);
  let saved=[];
- try{saved=JSON.parse(localStorage.getItem(TAB_ORDER_STORE)||'[]')}catch(e){saved=[]}
+ try{
+  const storedRevision=localStorage.getItem(TAB_ORDER_REVISION_STORE);
+  if(storedRevision!==TAB_ORDER_REVISION){
+   // One-time migration: adopt the requested priority order; future user edits remain saved.
+   saved=defaultOrder.slice();
+   localStorage.setItem(TAB_ORDER_STORE,JSON.stringify(saved));
+   localStorage.setItem(TAB_ORDER_REVISION_STORE,TAB_ORDER_REVISION);
+   const settingsKey='pgm_advanced_settings_v1';
+   const storedSettings=JSON.parse(localStorage.getItem(settingsKey)||'{}');
+   storedSettings.mainTabOrder=saved.slice();
+   localStorage.setItem(settingsKey,JSON.stringify(storedSettings));
+  }else{
+   saved=JSON.parse(localStorage.getItem(TAB_ORDER_STORE)||'[]');
+  }
+ }catch(e){saved=defaultOrder.slice()}
  if(Array.isArray(saved)){
   const byView=new Map(items.map(item=>[item.dataset.view,item]));
   saved.forEach(view=>{const item=byView.get(view);if(item){nav.appendChild(item);byView.delete(view)}});
@@ -3767,6 +3783,7 @@ function setupTabReordering(){
   const order=[...nav.querySelectorAll('.tab-item')].map(item=>item.dataset.view);
   try{
    localStorage.setItem(TAB_ORDER_STORE,JSON.stringify(order));
+   localStorage.setItem(TAB_ORDER_REVISION_STORE,TAB_ORDER_REVISION);
    const key='pgm_advanced_settings_v1';
    const saved=JSON.parse(localStorage.getItem(key)||'{}');
    saved.mainTabOrder=order;
@@ -5112,7 +5129,7 @@ window.addEventListener('resize',()=>{
 <script src="tepcon-widget.js?v=20261225-mobile-chat-fullscreen1"></script>
 <script src="weather-center.js?v=20261225-weather-ui-refresh1"></script>
 <script src="demand-forecast.js?v=20261229-forecast-compare-calibration3"></script>
-<script src="advanced-monitor.js?v=20261229-hourly-average-compare2"></script>
+<script src="advanced-monitor.js?v=20261229-main-nav-priority1"></script>
 <script src="precision-analytics.js?v=20261224-mapshared1"></script>
 <script src="self-recovery.js"></script>
 <script src="manual-update-config.js?v=20261222-connection-fix"></script>
