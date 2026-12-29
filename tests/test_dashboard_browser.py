@@ -87,6 +87,42 @@ class DashboardBrowserSmoke(unittest.TestCase):
         revision = self.page.evaluate("localStorage.getItem('pgm_tab_order_revision_v1')")
         self.assertEqual(revision, "20261229-priority-nav-v1")
 
+        nav_position = self.page.evaluate("""() => {
+            const nav = document.querySelector("#mainTabs");
+            const header = document.querySelector("header");
+            const active = nav.querySelector(".tab.active");
+            const inactive = nav.querySelector('.tab[data-view="wide-reserve"]');
+            return {
+                previousTag: nav.previousElementSibling?.tagName,
+                gap: nav.getBoundingClientRect().top - header.getBoundingClientRect().bottom,
+                activeBg: getComputedStyle(active).backgroundColor,
+                inactiveBg: getComputedStyle(inactive).backgroundColor,
+            };
+        }""")
+        self.assertEqual(nav_position["previousTag"], "HEADER",
+                         "the primary navigation must be directly below the system masthead")
+        self.assertLessEqual(abs(nav_position["gap"]), 1.5,
+                             "the primary navigation must start immediately below the masthead")
+        self.assertNotEqual(nav_position["activeBg"], nav_position["inactiveBg"],
+                            "active and inactive tabs must have clearly different colors")
+
+        tepcon = self.page.locator(".tepcon-card")
+        self.assertTrue(tepcon.is_visible(), "TEPCON should be visible on the national overview")
+        self.assertGreaterEqual(int(tepcon.evaluate("node => getComputedStyle(node).zIndex")), 12000,
+                                "TEPCON must stay in the foreground")
+        self.page.locator('#mainTabs .tab[data-view="wide-reserve"]').click()
+        self.page.wait_for_function(
+            "() => document.querySelector('.tepcon-card')?.classList.contains('is-tab-hidden')",
+            timeout=5000,
+        )
+        self.assertFalse(tepcon.is_visible(), "TEPCON should hide on non-overview tabs")
+        self.page.locator('#mainTabs .tab[data-view="overview"]').click()
+        self.page.wait_for_function(
+            "() => !document.querySelector('.tepcon-card')?.classList.contains('is-tab-hidden')",
+            timeout=5000,
+        )
+        self.assertTrue(tepcon.is_visible(), "TEPCON should reappear on the national overview")
+
         self.page.evaluate("window.scrollTo(0, 900)")
         self.page.wait_for_timeout(150)
         nav_top = self.page.locator("#mainTabs").evaluate("node => node.getBoundingClientRect().top")
@@ -108,6 +144,29 @@ class DashboardBrowserSmoke(unittest.TestCase):
             self.assertIsNotNone(response, "mobile dashboard navigation did not return a response")
             self.assertEqual(response.status, 200, "mobile dashboard did not return HTTP 200")
             page.wait_for_selector("#mainTabs .tab-item", timeout=30000)
+            mobile_positions = page.evaluate("""() => ({
+                previousTag: document.querySelector("#mainTabs")?.previousElementSibling?.tagName,
+                gap: document.querySelector("#mainTabs").getBoundingClientRect().top -
+                     document.querySelector("header").getBoundingClientRect().bottom,
+            })""")
+            self.assertEqual(mobile_positions["previousTag"], "HEADER",
+                             "the iPhone navigation must be directly below the system masthead")
+            self.assertLessEqual(abs(mobile_positions["gap"]), 1.5,
+                                 "the iPhone navigation should start immediately under the masthead")
+            tepcon = page.locator(".tepcon-card")
+            self.assertTrue(tepcon.is_visible(), "TEPCON should be visible on the mobile overview")
+            page.locator('#mainTabs .tab[data-view="imbalance"]').click()
+            page.wait_for_function(
+                "() => document.querySelector('.tepcon-card')?.classList.contains('is-tab-hidden')",
+                timeout=5000,
+            )
+            self.assertFalse(tepcon.is_visible(), "TEPCON should hide on mobile non-overview tabs")
+            page.locator('#mainTabs .tab[data-view="overview"]').click()
+            page.wait_for_function(
+                "() => !document.querySelector('.tepcon-card')?.classList.contains('is-tab-hidden')",
+                timeout=5000,
+            )
+            self.assertTrue(tepcon.is_visible(), "TEPCON should reappear on the mobile overview")
             page.evaluate("window.scrollTo(0, 900)")
             page.wait_for_timeout(150)
             nav_top = page.locator("#mainTabs").evaluate("node => node.getBoundingClientRect().top")
