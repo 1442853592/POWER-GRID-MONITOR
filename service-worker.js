@@ -1,5 +1,5 @@
 'use strict';
-const VERSION='pgm-pwa-v192-five-minute-client-retry1';
+const VERSION='pgm-pwa-v193-five-minute-workflow-watchdog1';
 const SHELL_CACHE=VERSION+'-shell';
 const DATA_CACHE=VERSION+'-data';
 const BASE=self.registration.scope;
