@@ -5012,10 +5012,8 @@ load();
 // 前回保存した値を先に描画し、通信完了を待たずに数値を表示する。
 if(remoteRecords.length)renderAll();
 autoLoad();
-loadGenerationMixDataset().catch(error=>console.warn('[PGM] generation mix initial load failed',error));
-loadOcctoGenerationDataset().catch(error=>{updateBalanceSourceStatus();console.warn('[PGM] OCCTO generation initial load failed',error)});
-// 広域予備率は全国マップにも必要なため、起動直後に需給実績と並行して先読みする。
-// その他の大型データは従来どおり、対象タブを開いたときに取得する。
+// 起動直後の補助データは startSecondaryLoads() に集約し、同じ取得処理を重ねて呼ばない。
+// 広域予備率・発電構成・OCCTO発電実績・太陽光見通し・価格データを一括で先読みする。
 const secondaryRefreshAt={all:0};
 let secondaryRefreshPromise=null;
 async function refreshInactiveOcctoFeed(){
