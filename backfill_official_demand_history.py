@@ -1817,7 +1817,10 @@ def self_test() -> None:
         ("https://example.invalid/load_202504.zip", "電力使用状況データ 毎日更新 2025年4月 ZIP"),
         ("https://example.invalid/system_202504.zip", "系統の需給に関する情報 毎日更新 2025年4月 ZIP"),
     ])
-    assert chubu_monthly_candidates == ["https://example.invalid/load_202504.zip"]
+    assert chubu_monthly_candidates == [
+        "https://example.invalid/load_202504.zip",
+        "https://powergrid.chuden.co.jp/denki_yoho_content_data/eria_jukyu_202504_04.csv",
+    ]
     assert MONTHLY_TEMPLATES["中部"].format(month="202504") == (
         "https://powergrid.chuden.co.jp/denki_yoho_content_data/eria_jukyu_202504_04.csv"
     )
