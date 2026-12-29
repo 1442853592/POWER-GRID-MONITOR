@@ -1444,7 +1444,7 @@ def self_test() -> None:
         (chubu_csv_url, "2023年度 CSV"), (chubu_zip_url, "2023年度 ZIP")
     ]) == chubu_zip_url
     chubu_csv = (
-        "DATE,TIME,エリア需要(30分値)(万kW)\n"
+        "DATE,TIME,当日実績(30分値)(万kW)\n"
         "2019/04/01,00:00,230\n"
         "2019/04/01,00:30,235\n"
     )
