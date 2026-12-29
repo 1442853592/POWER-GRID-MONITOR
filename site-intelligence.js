@@ -297,17 +297,12 @@ function render(){
   responseNode.textContent=cached;
   responseNode.hidden=false;
   $('siteAiAnswerWrap').hidden=false;
-  detailsNode.hidden=false;
-  detailButton.setAttribute('aria-expanded','true');
-  detailButton.textContent='詳細を閉じる';
  }else{
   responseNode.textContent='';
   responseNode.hidden=true;
   $('siteAiAnswerWrap').hidden=true;
-  detailsNode.hidden=true;
-  detailButton.setAttribute('aria-expanded','false');
-  detailButton.textContent='根拠・AI分析';
  }
+ // Rendering cached answers must not override the user's explicit open/close choice.
 }
 function mount(){
  if(shell||!document.body)return;

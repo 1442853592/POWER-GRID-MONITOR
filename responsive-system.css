@@ -4643,3 +4643,8 @@ body[data-pgm-theme] .tepcon-card.is-tab-hidden {
   visibility:hidden!important;
   pointer-events:none!important;
 }
+
+
+/* PGM_MAIN_TAB_TOUCH_TARGET_20261229
+   Keep primary navigation touch targets at 44px or more on every viewport. */
+body[data-pgm-theme] #mainTabs .tab{min-height:44px!important}

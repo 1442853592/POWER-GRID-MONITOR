@@ -2001,7 +2001,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{
 <!-- Responsive cascade: density, desktop baseline, breakpoints, mobile and final device fixes. Order is intentional. -->
 <link rel="stylesheet" href="responsive-density.css?v=20261224-pc-responsive1">
 <!-- Ordered responsive bundle: PC baseline → responsive breakpoints → mobile → device guards → controls → final polish. -->
-<link rel="stylesheet" href="responsive-system.css?v=20261229-ordered3">
+<link rel="stylesheet" href="responsive-system.css?v=20261229-nav-touch-target1">
 </head>
 <body data-pgm-theme="true">
 <a class="pgm-skip-link" href="#main-content">本文へスキップ</a>
@@ -3670,7 +3670,13 @@ function setupTabReordering(){
  const toolbar=$('tabReorderToolbar');
  if(!nav||!toggle)return;
  const tabButtons=[...nav.querySelectorAll(':scope > .tab')];
- const defaultOrder=tabButtons.map(tab=>tab.dataset.view);
+ const availableViews=tabButtons.map(tab=>tab.dataset.view);
+ const PRIORITY_TAB_ORDER=['overview','wide-reserve','solar-sources','imbalance','weather','demand-forecast'];
+ const LEGACY_DEFAULT_TAB_ORDER=['overview','demand-forecast','wide-reserve','imbalance','area','renewable','solar-sources','alerts','weather','advanced-monitor'];
+ const defaultOrder=[
+  ...PRIORITY_TAB_ORDER.filter(view=>availableViews.includes(view)),
+  ...availableViews.filter(view=>!PRIORITY_TAB_ORDER.includes(view))
+ ];
  const items=[];
  tabButtons.forEach(tab=>{
   const item=document.createElement('div');
@@ -3762,17 +3768,20 @@ function setupTabReordering(){
  let saved=[];
  try{
   const storedRevision=localStorage.getItem(TAB_ORDER_REVISION_STORE);
-  if(storedRevision!==TAB_ORDER_REVISION){
-   // One-time migration: adopt the requested priority order; future user edits remain saved.
+  const storedOrder=JSON.parse(localStorage.getItem(TAB_ORDER_STORE)||'[]');
+  const settingsKey='pgm_advanced_settings_v1';
+  const storedSettings=JSON.parse(localStorage.getItem(settingsKey)||'{}');
+  const matchesLegacyDefault=order=>Array.isArray(order)&&order.length===LEGACY_DEFAULT_TAB_ORDER.length&&order.every((view,index)=>view===LEGACY_DEFAULT_TAB_ORDER[index]);
+  if(storedRevision!==TAB_ORDER_REVISION||matchesLegacyDefault(storedOrder)||matchesLegacyDefault(storedSettings.mainTabOrder)){
+   // Migrate the former built-in order even if an older build already wrote the revision marker.
+   // Preserve genuinely user-customized orders.
    saved=defaultOrder.slice();
    localStorage.setItem(TAB_ORDER_STORE,JSON.stringify(saved));
    localStorage.setItem(TAB_ORDER_REVISION_STORE,TAB_ORDER_REVISION);
-   const settingsKey='pgm_advanced_settings_v1';
-   const storedSettings=JSON.parse(localStorage.getItem(settingsKey)||'{}');
    storedSettings.mainTabOrder=saved.slice();
    localStorage.setItem(settingsKey,JSON.stringify(storedSettings));
   }else{
-   saved=JSON.parse(localStorage.getItem(TAB_ORDER_STORE)||'[]');
+   saved=storedOrder;
   }
  }catch(e){saved=defaultOrder.slice()}
  if(Array.isArray(saved)){
@@ -5136,7 +5145,7 @@ window.addEventListener('resize',()=>{
 <script src="manual-update-config.js?v=20261222-connection-fix"></script>
 <script>window.PGM_UPDATE_GATEWAY_URL = 'https://eit-manual-update.1442853592fan.workers.dev';</script>
 <script src="manual-update.js?v=20261222-connection-fix"></script>
-<script src="site-intelligence.js?v=20261225-ai-actions2"></script>
+<script src="site-intelligence.js?v=20261229-details-toggle1"></script>
 <script src="site-ui.js?v=20261229-nav-after-masthead1"></script>
 <script src="grid-command-center.js?v=20261225-command-tabs1"></script>
 <script src="site-experience.js?v=20261224-pc-reset1"></script>
