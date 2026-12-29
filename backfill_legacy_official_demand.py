@@ -22,6 +22,14 @@ START = date(2016, 4, 1)
 END = date(2024, 3, 31)
 
 TOKYO_PAGE = "https://www.tepco.co.jp/forecast/html/area_jukyu_p-j.html"
+TOKYO_ANNUAL_CSV_TEMPLATE = "https://www.tepco.co.jp/forecast/html/images/area-{year}.csv"
+
+
+def tokyo_annual_archive_url(year: int) -> str:
+    """Direct yearly archive URL from TEPCO's official historic data index."""
+    if not 2016 <= year <= 2023:
+        raise ValueError("Tokyo annual archive is published only for FY2016-FY2023")
+    return TOKYO_ANNUAL_CSV_TEMPLATE.format(year=year)
 CHUGOKU_PAGE = "https://www.energia.co.jp/nw/service/retailer/data/area/index.html"
 KANSAI_PAGE = "https://www.kansai-td.co.jp/denkiyoho/area-performance/past.html"
 HOKURIKU_PAGE = "https://www.rikuden.co.jp/nw_jyukyudata/area_jisseki.html"
@@ -247,18 +255,27 @@ def import_annual_page(
     fetched_at: str,
     default_interval: int,
 ) -> tuple[int, int]:
-    try:
-        links = native.page_links(area, page)
-    except Exception as exc:
-        print(f"[LEGACY-WARN] {area}: annual page discovery failed: {exc}")
-        return 0, 1
+    if area == "東京":
+        # TEPCO's official index is intermittently blocked with HTTP 403 from
+        # automated clients. The FY links are stable direct CSVs (area-2016.csv ...).
+        links = []
+    else:
+        try:
+            links = native.page_links(area, page)
+        except Exception as exc:
+            print(f"[LEGACY-WARN] {area}: annual page discovery failed: {exc}")
+            return 0, 1
     successes = failures = 0
     for year in range(first_year, last_year + 1):
         first, last = fiscal_year_range(year)
-        candidates = [
-            (url, label) for url, label, _, _ in links_covering(area, links, first, last)
-            if url.lower().split("?", 1)[0].endswith(".csv")
-        ]
+        candidates = (
+            [(tokyo_annual_archive_url(year), f"{year}年度の需給実績")]
+            if area == "東京" and 2016 <= year <= 2023
+            else [
+                (url, label) for url, label, _, _ in links_covering(area, links, first, last)
+                if url.lower().split("?", 1)[0].endswith(".csv")
+            ]
+        )
         if not candidates:
             print(f"[LEGACY-MISS] {area} {year}年度: CSV link not found")
             failures += 1
@@ -402,6 +419,8 @@ def self_test() -> None:
         date(2023, 1, 1), date(2023, 3, 31)
     )
     assert TOKYO_PAGE == "https://www.tepco.co.jp/forecast/html/area_jukyu_p-j.html"
+    assert tokyo_annual_archive_url(2016) == "https://www.tepco.co.jp/forecast/html/images/area-2016.csv"
+    assert tokyo_annual_archive_url(2023) == "https://www.tepco.co.jp/forecast/html/images/area-2023.csv"
     assert period_from_link("北陸", "/area_jisseki_rikuden201604_06.csv", "") == (
         date(2016, 4, 1), date(2016, 6, 30)
     )
