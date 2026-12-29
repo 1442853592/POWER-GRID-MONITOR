@@ -3,9 +3,9 @@ body[data-pgm-theme]{
   --pgm-read-body:16px;--pgm-read-meta:13px;--pgm-read-label:13px;
   --pgm-read-h1:28px;--pgm-read-heading:24px;--pgm-read-h2:16px;--pgm-read-h3:15px;
   --pgm-read-kpi:30px;--pgm-read-button:14px;--pgm-read-input:15px;
-  --pgm-read-table:14px;--pgm-read-th:13px;--pgm-read-occto:14px;
+  
   --pgm-read-notice:14px;--pgm-read-status:12px;
-  --pgm-read-mobile-h1:23px;--pgm-read-mobile-kpi:24px;--pgm-read-mobile-table:13px;
+  --pgm-read-mobile-h1:23px;--pgm-read-mobile-kpi:24px;
   font-family:"BIZ UDPGothic","Yu Gothic UI","Hiragino Kaku Gothic ProN","Hiragino Sans",Meiryo,system-ui,sans-serif;
   font-size:var(--pgm-read-body)!important;
   line-height:1.72!important;letter-spacing:.012em;
@@ -14,17 +14,17 @@ body[data-pgm-theme][data-pgm-font-scale="large"]{
   --pgm-read-body:18.1px;--pgm-read-meta:14.7px;--pgm-read-label:14.7px;
   --pgm-read-h1:31.6px;--pgm-read-heading:27.1px;--pgm-read-h2:18.1px;--pgm-read-h3:17px;
   --pgm-read-kpi:33.9px;--pgm-read-button:15.8px;--pgm-read-input:17px;
-  --pgm-read-table:15.8px;--pgm-read-th:14.7px;--pgm-read-occto:15.8px;
+  
   --pgm-read-notice:15.8px;--pgm-read-status:13.6px;
-  --pgm-read-mobile-h1:26px;--pgm-read-mobile-kpi:27px;--pgm-read-mobile-table:14.7px;
+  --pgm-read-mobile-h1:26px;--pgm-read-mobile-kpi:27px;
 }
 body[data-pgm-theme][data-pgm-font-scale="xlarge"]{
   --pgm-read-body:20.3px;--pgm-read-meta:16.5px;--pgm-read-label:16.5px;
   --pgm-read-h1:35.6px;--pgm-read-heading:30.5px;--pgm-read-h2:20.3px;--pgm-read-h3:19.1px;
   --pgm-read-kpi:38.1px;--pgm-read-button:17.8px;--pgm-read-input:19px;
-  --pgm-read-table:17.8px;--pgm-read-th:16.5px;--pgm-read-occto:17.8px;
+  
   --pgm-read-notice:17.8px;--pgm-read-status:15.2px;
-  --pgm-read-mobile-h1:29.2px;--pgm-read-mobile-kpi:30.5px;--pgm-read-mobile-table:16.5px;
+  --pgm-read-mobile-h1:29.2px;--pgm-read-mobile-kpi:30.5px;
 }
 html{text-size-adjust:100%}
 body[data-pgm-theme] :where(p,li,dd,dt,figcaption,blockquote,.sub,.small,.kpi-foot,.legend,.source small,.adv-hint,.adv-forecast-meta,.site-ai-meta,.quality-area span,.quality-chip span,.occto-table-guide,.occto-table-summary,.imb-chart-meta,.adv-subtab-description){
