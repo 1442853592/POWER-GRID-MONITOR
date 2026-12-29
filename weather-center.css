@@ -2260,3 +2260,44 @@ body.weather-radar-open{overflow:hidden}
  #weather .weather-model-spread{padding:8px}
  #weather .weather-model-spread-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+/* PGM_WEATHER_SHARED_JAPAN_MAP_20261230 — same vector coastline as the national grid map. */
+#weather .weather-rain-map-stage{
+ width:min(100%,440px);
+ min-height:0;
+ aspect-ratio:600/760;
+ border-color:rgba(100,166,198,.32);
+ background:
+  radial-gradient(ellipse at 50% 47%,rgba(67,145,180,.13),transparent 55%),
+  linear-gradient(90deg,rgba(73,126,158,.07) 1px,transparent 1px),
+  linear-gradient(rgba(73,126,158,.07) 1px,transparent 1px),
+  linear-gradient(145deg,#071626,#081a2c 54%,#061321);
+ background-size:auto,28px 28px,28px 28px,auto;
+ box-shadow:inset 0 0 42px rgba(21,92,132,.12),0 10px 28px rgba(0,0,0,.2);
+}
+#weather .weather-rain-map-silhouette{overflow:visible}
+#weather .weather-rain-map-land{
+ fill:rgba(113,157,169,.33);
+ stroke:rgba(166,211,219,.76);
+ stroke-width:1.55;
+ stroke-linejoin:round;
+ vector-effect:non-scaling-stroke;
+ filter:drop-shadow(0 0 4px rgba(94,181,203,.16));
+}
+#weather .weather-rain-map-water-labels{
+ fill:rgba(125,175,199,.62);
+ font:italic 10px/1 system-ui,sans-serif;
+ letter-spacing:.13em;
+}
+#weather .weather-rain-map-north-mark path{stroke:rgba(165,210,223,.8);stroke-width:1.5;fill:none}
+#weather .weather-rain-map-north-mark text{fill:rgba(174,216,226,.88);font:800 12px ui-monospace,monospace;text-anchor:middle}
+#weather .weather-rain-map-marker{
+ width:29px;height:29px;z-index:3;
+ border-width:2px;border-radius:50%;
+ box-shadow:0 3px 10px rgba(0,0,0,.4),0 0 0 3px rgba(8,25,39,.55);
+}
+#weather .weather-rain-map-fallback{position:absolute;inset:0;display:grid;place-items:center;padding:18px;color:var(--muted);font-size:11px;text-align:center}
+@media(max-width:560px){
+ #weather .weather-rain-map-stage{width:min(100%,390px);min-height:0}
+ #weather .weather-rain-map-marker{width:26px;height:26px;font-size:9px}
+}
