@@ -695,7 +695,7 @@ function renderHourly(){
  const detailDate=$('weatherDetailDate');if(detailDate)detailDate.textContent=day(selectedForecastDate);
  if(!rows.length){node(host,'div','weather-empty','選択日の時間別予報がありません。モデルの時間別データが更新されると表示されます。');return}
  rows.forEach(r=>{
-  const amount=hourlyPrecipitation(r),pop=Number(r.precipitation_probability),kind=hourlyWeatherKind(r);
+  const amount=hourlyPrecipitation(r),pop=forecastNumber(r,'precipitation_probability'),kind=hourlyWeatherKind(r);
   const card=node(host,'article','weather-hour weather-hour--'+kind);
   node(card,'b','weather-hour-time',rowHour(r));
   node(card,'span','weather-hour-icon',weatherGlyph(r.weather_code??r.weatherCode,r.symbol||r.weather,amount,pop,kind));
@@ -741,7 +741,7 @@ function renderMetricGraph(){
  if(!host||!summary)return;
  host.replaceChildren();summary.replaceChildren();
  const rows=selectedHourlyRows(),metric=METRICS[selectedMetric]||METRICS.temperature;
- const plotted=rows.map((row,index)=>({row,index,value:Number(row[metric.key])}));
+ const plotted=rows.map((row,index)=>({row,index,value:row[metric.key]===null||row[metric.key]===undefined||row[metric.key]===''?NaN:Number(row[metric.key])}));
  const valid=plotted.filter(item=>Number.isFinite(item.value));
  if(!valid.length){
   node(host,'div','weather-empty','この日時の'+metric.label+'データはありません。別の日を選ぶか、次回の気象データ更新を確認してください。');
@@ -750,7 +750,7 @@ function renderMetricGraph(){
  const svg=svgEl('svg',{viewBox:'0 0 760 220',role:'img','aria-label':area+' '+day(selectedForecastDate)+' '+metric.summary},host);
  const left=46,right=730,top=20,bottom=164,height=bottom-top,width=right-left;
  const values=valid.map(item=>item.value);
- const windGusts=selectedMetric==='wind'?valid.map(item=>Number(item.row.wind_gusts_10m)).filter(Number.isFinite):[];
+ const windGusts=selectedMetric==='wind'?valid.map(item=>item.row.wind_gusts_10m).filter(value=>value!==null&&value!==undefined&&value!==''&&Number.isFinite(Number(value))).map(Number):[];
  let min=Math.min(...values),max=Math.max(...values);
  if(selectedMetric==='temperature'){min=Math.floor((min-2)/2)*2;max=Math.ceil((max+2)/2)*2}
  else if(selectedMetric==='precipitation'){min=0;max=Math.max(1,Math.ceil(max*1.15*2)/2)}
@@ -762,7 +762,8 @@ function renderMetricGraph(){
  const pathFor=key=>{
   let path='',open=false;
   rows.forEach((row,index)=>{
-   const value=Number(row[key]);
+   const raw=row[key];
+   const value=raw===null||raw===undefined||raw===''?NaN:Number(raw);
    if(!Number.isFinite(value)){open=false;return}
    path+=(open?'L':'M')+xAt(index).toFixed(1)+' '+yAt(value).toFixed(1)+' ';
    open=true;
