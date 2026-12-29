@@ -123,10 +123,6 @@ body[data-pgm-theme] :where(input,select,textarea)::placeholder{
   color:color-mix(in srgb,var(--muted) 78%,transparent);
 }
 
-body[data-pgm-theme] :where(a){
-  text-underline-offset:3px;
-}
-
 body[data-pgm-theme] :where(:focus-visible){
   outline:2px solid var(--cyan);
   outline-offset:3px;
@@ -708,8 +704,6 @@ body[data-pgm-theme] #clock{
   white-space:nowrap;
 }
 body[data-pgm-theme] main{
-  width:100%;
-  max-width:1880px;
   margin-inline:auto;
   padding-inline:clamp(14px,2.1vw,34px);
 }
