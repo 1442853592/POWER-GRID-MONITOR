@@ -49,7 +49,7 @@ USER_AGENT = official.USER_AGENT
 
 MONTHLY_PAGES = {
     "北海道": "https://www.hepco.co.jp/network/con_service/public_document/supply_demand_results/index.html",
-    "東京": "https://www4.tepco.co.jp/forecast/html/area_jukyu-j.html",
+    "東京": "https://www.tepco.co.jp/forecast/html/area_jukyu-j.html",
     "中部": "https://powergrid.chuden.co.jp/denkiyoho/?cid=t_ma2",
     "北陸": "https://www.rikuden.co.jp/nw/denki-yoho/results_jyukyu.html",
     "関西": "https://www.kansai-td.co.jp/denkiyoho/area-performance/past.html",
@@ -58,7 +58,7 @@ MONTHLY_PAGES = {
 }
 MONTHLY_TEMPLATES = {
     "北海道": "https://www.hepco.co.jp/network/con_service/public_document/supply_demand_results/csv/eria_jukyu_{month}_01.csv",
-    "東京": "https://www4.tepco.co.jp/forecast/html/images/eria_jukyu_{month}_03.csv",
+    "東京": "https://www.tepco.co.jp/forecast/html/images/eria_jukyu_{month}_03.csv",
     "関西": "https://www.kansai-td.co.jp/interchange/denkiyoho/area-performance/eria_jukyu_{month}_06.csv",
     "中国": "https://www.energia.co.jp/nw/jukyuu/sys/eria_jukyu_{month}_07.csv",
     "四国": "https://www.yonden.co.jp/nw/supply_demand/csv/eria_jukyu_{month}_08.csv",
@@ -1446,7 +1446,7 @@ def self_test() -> None:
     assert hourly_five["202504"][0]["coverageMinutes"] == 60
     # Tokyo's added 2024-02 archive start resolves to the official monthly CSV template.
     assert monthly_url_candidates("東京", "202402", []) == [
-        "https://www4.tepco.co.jp/forecast/html/images/eria_jukyu_202402_03.csv"
+        "https://www.tepco.co.jp/forecast/html/images/eria_jukyu_202402_03.csv"
     ]
     # Parser conversion and native-interval detection use the same official parser as live data.
     csv_text = (
