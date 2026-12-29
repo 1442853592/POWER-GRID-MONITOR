@@ -2840,7 +2840,7 @@ function officialAreaSourceLinks(area,todayKey,meta={}){
 
  return links.join('');
 }
-const STORE='pgm_records_v1';
+const STORE='pgm_official_records_v2';
 let records=[], remoteRecords=[], datasetUpdated='', dataSourceNote='', areaStatuses=[];
 let recordIndexByArea=new Map(),recordIndexByTimestamp=new Map(),recordTimestampList=[],recordIndexLatestByArea=new Map();
 function rebuildRecordIndex(){
