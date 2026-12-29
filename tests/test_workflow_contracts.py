@@ -154,11 +154,15 @@ def main() -> int:
     require("Update power grid data" in watchdog_events.get("workflow_run", {}).get("workflows", [])
             and "completed" in watchdog_events.get("workflow_run", {}).get("types", []),
             "the watchdog must react to completed primary updater runs")
-    require("actions/workflows/updata.yml/dispatches" in watchdog
+    require("run.get(\"display_title\") == \"Watchdog recovery\"" in watchdog
+            and 'inputs": {"recovery": "true"}' in watchdog
+            and "actions/workflows/updata.yml/dispatches" in watchdog
             and "success_age < 420" in watchdog
             and "latest_failed" in watchdog
             and "recent_rescues" in watchdog,
-            "the watchdog must recover failed or stale runs and apply a dispatch cooldown")
+            "the watchdog must recover failed or stale runs and cool down only its own rescue dispatches")
+    require("inputs.recovery" in updater and "type: boolean" in updater,
+            "the updater must label watchdog recovery runs separately from normal manual refreshes")
 
     writers = {
         path.name
