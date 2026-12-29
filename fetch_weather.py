@@ -643,8 +643,8 @@ def fetch_yahoo(payload: dict, regions: dict[str, dict]):
             update_provider(payload, "yahoo", "not_configured", stamp(), error="GitHub Actions Secret YAHOO_WEATHER_APP_ID を設定すると接続します。")
         return
     # One request batches the ten reference points. Yahoo allows past=2 for two hours of observations.
-    # The source is refreshed every 10 minutes; the main weather workflow itself runs every 5 minutes.
-    if not should_refresh(provider, 10):
+    # Check on each five-minute acquisition cycle; the returned observations remain 10-minute source data.
+    if not should_refresh(provider, 5):
         return
     checked = stamp()
     url = yahoo_request_url(app_id)
