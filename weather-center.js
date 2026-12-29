@@ -1017,6 +1017,58 @@ function renderModels(){
  }
  if(!host.children.length)node(host,'div','weather-empty','数値予報モデルを取得できません。');
 }
+
+function renderDataQuality(){
+ const sourcesHost=$('weatherQualitySources'),spreadHost=$('weatherModelSpread'),summaryHost=$('weatherQualitySummary');
+ if(!sourcesHost||!spreadHost||!summaryHost)return;
+ sourcesHost.replaceChildren();spreadHost.replaceChildren();
+ const meta={
+  jma:{name:'気象庁',role:'公式の地域予報・警報'},
+  open_meteo:{name:'Open-Meteo',role:'JMA MSM・ECMWF・GFS・ICONのモデル配信'},
+  met_no:{name:'MET Norway',role:'独立した国家気象機関の予報'},
+  yahoo:{name:'Yahoo! JAPAN',role:'降水ナウキャスト専用'}
+ };
+ const core=PRIMARY_FORECAST_SOURCES.map(id=>providerFreshness(id));
+ const freshCount=core.filter(item=>item.state==='fresh').length;
+ const rainFresh=providerFreshness('yahoo');
+ summaryHost.textContent=(freshCount===core.length&&rainFresh.state==='fresh'?'主要データの更新は正常':'データの更新状態を確認してください')+' · 予報 '+freshCount+'/'+core.length+'系統 · Yahoo降水 '+rainFresh.label;
+ summaryHost.dataset.state=freshCount===core.length&&rainFresh.state==='fresh'?'fresh':'review';
+ QUALITY_SOURCE_IDS.forEach(id=>{
+  const p=provider(id),fresh=providerFreshness(id),item=meta[id];
+  const card=node(sourcesHost,'article','weather-quality-source is-'+fresh.state);
+  card.dataset.source=id;card.dataset.state=fresh.state;
+  const top=node(card,'div','weather-quality-source-top');
+  node(top,'b','',item.name);
+  node(top,'span','weather-quality-state is-'+fresh.state,fresh.label);
+  node(card,'small','weather-quality-role',item.role);
+  if(fresh.ageMinutes!==null)node(card,'small','weather-quality-time','確認 '+stamp(p.checkedAt)+' JST · '+ageLabel(fresh.ageMinutes));
+  else if(p.checkedAt)node(card,'small','weather-quality-time','最終確認 '+stamp(p.checkedAt)+' JST');
+  else node(card,'small','weather-quality-time','確認時刻なし');
+  if(p.sourceUpdatedAt&&p.sourceUpdatedAt!==p.checkedAt)node(card,'small','weather-quality-time','元データ '+stamp(p.sourceUpdatedAt)+' JST');
+  if(id==='open_meteo'){
+   const count=Object.values(region()?.sources?.open_meteo?.models||{}).filter(m=>m?.daily?.length||m?.hourly?.length||m?.current).length;
+   node(card,'small','weather-quality-detail','数値予報モデル '+count+'/4 · 同一配信元');
+  }
+  if(id==='yahoo'){
+   const rain=yahooRainSummary(region());
+   if(rain.latest)node(card,'small','weather-quality-detail','最新実測 '+rainClock(rain.latest)+' · '+ageLabel(rain.ageMinutes));
+  }
+  if(p.message)node(card,'small','weather-quality-message',p.message);
+ });
+ const spread=modelRangeForDate(selectedForecastDate||jstToday());
+ const heading=node(spreadHost,'div','weather-model-spread-heading');
+ node(heading,'b','','選択日 '+day(spread.date)+' · '+spread.label);
+ node(heading,'small','',spread.modelCount+'/4モデルの日別予報を比較');
+ const grid=node(spreadHost,'div','weather-model-spread-grid');
+ spread.ranges.forEach(item=>{
+  const card=node(grid,'div','weather-model-spread-item');
+  node(card,'span','',item.label);
+  const value=item.count===0?'—':item.count===1?n(item.min,item.digits)+item.unit:n(item.min,item.digits)+'〜'+n(item.max,item.digits)+item.unit;
+  node(card,'b','',value);
+  node(card,'small','',item.count>1?'幅 '+n(item.spread,item.digits)+item.unit+' · '+item.count+'モデル':item.count===1?'1モデルのみ':'未取得');
+ });
+ node(spreadHost,'small','weather-model-spread-note','モデル間の幅は予報のばらつきです。的中確率や統計的な信頼度ではありません。Open-Meteoの4モデルは同じ配信元のモデル比較であり、独立した4社の予報ではありません。');
+}
 function renderSources(){
  const host=$('weatherSourceCards');host.replaceChildren();
  PROVIDERS.forEach(meta=>{
