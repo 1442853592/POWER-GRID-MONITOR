@@ -246,11 +246,12 @@ def main() -> int:
             "existing saved tab orders must migrate once to the new priority order")
     require("const MAIN_TAB_DEFAULT_ORDER=['overview','wide-reserve','solar-sources','imbalance','weather','demand-forecast','area','renewable','alerts','advanced-monitor'];" in (ROOT / "advanced-monitor.js").read_text(encoding="utf-8"),
             "the site settings editor must use the same default tab order")
-    require("body[data-pgm-theme] header" in device_css
+    pinned_navigation_css = (ROOT / "responsive-system.css").read_text(encoding="utf-8")
+    require("body[data-pgm-theme] header" in pinned_navigation_css
             and "position:relative!important" in device_css
-            and "body[data-pgm-theme] #mainTabs.tabs" in device_css
-            and "position:sticky!important;" in device_css
-            and "top:0!important;" in device_css,
+            and "body[data-pgm-theme] #mainTabs.tabs" in pinned_navigation_css
+            and "position:sticky!important;" in pinned_navigation_css
+            and "top:0!important;" in pinned_navigation_css,
             "the site header must scroll away while the primary navigation stays pinned to viewport top")
 
     # Add contracts for the phone table layout and archived same-hour comparison.
