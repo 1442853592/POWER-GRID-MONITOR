@@ -134,6 +134,26 @@ def main() -> int:
     require(any(item.get("cron") == "*/5 * * * *" and item.get("timezone") == "Asia/Tokyo"
                 for item in scheduled),
             "the data updater must run every five minutes in Asia/Tokyo")
+    updater_concurrency = payloads["updata.yml"].get("concurrency", {})
+    require(updater_concurrency.get("queue") == "max",
+            "the five-minute updater must retain queued refreshes")
+    require("github.event_name" not in str(updater_concurrency.get("group", "")),
+            "schedule, push and manual refreshes must share one serialized writer queue")
+
+    watchdog_path = WORKFLOW_DIR / "five-minute-refresh-watchdog.yml"
+    require(watchdog_path.is_file(), "five-minute refresh watchdog is missing")
+    watchdog = watchdog_path.read_text(encoding="utf-8")
+    watchdog_triggers = payloads[watchdog_path.name]["on"].get("schedule", [])
+    require(any(item.get("cron") == "2-57/5 * * * *"
+                and item.get("timezone") == "Asia/Tokyo"
+                for item in watchdog_triggers),
+            "the watchdog must run every five minutes on an offset JST schedule")
+    require(payloads[watchdog_path.name].get("permissions", {}).get("actions") == "write",
+            "the watchdog needs Actions write permission to dispatch recovery")
+    require("actions/workflows/updata.yml/dispatches" in watchdog
+            and "success_age < 420" in watchdog
+            and "recent_rescues" in watchdog,
+            "the watchdog must detect stale successful runs and dispatch recovery with cooldown")
 
     writers = {
         path.name
