@@ -621,6 +621,7 @@ def fetch_yahoo(payload: dict, regions: dict[str, dict]):
         if provider.get("status") != "not_configured":
             update_provider(payload, "yahoo", "not_configured", stamp(), error="GitHub Actions Secret YAHOO_WEATHER_APP_ID を設定すると接続します。")
         return
+    # Yahoo precipitation nowcast is polled every 10 minutes; the main workflow itself runs every 5 minutes.
     if not should_refresh(provider, 10):
         return
     checked = stamp()
