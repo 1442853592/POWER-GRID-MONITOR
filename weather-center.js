@@ -25,7 +25,7 @@ const METRICS={
  humidity:{label:'湿度',key:'relative_humidity_2m',unit:'%',digits:0,summary:'時間ごとの相対湿度予報'}
 };
 let data=null,area='東京',busy=false,promise=null;
-let selectedForecastDate='',selectedMetric='temperature',selectedRainHour='',selectedRainSlot=null;
+let selectedForecastDate='',selectedMetric='temperature',selectedRainHour='',
 const n=(v,d=1)=>v===null||v===undefined||v===''||!Number.isFinite(Number(v))?'—':Number(v).toLocaleString('ja-JP',{maximumFractionDigits:d,minimumFractionDigits:d});
 const s=(v,otherwise='—')=>v===null||v===undefined||v===''?otherwise:String(v);
 const stamp=v=>{if(!v)return '—';const m=String(v).match(/(\d{2})-(\d{2})[T ](\d{2}):?(\d{2})?/);return m?m[1]+'/'+m[2]+' '+m[3]+(m[4]?':'+m[4]:''):String(v)};
@@ -206,7 +206,7 @@ function renderNationalOverview(){
   node(button,'small','weather-national-wind','風 '+n(wind,0)+' m/s'+(gust!==null&&gust!==undefined?' · 瞬間 '+n(gust,0):''));
   button.addEventListener('click',()=>{
    area=item.area;const select=$('weatherArea');if(select)select.value=area;
-   selectedForecastDate=jstToday();selectedRainHour='';selectedRainSlot=null;
+   selectedForecastDate=jstToday();selectedRainHour='';
    render();
   });
  });
@@ -248,7 +248,7 @@ function rainText(value){return value===null||value===undefined||!Number.isFinit
 function rainClock(item){const value=String(item?.time||'');return value.length>=12?value.slice(8,10)+':'+value.slice(10,12):'—';}
 function selectRainArea(areaName){
  if(!AREAS.includes(areaName))return;
- area=areaName;const select=$('weatherArea');if(select)select.value=area;selectedForecastDate=jstToday();selectedRainHour='';selectedRainSlot=null;render();
+ area=areaName;const select=$('weatherArea');if(select)select.value=area;selectedForecastDate=jstToday();selectedRainHour='';render();
 }
 function renderYahooNowcast(){
  const host=$('weatherYahooNowcast');if(!host)return;host.replaceChildren();
@@ -453,7 +453,7 @@ function renderRain24Hours(){
  const maxAmount=validAmounts.length?Math.max(...validAmounts):null,maxPop=validPops.length?Math.max(...validPops):null,slotCount=Math.min(48,rows.length*2);
  meta.textContent=day(selectedForecastDate)+' · '+modelName+' · '+slotCount+'/48コマ';
  [['24時間合計',total===null?'—':n(total,1)+' mm'],['1時間最大',maxAmount===null?'—':n(maxAmount,1)+' mm'],['最大降水確率',maxPop===null?'—':n(maxPop,0)+'%']].forEach(([label,value])=>{const item=node(stats,'div','weather-rain24-stat');node(item,'span','',label);node(item,'b','',value)});
- if(!rows.length){selectedRainSlot=null;node(host,'div','weather-empty','選択日の時間別降水データがありません。予報データの更新をお待ちください。');selected.textContent='降水の時間別データは未取得です。';return}
+ if(!rows.length){node(host,'div','weather-empty','選択日の時間別降水データがありません。予報データの更新をお待ちください。');selected.textContent='降水の時間別データは未取得です。';return}
  const scaleMax=Math.max(1,...validAmounts),currentSlot=currentRain24Slot(rows);
  if(!Number.isInteger(selectedRainSlot)||selectedRainSlot<0||selectedRainSlot>=slotCount){
   selectedRainSlot=currentSlot>=0?currentSlot:0;
@@ -847,8 +847,8 @@ function renderDaily(){
   host.appendChild(button);
  });
  host.querySelectorAll('button[data-weather-date]').forEach(button=>button.addEventListener('click',()=>{
-  selectedForecastDate=button.dataset.weatherDate;selectedRainHour='';selectedRainSlot=null;
-  renderDaily();renderNow();renderHourly();renderRain24Hours();renderMetricGraph();renderModels();
+  selectedForecastDate=button.dataset.weatherDate;selectedRainHour='';
+  renderDaily();renderNow();renderHourly();renderMetricGraph();renderModels();
  }));
 }
 function svgEl(name,attrs,parent){
@@ -988,7 +988,7 @@ function renderSources(){
 }
 function render(){
  if(!region()){$('weatherLoadStatus').textContent='選択地点のデータなし';return}
- renderSummary();renderNationalOverview();renderAlerts();renderNow();renderYahooNowcast();renderRainIntelligence();renderHourly();renderDaily();renderRain24Hours();renderMetricGraph();renderModels();renderSources();
+ renderSummary();renderNationalOverview();renderAlerts();renderNow();renderYahooNowcast();renderRainIntelligence();renderDataQuality();renderHourly();renderDaily();renderMetricGraph();renderModels();renderSources();
  window.PGM_WEATHER_SELECTED_AREA=area;
 }
 async function load(force=false){
@@ -1060,7 +1060,7 @@ window.PGM_WEATHER_AI_CONTEXT=()=>{
 document.addEventListener('DOMContentLoaded',()=>{
  const sel=$('weatherArea');
  sel?.addEventListener('change',()=>{
-  area=AREAS.includes(sel.value)?sel.value:'東京';selectedForecastDate=jstToday();selectedRainHour='';selectedRainSlot=null;
+  area=AREAS.includes(sel.value)?sel.value:'東京';selectedForecastDate=jstToday();selectedRainHour='';
   window.PGM_WEATHER_SELECTED_AREA=area;render();
  });
  $('weatherRefresh')?.addEventListener('click',()=>load(true));
