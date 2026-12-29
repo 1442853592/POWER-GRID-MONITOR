@@ -254,7 +254,15 @@ Webサイト上の「全データ更新」は、ブラウザー内にパスワ�
    python -c 'import getpass,hashlib,secrets; p=getpass.getpass("更新パスワード: ").encode("utf-8"); s=secrets.token_bytes(24); n=100000; h=hashlib.pbkdf2_hmac("sha256",p,s,n,dklen=32); print(chr(36).join(["pbkdf2-sha256",str(n),s.hex(),h.hex()]))'
    ```
 7. Workerの公開URLを `manual-update-config.js` の `PGM_UPDATE_GATEWAY_URL` に設定してGitHubへ反映します。例：`https://<worker-name>.<account>.workers.dev`
-8. WorkerはIPアドレスごとに5分間で5回までの要求に制限します。CloudflareのRate Limitingルールも併用すると、さらに強固になります。KV bindingがない場合、Workerは更新要求を受け付けません。
+8. WorkerはIPアドレスごとに5分間で5回までの手動更新要求に制限します。CloudflareのRate Limitingルールも併用すると、さらに強固になります。KV bindingがない場合、Workerは更新要求を受け付けません。
+
+### 5分停止検知からの自動復旧
+
+- サイトは公開データの生成時刻が5分以上古い場合、まず data.json と表示中の関連データをキャッシュ回避で再取得し、その後Workerの POST /watchdog を呼び出します。
+- /watchdog はGitHub Actionsの最新実行履歴を確認し、処理中・待機中の実行や直近の復旧要求がある場合は重複起動しません。最終成功から5分以上経過している場合だけ updata.yml を recovery=true で再起動します。
+- /watchdog はGitHub Tokenをブラウザーへ公開せず、Cloudflare WorkerのSecretとKVによるIP別制限・全体クールダウンで保護します。
+- **この機能を有効にするには、更新後の worker/manual-update.js をCloudflare Dashboardの eit-manual-update Workerへ再デプロイしてください。** GitHub Pagesへの反映だけではCloudflare Workerのコードは更新されません。既存のSecret・Variables・KV Bindingはそのまま使用できます。
+
 
 #### 管理者システム管理センター
 
