@@ -4547,3 +4547,99 @@ body[data-pgm-theme] #mainTabs.tabs {
     scroll-margin-top:0!important;
   }
 }
+
+
+/* ==================== 08 / MASTHEAD-ADJACENT HIGH-CLARITY NAVIGATION ====================
+   The main navigation sits directly under the national system masthead.
+   It scrolls with the page until reaching the viewport top, then remains pinned.
+   Active and inactive destinations use deliberately different, high-contrast colors. */
+body[data-pgm-theme] header {
+  position:relative!important;
+  top:auto!important;
+}
+body[data-pgm-theme] #mainTabs.tabs {
+  display:flex!important;
+  position:sticky!important;
+  top:0!important;
+  z-index:80!important;
+  isolation:isolate;
+  box-sizing:border-box!important;
+  width:100%!important;
+  max-width:100%!important;
+  flex-wrap:nowrap!important;
+  overflow-x:auto!important;
+  overflow-y:hidden!important;
+  margin:0!important;
+  padding:8px clamp(10px,2vw,28px)!important;
+  gap:7px!important;
+  border:0!important;
+  border-top:1px solid #527187!important;
+  border-bottom:1px solid #527187!important;
+  border-radius:0!important;
+  background:#102331!important;
+  box-shadow:0 7px 20px rgba(0,0,0,.3)!important;
+  -webkit-backdrop-filter:blur(14px);
+  backdrop-filter:blur(14px);
+  scroll-margin-top:0!important;
+  scrollbar-width:thin;
+  scrollbar-color:#6d91a8 #102331;
+}
+body[data-pgm-theme] #mainTabs .tab {
+  flex:0 0 auto!important;
+  min-height:44px!important;
+  padding:9px 15px!important;
+  border:1px solid #527087!important;
+  border-radius:8px!important;
+  background:#213b50!important;
+  background-image:none!important;
+  color:#f0f6fa!important;
+  font-weight:800!important;
+  letter-spacing:.015em;
+  text-shadow:none!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.07)!important;
+  transition:background-color .15s ease,border-color .15s ease,transform .15s ease!important;
+}
+body[data-pgm-theme] #mainTabs .tab:not(.active):hover {
+  background:#2d5068!important;
+  border-color:#83a6bc!important;
+  color:#fff!important;
+}
+body[data-pgm-theme] #mainTabs .tab.active,
+body[data-pgm-theme] #mainTabs .tab[aria-selected="true"] {
+  background:#176e4b!important;
+  background-image:linear-gradient(180deg,#238d61 0%,#125b40 100%)!important;
+  border-color:#8be5b6!important;
+  color:#fff!important;
+  box-shadow:0 0 0 1px rgba(111,235,174,.24),0 4px 12px rgba(13,87,57,.34),inset 0 1px 0 rgba(255,255,255,.2)!important;
+}
+body[data-pgm-theme] #mainTabs .tab:focus-visible {
+  outline:3px solid #f6d66b!important;
+  outline-offset:2px!important;
+}
+@media(max-width:700px) {
+  body[data-pgm-theme] header {position:relative!important;top:auto!important}
+  body[data-pgm-theme] #mainTabs.tabs {
+    width:100%!important;
+    max-width:100%!important;
+    margin:0!important;
+    padding:6px 8px!important;
+    gap:5px!important;
+    overflow-x:auto!important;
+    overflow-y:hidden!important;
+    -webkit-overflow-scrolling:touch;
+    overscroll-behavior-x:contain;
+  }
+  body[data-pgm-theme] #mainTabs .tab {
+    min-height:42px!important;
+    padding:8px 11px!important;
+    font-size:12px!important;
+  }
+}
+/* TEPCON stays above the dashboard on the overview page only. */
+body[data-pgm-theme] .tepcon-card {z-index:12000!important}
+body[data-pgm-theme] .tepcon-ai-panel {z-index:12001!important}
+body[data-pgm-theme] .tepcon-card.is-tab-hidden {
+  display:none!important;
+  visibility:hidden!important;
+  pointer-events:none!important;
+}
