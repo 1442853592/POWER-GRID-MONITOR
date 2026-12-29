@@ -244,7 +244,7 @@ def main() -> int:
             and "20261229-priority-nav-v1" in dashboard_html
             and "saved=defaultOrder.slice()" in dashboard_html,
             "existing saved tab orders must migrate once to the new priority order")
-    require("const MAIN_TAB_DEFAULT_ORDER=['overview','wide-reserve','solar-sources','imbalance','weather','demand-forecast','area','renewable','alerts','advanced-monitor'];" in advanced_js,
+    require("const MAIN_TAB_DEFAULT_ORDER=['overview','wide-reserve','solar-sources','imbalance','weather','demand-forecast','area','renewable','alerts','advanced-monitor'];" in (ROOT / "advanced-monitor.js").read_text(encoding="utf-8"),
             "the site settings editor must use the same default tab order")
     require("body[data-pgm-theme] header" in device_css
             and "position:relative!important" in device_css
