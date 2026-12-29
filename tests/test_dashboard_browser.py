@@ -62,6 +62,64 @@ class DashboardBrowserSmoke(unittest.TestCase):
             self.assertEqual(panel.get_attribute("role"), "tabpanel")
             self.assertEqual(panel.get_attribute("aria-hidden"), "false")
 
+    def test_main_navigation_migrates_to_priority_order_and_stays_pinned_on_desktop(self) -> None:
+        old_order = [
+            "overview", "demand-forecast", "wide-reserve", "imbalance", "area",
+            "renewable", "solar-sources", "alerts", "weather", "advanced-monitor",
+        ]
+        self.page.evaluate(
+            """order => {
+                localStorage.setItem("pgm_tab_order_v1", JSON.stringify(order));
+                localStorage.setItem("pgm_advanced_settings_v1", JSON.stringify({mainTabOrder: order}));
+            }""",
+            old_order,
+        )
+        self.page.reload(wait_until="domcontentloaded")
+        self.page.wait_for_selector("#mainTabs .tab-item", timeout=30000)
+        expected = [
+            "overview", "wide-reserve", "solar-sources", "imbalance", "weather",
+            "demand-forecast", "area", "renewable", "alerts", "advanced-monitor",
+        ]
+        actual = self.page.locator("#mainTabs > .tab-item").evaluate_all(
+            "nodes => nodes.map(node => node.dataset.view)"
+        )
+        self.assertEqual(actual, expected, "old saved tab orders must migrate to the requested priority order")
+        revision = self.page.evaluate("localStorage.getItem('pgm_tab_order_revision_v1')")
+        self.assertEqual(revision, "20261229-priority-nav-v1")
+
+        self.page.evaluate("window.scrollTo(0, 900)")
+        self.page.wait_for_timeout(150)
+        nav_top = self.page.locator("#mainTabs").evaluate("node => node.getBoundingClientRect().top")
+        self.assertGreater(self.page.evaluate("window.scrollY"), 0)
+        self.assertLessEqual(nav_top, 1.5, "desktop primary tabs should remain at the top edge while scrolling")
+        header_bottom = self.page.locator("header").evaluate("node => node.getBoundingClientRect().bottom")
+        self.assertLess(header_bottom, 1, "the masthead should scroll away so the tabs can occupy the top edge")
+
+    def test_main_navigation_stays_pinned_on_iphone_viewport(self) -> None:
+        context = self.browser.new_context(
+            viewport={"width": 390, "height": 844},
+            device_scale_factor=3,
+            is_mobile=True,
+            has_touch=True,
+        )
+        page = context.new_page()
+        try:
+            response = page.goto(BASE_URL, wait_until="domcontentloaded", timeout=60000)
+            self.assertIsNotNone(response, "mobile dashboard navigation did not return a response")
+            self.assertEqual(response.status, 200, "mobile dashboard did not return HTTP 200")
+            page.wait_for_selector("#mainTabs .tab-item", timeout=30000)
+            page.evaluate("window.scrollTo(0, 900)")
+            page.wait_for_timeout(150)
+            nav_top = page.locator("#mainTabs").evaluate("node => node.getBoundingClientRect().top")
+            self.assertGreater(page.evaluate("window.scrollY"), 0)
+            self.assertLessEqual(nav_top, 1.5, "iPhone primary tabs should remain at the top edge while scrolling")
+            self.assertEqual(
+                page.locator("#mainTabs .tab[data-view]").evaluate_all("nodes => nodes.length"),
+                10,
+            )
+        finally:
+            context.close()
+
     def test_dataset_generation_time_is_distinct_from_latest_actual_time(self) -> None:
         self.page.wait_for_function(
             "() => document.querySelector('#kUpdatedFoot')?.textContent.includes('エリア別最新実績')",
