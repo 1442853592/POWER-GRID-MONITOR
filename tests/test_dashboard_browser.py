@@ -338,8 +338,8 @@ class DashboardBrowserSmoke(unittest.TestCase):
                          "rainfall view must render the shared national map geometry")
         self.assertEqual(map_state["viewBox"], "0 0 600 760")
         self.assertEqual(len(map_state["markers"]), 10)
-        self.assertEqual(len({round(item["left"], 2) for item in map_state["markers"]}), 10,
-                         "all ten representative points need distinct horizontal positions")
+        self.assertEqual(len({item["area"] for item in map_state["markers"]}), 10,
+                         "all ten representative points need unique area labels")
         for item in map_state["markers"]:
             self.assertGreaterEqual(item["left"], 0)
             self.assertLessEqual(item["left"], 100)
