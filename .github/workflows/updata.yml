@@ -22,7 +22,7 @@ on:
       - "build_runtime_data.py"
       - "index.html"
       - "site-clarity.css"
-      - "site-polish.css"
+      - "responsive-system.css"
       - "site-quality-monitor.js"
       - "site-readability.js"
       - "site-readability.css"
@@ -45,8 +45,7 @@ on:
       - "demand-forecast.css"
       - "weather-center.js"
       - "weather-center.css"
-      - "desktop-optimization.css"
-      - "responsive-layout.css"
+      - "responsive-system.css"
       - "self-recovery.js"
       - "manifest.webmanifest"
       - "service-worker.js"
@@ -328,10 +327,10 @@ jobs:
               raise SystemExit("OCCTO 02需要照合レポートがPWAのデータキャッシュ対象にありません")
           if "FORECAST_COMPARISON_DATA" not in Path("service-worker.js").read_text(encoding="utf-8"):
               raise SystemExit("予測・実績比較の履歴JSONがPWAのデータキャッシュ対象にありません")
-          if "desktop-optimization.css" not in html or "responsive-layout.css" not in html or "self-recovery.js" not in html:
-              raise SystemExit("PC用表示CSS／自動復旧スクリプトの読み込みがありません")
-          if not Path("desktop-optimization.css").is_file() or not Path("responsive-layout.css").is_file() or not Path("self-recovery.js").is_file():
-              raise SystemExit("PC用表示CSS／自動復旧スクリプトがありません")
+          if "responsive-system.css" not in html or "self-recovery.js" not in html:
+              raise SystemExit("統合レスポンシブCSS／自動復旧スクリプトの読み込みがありません")
+          if not Path("responsive-system.css").is_file() or not Path("self-recovery.js").is_file():
+              raise SystemExit("統合レスポンシブCSS／自動復旧スクリプトがありません")
           if "mobile-compat.css" in html or "mobile-optimized.css" in html:
               raise SystemExit("削除対象のモバイル専用CSS参照がHTMLに残っています")
           if Path("mobile-compat.css").exists() or Path("mobile-optimized.css").exists():
@@ -424,21 +423,31 @@ jobs:
               if name not in sw:
                   raise SystemExit(f"Service Worker に {name} がありません")
           html = Path("index.html").read_text(encoding="utf-8")
-          polish_path = Path("site-polish.css")
-          if not polish_path.is_file():
-              raise SystemExit("site-polish.css がありません")
-          polish = polish_path.read_text(encoding="utf-8")
+          responsive_path = Path("responsive-system.css")
+          if not responsive_path.is_file():
+              raise SystemExit("responsive-system.css がありません")
+          responsive = responsive_path.read_text(encoding="utf-8")
           for required in ("--pgm-polish-ready:1", "body[data-pgm-theme] #mainTabs.tabs", "@media(max-width:700px)", "prefers-reduced-motion"):
-              if required not in polish:
-                  raise SystemExit(f"サイト全体の仕上げCSSに必要なルールがありません: {required}")
-          page_polish = re.search(r'site-polish\.css\?v=([A-Za-z0-9._-]+)', html)
-          sw_polish = re.search(r'site-polish\.css\?v=([A-Za-z0-9._-]+)', sw)
-          if not page_polish or not sw_polish or page_polish.group(1) != sw_polish.group(1):
-              raise SystemExit("仕上げCSSがHTML／Service Workerの双方で同じ版になっていません")
-          if html.index("site-polish.css") < html.index("site-control-bars.css"):
-              raise SystemExit("仕上げCSSが最終スタイルレイヤーとして読み込まれていません")
-          if 'site-control-bars.css?v=20261225-area-single-select1' not in sw:
-              raise SystemExit("Service WorkerのコントロールバーCSS参照がHTMLと一致しません")
+              if required not in responsive:
+                  raise SystemExit(f"統合レスポンシブCSSに必要なルールがありません: {required}")
+          ordered_sections = (
+              "01 / PC BASELINE",
+              "02 / RESPONSIVE BREAKPOINTS",
+              "03 / MOBILE EXPERIENCE",
+              "04 / FINAL DEVICE SAFEGUARDS",
+              "05 / CONTROL BARS + AREA TABLES",
+              "06 / FINAL GLOBAL POLISH",
+          )
+          section_positions = [responsive.find(section) for section in ordered_sections]
+          if any(position < 0 for position in section_positions) or section_positions != sorted(section_positions):
+              raise SystemExit("統合レスポンシブCSSのセクション順序が不正です")
+          page_responsive = re.search(r'responsive-system\.css\?v=([A-Za-z0-9._-]+)', html)
+          sw_responsive = re.search(r'responsive-system\.css\?v=([A-Za-z0-9._-]+)', sw)
+          if not page_responsive or not sw_responsive or page_responsive.group(1) != sw_responsive.group(1):
+              raise SystemExit("統合レスポンシブCSSがHTML／Service Workerの双方で同じ版になっていません")
+          retired_stylesheets = ("desktop-optimization.css", "responsive-layout.css", "mobile-experience.css", "device-finish.css", "site-control-bars.css", "site-polish.css")
+          if any(name in html or name in sw for name in retired_stylesheets):
+              raise SystemExit("旧レスポンシブCSSの参照がHTML／Service Workerに残っています")
           for name in ("balanceRangeSelect", "balanceDemandToggle", "balanceSupplyToggle", "balanceChartTooltip", "overviewFreshness", "installAppBtn", "connectivityPill", "weatherArea", "weatherAskAI"):
               if f'id="{name}"' not in html:
                   raise SystemExit(f"画面要素 {name} がありません")
