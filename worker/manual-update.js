@@ -383,6 +383,168 @@ async function handleAdminStatus(request, env, cors) {
     latestRuns: latestRuns
   }, 200, cors);
 }
+
+async function handlePublicWatchdog(request, env, cors) {
+  const maxBodyBytes = 2048;
+  const declaredLength = Number(request.headers.get('Content-Length') || 0);
+  if (declaredLength > maxBodyBytes) return json({ message: 'Request too large.' }, 413, cors);
+  if (!env.GITHUB_TOKEN || !env.UPDATE_RATE_LIMIT_KV) {
+    return json({ message: '自動復旧に必要なGitHub TokenまたはKV Bindingが未設定です。' }, 503, cors);
+  }
+
+  let body;
+  try {
+    const rawBody = await request.text();
+    if (new TextEncoder().encode(rawBody).length > maxBodyBytes) {
+      return json({ message: 'Request too large.' }, 413, cors);
+    }
+    body = JSON.parse(rawBody);
+  } catch (_) {
+    return json({ message: 'Invalid JSON.' }, 400, cors);
+  }
+  if (!body || body.action !== 'watchdog') {
+    return json({ message: 'Unsupported watchdog action.' }, 400, cors);
+  }
+
+  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  const ipKey = 'auto-watchdog-ip:' + ip;
+  const ipRequests = Number(await env.UPDATE_RATE_LIMIT_KV.get(ipKey) || 0);
+  if (ipRequests >= 12) {
+    return json({ accepted: false, state: 'rate_limited', message: '自動復旧の確認回数が上限に達しました。' }, 429, cors);
+  }
+  await env.UPDATE_RATE_LIMIT_KV.put(ipKey, String(ipRequests + 1), { expirationTtl: 300 });
+
+  const owner = String(env.GITHUB_OWNER || '1442853592');
+  const targetRepo = String(env.GITHUB_REPO || 'POWER-GRID-MONITOR');
+  const workflow = String(env.GITHUB_WORKFLOW || 'updata.yml');
+  if (!/^[A-Za-z0-9_.-]+$/.test(owner) || !/^[A-Za-z0-9_.-]+$/.test(targetRepo) || !/^[A-Za-z0-9_.-]+$/.test(workflow)) {
+    return json({ message: '管理者側のリポジトリ設定が不正です。' }, 503, cors);
+  }
+
+  const apiBase = 'https://api.github.com/repos/' + owner + '/' + targetRepo;
+  const headers = {
+    'Authorization': 'Bearer ' + env.GITHUB_TOKEN,
+    'Accept': 'application/vnd.github+json',
+    'X-GitHub-Api-Version': '2022-11-28',
+    'User-Agent': 'EIT-Power-Grid-Monitor-Five-Minute-Watchdog'
+  };
+  let runs;
+  try {
+    const response = await fetch(
+      apiBase + '/actions/workflows/' + workflow + '/runs?branch=main&per_page=50',
+      { method: 'GET', headers, cf: { cacheTtl: 0, cacheEverything: false } }
+    );
+    if (!response.ok) {
+      return json({ accepted: false, state: 'github_api_error', message: 'GitHub Actionsの実行履歴を確認できませんでした。' }, 502, cors);
+    }
+    const payload = await response.json();
+    runs = Array.isArray(payload.workflow_runs) ? payload.workflow_runs : [];
+  } catch (_) {
+    return json({ accepted: false, state: 'github_api_error', message: 'GitHub Actionsの実行履歴取得に失敗しました。' }, 502, cors);
+  }
+
+  const now = Date.now();
+  const ageSeconds = (value) => {
+    const stamp = Date.parse(String(value || ''));
+    return Number.isFinite(stamp) ? Math.max(0, (now - stamp) / 1000) : Number.MAX_SAFE_INTEGER;
+  };
+  const newestByCreated = (items) => items.reduce((best, item) => {
+    if (!best || String(item.created_at || '') > String(best.created_at || '')) return item;
+    return best;
+  }, null);
+
+  const activeRuns = runs.filter(run => run.status === 'queued' || run.status === 'in_progress');
+  const newestActive = newestByCreated(activeRuns);
+  if (newestActive && (
+    newestActive.status === 'queued' ||
+    ageSeconds(newestActive.created_at) < 840
+  )) {
+    const candidateUrl = String(newestActive.html_url || '');
+    const safeRunUrl = candidateUrl.startsWith('https://github.com/' + owner + '/' + targetRepo + '/actions/runs/') ? candidateUrl : '';
+    return json({
+      accepted: true,
+      state: newestActive.status === 'queued' ? 'queued' : 'running',
+      checkedAt: new Date(now).toISOString(),
+      runUrl: safeRunUrl
+    }, 202, cors);
+  }
+
+  const latestRun = newestByCreated(runs);
+  const latestSuccess = runs
+    .filter(run => run.status === 'completed' && run.conclusion === 'success')
+    .reduce((best, run) => {
+      const stamp = String(run.updated_at || run.completed_at || run.created_at || '');
+      const bestStamp = best ? String(best.updated_at || best.completed_at || best.created_at || '') : '';
+      return !best || stamp > bestStamp ? run : best;
+    }, null);
+  const latestFailed = Boolean(
+    latestRun &&
+    latestRun.status === 'completed' &&
+    !['success', 'neutral', 'skipped'].includes(latestRun.conclusion)
+  );
+  const successStamp = latestSuccess && (
+    latestSuccess.updated_at || latestSuccess.completed_at || latestSuccess.created_at
+  );
+  const successAge = ageSeconds(successStamp);
+
+  const rescueRecentlyStarted = runs.some(run =>
+    run.event === 'workflow_dispatch' &&
+    run.display_title === 'Watchdog recovery' &&
+    ageSeconds(run.created_at) < 600
+  );
+  const globalLockKey = 'auto-watchdog:global-dispatch';
+  const lockUntil = Number(await env.UPDATE_RATE_LIMIT_KV.get(globalLockKey) || 0);
+  if (lockUntil > now) {
+    return json({
+      accepted: true,
+      state: 'cooldown',
+      retryAfterSeconds: Math.ceil((lockUntil - now) / 1000),
+      checkedAt: new Date(now).toISOString()
+    }, 202, cors);
+  }
+  if (rescueRecentlyStarted) {
+    return json({ accepted: true, state: 'recovery_pending', checkedAt: new Date(now).toISOString() }, 202, cors);
+  }
+  if (latestSuccess && successAge < 300 && !latestFailed) {
+    return json({
+      accepted: true,
+      state: 'healthy',
+      lastSuccessfulAt: successStamp,
+      lastSuccessfulAgeSeconds: Math.round(successAge),
+      checkedAt: new Date(now).toISOString()
+    }, 202, cors);
+  }
+
+  // Reserve a site-wide cooldown before dispatching. The recent-run check above
+  // is a second guard in case multiple Workers observe KV propagation delay.
+  await env.UPDATE_RATE_LIMIT_KV.put(globalLockKey, String(now + 600000), { expirationTtl: 600 });
+  try {
+    const dispatch = await fetch(
+      apiBase + '/actions/workflows/' + workflow + '/dispatches',
+      {
+        method: 'POST',
+        headers: { ...headers, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ref: 'main', inputs: { recovery: 'true' } })
+      }
+    );
+    if (dispatch.status !== 204 && dispatch.status !== 200) {
+      await env.UPDATE_RATE_LIMIT_KV.delete(globalLockKey);
+      return json({ accepted: false, state: 'dispatch_failed', message: 'GitHub Actionsが自動復旧要求を受け付けませんでした。' }, 502, cors);
+    }
+  } catch (_) {
+    await env.UPDATE_RATE_LIMIT_KV.delete(globalLockKey);
+    return json({ accepted: false, state: 'dispatch_failed', message: 'GitHub Actionsへの接続に失敗しました。' }, 502, cors);
+  }
+
+  return json({
+    accepted: true,
+    state: 'dispatched',
+    staleForSeconds: Number.isFinite(successAge) ? Math.round(successAge) : null,
+    lastSuccessfulAt: successStamp || null,
+    checkedAt: new Date(now).toISOString()
+  }, 202, cors);
+}
+
 async function isTepconChatRateLimited(request, env) {
   const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
   const key = 'tepcon-ai:' + ip;
@@ -506,7 +668,7 @@ export default {
     const requestUrl = new URL(request.url);
     const pathname = requestUrl.pathname;
     if (origin !== allowedOrigin) return json({ message: 'Origin not allowed.' }, 403);
-    if (pathname !== '/' && pathname !== '/manual-update' && pathname !== '/tepcon-chat' && pathname !== '/admin-status') {
+    if (pathname !== '/' && pathname !== '/manual-update' && pathname !== '/tepcon-chat' && pathname !== '/admin-status' && pathname !== '/watchdog') {
       return json({ message: 'Not found.' }, 404, cors);
     }
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
@@ -515,6 +677,7 @@ export default {
     if (contentType !== 'application/json') return json({ message: 'JSON required.' }, 415, cors);
     if (pathname === '/tepcon-chat') return handleTepconChat(request, env, cors);
     if (pathname === '/admin-status') return handleAdminStatus(request, env, cors);
+    if (pathname === '/watchdog') return handlePublicWatchdog(request, env, cors);
     const declaredLength = Number(request.headers.get('Content-Length') || 0);
     if (declaredLength > MAX_BODY_BYTES) return json({ message: 'Request too large.' }, 413, cors);
     if (!env.UPDATE_PASSWORD_PBKDF2 || !env.GITHUB_TOKEN || !env.UPDATE_RATE_LIMIT_KV) {
