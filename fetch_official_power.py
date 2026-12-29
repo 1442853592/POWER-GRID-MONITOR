@@ -50,8 +50,8 @@ OFFICIAL_SOURCES: dict[str, dict[str, Any]] = {
     },
     "東京": {
         "name": "東京電力・エリア需給実績",
-        "page": "https://www4.tepco.co.jp/forecast/html/area_jukyu-j.html",
-        "csv": "https://www4.tepco.co.jp/forecast/html/images/eria_jukyu_{month}_03.csv",
+        "page": "https://www.tepco.co.jp/forecast/html/area_jukyu-j.html",
+        "csv": "https://www.tepco.co.jp/forecast/html/images/eria_jukyu_{month}_03.csv",
         "interval": 30, "unit": "MW",
     },
     "中部": {
@@ -938,6 +938,10 @@ def self_test() -> None:
     assert finite("inf", 1.0) == 1.0
     assert finite("invalid", 1.0) == 1.0
     now = datetime(2026, 12, 24, 12, 5)
+    assert OFFICIAL_SOURCES["東京"]["page"] == "https://www.tepco.co.jp/forecast/html/area_jukyu-j.html"
+    assert OFFICIAL_SOURCES["東京"]["csv"].startswith(
+        "https://www.tepco.co.jp/forecast/html/images/eria_jukyu_"
+    )
     chubu = """2026/12/24 12:07 UPDATE
 DATE,TIME,当日実績(万kW),予測値(万kW),使用率(%),供給力(万kW)
 2026/12/24,12:00,1500,1510,75,2000
