@@ -154,6 +154,15 @@ jobs:
               raise SystemExit("Cloudflare Workerの安全な自動復旧エンドポイントがありません")
           if "gatewayUrl+'/watchdog'" not in html or "action:'watchdog'" not in html:
               raise SystemExit("サイト側の5分停止検知からWorkerへの再実行要求がありません")
+          priority_order = [
+              workflow_text.index('      - name: Fetch and validate data.json'),
+              workflow_text.index('      - name: Fetch and validate OCCTO reserve-rate CSV'),
+              workflow_text.index('      - name: Fetch official imbalance prices and basis data'),
+              workflow_text.index('      - name: Publish priority feeds early (power, wide-area reserve and imbalance)'),
+              workflow_text.index('      - name: Fetch and validate nine-area generation mix'),
+          ]
+          if priority_order != sorted(priority_order):
+              raise SystemExit("広域予備率・インバランス料金が他データより先に取得・公開されていません")
           updater_workflow = Path(".github/workflows/updata.yml").read_text(encoding="utf-8")
           if re.search(r"^\s*python\s+backfill_official_demand_history\.py\s+--rebuild-model-history-only(?:\s|$)", updater_workflow, flags=re.MULTILINE):
               raise SystemExit("公式時間値アーカイブはバックフィル専用です。5分更新側から書き込まないでください")
@@ -649,6 +658,332 @@ jobs:
           PY
           fi
 
+      - name: Fetch and validate OCCTO reserve-rate CSV
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          previous_reserve="$RUNNER_TEMP/previous-occto-reserve.json"
+          if [[ -f occto_reserve.json ]]; then
+            cp occto_reserve.json "$previous_reserve"
+          else
+            rm -f "$previous_reserve"
+          fi
+
+          success=0
+          for attempt in 1 2 3; do
+            echo "OCCTO広域予備率取得（試行 $attempt/3）"
+            rm -f occto_reserve.json
+            if python fetch_occto_reserve.py; then
+              success=1
+              break
+            fi
+            if [[ "$attempt" -lt 3 ]]; then
+              sleep $((attempt * 20))
+            fi
+          done
+
+          if [[ "$success" -ne 1 ]]; then
+            echo "::error::OCCTO広域予備率の取得に3回失敗しました。既存のデータは変更しません。"
+            exit 1
+          fi
+
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          path = Path("occto_reserve.json")
+          payload = json.loads(path.read_text(encoding="utf-8"))
+          required_columns = {
+              "対象年月日", "時刻", "ブロックNo", "エリア名",
+              "広域ブロック需要(MW)", "広域ブロック供給力(MW)",
+              "広域ブロック予備力(MW)", "広域予備率(%)",
+              "広域使用率(%)", "エリア需要(MW)", "エリア供給力(MW)",
+              "エリア予備力(MW)",
+          }
+          if payload.get("dataType") != "02":
+              raise SystemExit("OCCTOデータ種別が翌日・当日(02)ではありません")
+          if not payload.get("sourcePageUrl", "").startswith("https://web-kohyo.occto.or.jp/"):
+              raise SystemExit("OCCTO公式ページのURLが不正です")
+          if required_columns - set(payload.get("csvColumns", [])):
+              raise SystemExit("OCCTO CSVの必要な列が不足しています")
+          if not payload.get("blocks"):
+              raise SystemExit("広域予備率ブロック情報がありません")
+          if len(payload.get("areas", [])) != 9:
+              raise SystemExit(f"OCCTOエリアが9件ではありません: {len(payload.get('areas', []))}")
+          if any("沖縄" in block.get("areas", []) for block in payload["blocks"]):
+              raise SystemExit("沖縄が除外されていません")
+          if any(row.get("area") == "沖縄" for row in payload.get("records", [])):
+              raise SystemExit("raw recordsに沖縄が残っています")
+          if not any(block.get("reserveRate") is not None for block in payload["blocks"]):
+              raise SystemExit("有効な広域予備率がありません")
+
+          # The dashboard's daily area table must contain 9 areas x 48 half-hour slots.
+          expected_areas = {"北海道", "東北", "東京", "中部", "北陸", "関西", "中国", "四国", "九州"}
+          # OCCTO's daily series starts at 00:30 and ends at 24:00.
+          expected_times = {
+              f"{hour:02d}:{minute:02d}"
+              for hour in range(24) for minute in (30, 0)
+          }
+          expected_times.add("24:00")
+          expected_times.discard("00:00")
+          records = payload.get("records", [])
+          # 当日・翌日を同時に保持するため、時刻だけでなく対象日も含めて検証する。
+          # 翌日データはOCCTO未公表の場合があるので、存在する日だけ完全性を確認する。
+          from collections import defaultdict
+          records_by_day_time = defaultdict(list)
+          for row in records:
+              target_date = row.get("targetDate")
+              time = row.get("time")
+              if not isinstance(target_date, str) or not target_date:
+                  raise SystemExit("OCCTOレコードに targetDate がありません")
+              records_by_day_time[(target_date, time)].append(row)
+
+          today = payload.get("selectedAt", "").split(" ")[0]
+          date_from = payload.get("queryDateFrom", "").replace("/", "-")
+          date_to = payload.get("queryDateTo", "").replace("/", "-")
+          if not today or not date_from or not date_to:
+              raise SystemExit("OCCTOの対象日・取得期間情報がありません")
+          from datetime import date, timedelta
+          expected_from = date.fromisoformat(today)
+          expected_to = expected_from + timedelta(days=1)
+          if date_from != expected_from.isoformat() or date_to != expected_to.isoformat():
+              raise SystemExit(
+                  f"当日・翌日(02)の取得期間が不正です: {date_from}〜{date_to} / "
+                  f"期待={expected_from.isoformat()}〜{expected_to.isoformat()}"
+              )
+          if (date_to_obj := __import__("datetime").date.fromisoformat(date_to)) < __import__("datetime").date.fromisoformat(date_from):
+              raise SystemExit("OCCTOの取得期間が逆転しています")
+          if (date_to_obj - __import__("datetime").date.fromisoformat(date_from)).days > 30:
+              raise SystemExit("OCCTOの取得期間が31日を超えています")
+          available_days = sorted({day for day, _ in records_by_day_time})
+          if today not in available_days:
+              raise SystemExit(f"当日 {today} のOCCTOデータがありません")
+          for day in available_days:
+              if not (date_from <= day <= date_to):
+                  raise SystemExit(f"取得期間外の対象日です: {day}")
+              day_times = {time for (record_day, time) in records_by_day_time if record_day == day}
+              if day_times != expected_times:
+                  missing = sorted(expected_times - day_times)
+                  extra = sorted(day_times - expected_times)
+                  raise SystemExit(f"{day}: OCCTOの48コマが揃っていません。欠落={missing} 余分={extra}")
+              for time in expected_times:
+                  rows = records_by_day_time[(day, time)]
+                  actual = {row.get("area") for row in rows}
+                  if actual != expected_areas or len(rows) != 9:
+                      raise SystemExit(f"{day} {time}: 9エリアのデータが揃っていません: {sorted(actual)}")
+                  for row in rows:
+                      if row.get("area_demand_mw") is None or row.get("area_reserve_mw") is None:
+                          raise SystemExit(f"{day} {time}/{row.get('area')}: エリア需要または予備力が欠損しています")
+
+
+          print(
+              f"OCCTO検証OK: {len(payload['blocks'])}ブロック / "
+              f"{len(payload['areas'])}エリア / {len(expected_times)}コマ / {payload['selectedAt']}"
+          )
+          print(f"CSV: {payload['downloadedFileName']}")
+          print("列: " + " | ".join(payload["csvColumns"]))
+          PY
+
+          if [[ -f "$previous_reserve" ]]; then
+            PREVIOUS_RESERVE="$previous_reserve" python - <<'PY'
+          import json
+          import os
+          import shutil
+          from pathlib import Path
+
+          old_path = Path(os.environ["PREVIOUS_RESERVE"])
+          new_path = Path("occto_reserve.json")
+          old = json.loads(old_path.read_text(encoding="utf-8"))
+          new = json.loads(new_path.read_text(encoding="utf-8"))
+          if (
+              old.get("records") == new.get("records")
+              and old.get("sourceDataUpdated") == new.get("sourceDataUpdated")
+              and old.get("selectedAt") == new.get("selectedAt")
+          ):
+              shutil.copy2(old_path, new_path)
+              print("OCCTOの公表データに変更がないため、既存ファイルを維持します。")
+          else:
+              print("OCCTOの公表データが更新されています。")
+          PY
+          fi
+
+      - name: Validate OCCTO daily history archive
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          current = json.loads(Path("occto_reserve.json").read_text(encoding="utf-8"))
+          day = str(current.get("selectedAt", "")).split(" ")[0]
+          archive_path = Path("occto_reserve_history") / f"{day}.json"
+          index_path = Path("occto_reserve_history/index.json")
+          if not archive_path.is_file() or not index_path.is_file():
+              raise SystemExit(f"{day}: 日別OCCTOアーカイブまたはindexがありません")
+          archive = json.loads(archive_path.read_text(encoding="utf-8"))
+          index = json.loads(index_path.read_text(encoding="utf-8"))
+          source = archive.get("sources", {}).get("02", {})
+          rows = source.get("records", [])
+          if archive.get("date") != day or source.get("dataType") != "02":
+              raise SystemExit(f"{day}: 日別アーカイブの日付または種別が不正です")
+          if day not in index.get("dates", []):
+              raise SystemExit(f"{day}: 日別アーカイブindexに対象日がありません")
+
+          expected_areas = {"北海道", "東北", "東京", "中部", "北陸", "関西", "中国", "四国", "九州"}
+          expected_times = {
+              f"{hour:02d}:{minute:02d}"
+              for hour in range(24) for minute in (0, 30)
+          }
+          expected_times.discard("00:00")
+          expected_times.add("24:00")
+          by_time = {}
+          for row in rows:
+              if row.get("targetDate") != day:
+                  raise SystemExit("日別アーカイブに別の日付のレコードが混在しています")
+              by_time.setdefault(row.get("time"), set()).add(row.get("area"))
+          if set(by_time) != expected_times:
+              raise SystemExit(f"{day}: 48コマが揃っていません")
+          for slot, areas in by_time.items():
+              if not expected_areas.issubset(areas) or not areas.issubset(expected_areas | {"沖縄"}):
+                  raise SystemExit(f"{day} {slot}: エリア構成が不正です: {sorted(areas)}")
+          print(f"OCCTO日別アーカイブ検証OK: {day} / {len(by_time)}コマ / 最大10エリア / 累積{index.get('dateCount', 0)}日")
+          PY
+
+      - name: Fetch official imbalance prices and basis data
+        run: python fetch_imbalance.py
+
+      - name: Validate official imbalance dataset
+        run: |
+          python - <<'PY'
+          import json
+          import math
+          from collections import defaultdict
+          from pathlib import Path
+
+          index_path = Path("imbalance_index.json")
+          if not index_path.is_file():
+              raise SystemExit("imbalance_index.json が生成されていません")
+          index = json.loads(index_path.read_text(encoding="utf-8"))
+          expected = {"北海道", "東北", "東京", "中部", "北陸", "関西", "中国", "四国", "九州"}
+          if set(index.get("areas", [])) != expected:
+              raise SystemExit("対象エリアが9エリアと一致しません")
+          months = index.get("months")
+          if not isinstance(months, dict) or not months:
+              raise SystemExit("収録月がありません")
+          total = 0
+          for ym, meta in months.items():
+              if len(ym) != 6 or not ym.isdigit():
+                  raise SystemExit(f"年月キーが不正です: {ym}")
+              month_path = Path("imbalance_data") / f"{ym}.json"
+              if not month_path.is_file():
+                  raise SystemExit(f"{ym}: 月別JSONがありません")
+              month = json.loads(month_path.read_text(encoding="utf-8"))
+              records = month.get("records")
+              if not isinstance(records, list) or len(records) != meta.get("count"):
+                  raise SystemExit(f"{ym}: レコード数がindexと一致しません")
+              seen_slots = defaultdict(set)
+              for i, row in enumerate(records):
+                  if row.get("area") not in expected:
+                      raise SystemExit(f"{ym}/{i}: 対象外エリアです")
+                  if row.get("date", "").replace("-", "")[:6] != ym:
+                      raise SystemExit(f"{ym}/{i}: 日付と年月キーが一致しません")
+                  if isinstance(row.get("period"), bool) or not isinstance(row.get("period"), int) or not 1 <= row["period"] <= 48:
+                      raise SystemExit(f"{ym}/{i}: コマ番号が1〜48の範囲外です")
+                  slot_key = (row["date"], row["period"])
+                  if row["area"] in seen_slots[slot_key]:
+                      raise SystemExit(f"{ym}/{i}: 同じ日時・エリアの重複データです")
+                  seen_slots[slot_key].add(row["area"])
+                  for key in ("surplus", "shortage", "volume"):
+                      value = row.get(key)
+                      if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value)):
+                          raise SystemExit(f"{ym}/{i}: {key} が数値ではありません")
+              for slot_key, areas in seen_slots.items():
+                  if areas != expected:
+                      raise SystemExit(f"{ym}/{slot_key}: 9エリアのデータが揃っていません")
+              total += len(records)
+          if total == 0:
+              raise SystemExit("インバランスデータが0件です")
+          print(f"インバランス検証OK: {len(months)}か月 / {total}レコード")
+          PY
+
+      - name: Publish priority feeds early (power, wide-area reserve and imbalance)
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          # Python imports create runner-local bytecode; remove it before staging and rebasing.
+          find . -type d -name "__pycache__" -prune -exec rm -rf {} +
+          # Stage every generated artifact before rebasing; otherwise history files can remain unstaged.
+          protected_changes="$(git status --short --untracked-files=all -- official_demand_history/ demand_forecast.json weather_history.json weather_history_archive/ weather_forecast_history/ demand_forecast_history/ demand_forecast_comparison/)"
+          if [[ -n "$protected_changes" ]]; then
+            echo "::error::5分更新側が専用ワークフロー管理の履歴・予測ファイルを変更しています。"
+            printf '%s\n' "$protected_changes"
+            exit 1
+          fi
+          git add -A -- . \
+            ':(exclude)official_demand_history/**' ':(exclude)official_demand_history' \
+            ':(exclude)demand_forecast.json' ':(exclude)weather_history.json' \
+            ':(exclude)weather_history_archive/**' ':(exclude)weather_history_archive' \
+            ':(exclude)weather_forecast_history/**' ':(exclude)weather_forecast_history' \
+            ':(exclude)demand_forecast_history/**' ':(exclude)demand_forecast_history' \
+            ':(exclude)demand_forecast_comparison/**' ':(exclude)demand_forecast_comparison'
+          echo "先行公開対象の変更:"
+          git status --short
+
+          if git diff --cached --quiet; then
+            echo "需給実績・広域予備率・インバランス料金に変更がないため、先行公開をスキップします。"
+          else
+            git commit -m "chore: publish priority power reserve and imbalance data $(date '+%Y-%m-%d %H:%M JST')"
+            pushed=0
+            for attempt in 1 2 3; do
+              git fetch origin "$GITHUB_REF_NAME"
+              if git rebase "origin/$GITHUB_REF_NAME"; then
+                :
+              else
+                conflict_files="$(git diff --name-only --diff-filter=U || true)"
+                unexpected_conflicts="$(printf '%s\n' "$conflict_files" | grep -Ev '^(data\.json|occto_reserve_history/index\.json)$' || true)"
+                if [[ -n "$conflict_files" && -z "$unexpected_conflicts" ]]; then
+                  if grep -qx 'data.json' <<< "$conflict_files"; then
+                    # Rebase --ours is the newest remote branch snapshot. Prefer it when a
+                    # concurrent repair and five-minute refresh both update the same JSON.
+                    echo "data.jsonの同時更新を検出。最新mainの公式9エリアJSONを保持します。"
+                    git checkout --ours -- data.json
+                    git add data.json
+                  fi
+                  if grep -qx 'occto_reserve_history/index.json' <<< "$conflict_files"; then
+                    echo "日別JSONを正としてOCCTO履歴索引の競合を再構築します。"
+                    git checkout --ours -- occto_reserve_history/index.json
+                    python rebuild_occto_reserve_history_index.py
+                    git add occto_reserve_history/index.json
+                  fi
+                  if ! GIT_EDITOR=true git rebase --continue; then
+                    git rebase --abort || true
+                    echo "競合解決後のrebaseに失敗しました。"
+                    sleep $((attempt * 5))
+                    continue
+                  fi
+                else
+                  echo "未対応のファイル競合があるため、この試行を中止します: $conflict_files"
+                  git rebase --abort || true
+                  sleep $((attempt * 5))
+                  continue
+                fi
+                fi
+              if git push origin "HEAD:$GITHUB_REF_NAME"; then
+                pushed=1
+                break
+              fi
+              echo "先行公開のPush競合。再試行 $attempt/3"
+              sleep $((attempt * 5))
+            done
+
+            if [[ "$pushed" -ne 1 ]]; then
+              echo "::error::需給実績・広域予備率・インバランス料金の先行公開に失敗しました。"
+              exit 1
+            fi
+          fi
+
       - name: Fetch and validate nine-area generation mix
         run: |
           python fetch_generation_mix.py
@@ -853,197 +1188,6 @@ jobs:
           print(f"公式時間値アーカイブ読込OK: {total:,} rows / {len(files)} months / read-only")
           PY
 
-      - name: Fetch and validate OCCTO reserve-rate CSV
-        shell: bash
-        run: |
-          set -Eeuo pipefail
-
-          previous_reserve="$RUNNER_TEMP/previous-occto-reserve.json"
-          if [[ -f occto_reserve.json ]]; then
-            cp occto_reserve.json "$previous_reserve"
-          else
-            rm -f "$previous_reserve"
-          fi
-
-          success=0
-          for attempt in 1 2 3; do
-            echo "OCCTO広域予備率取得（試行 $attempt/3）"
-            rm -f occto_reserve.json
-            if python fetch_occto_reserve.py; then
-              success=1
-              break
-            fi
-            if [[ "$attempt" -lt 3 ]]; then
-              sleep $((attempt * 20))
-            fi
-          done
-
-          if [[ "$success" -ne 1 ]]; then
-            echo "::error::OCCTO広域予備率の取得に3回失敗しました。既存のデータは変更しません。"
-            exit 1
-          fi
-
-          python - <<'PY'
-          import json
-          from pathlib import Path
-
-          path = Path("occto_reserve.json")
-          payload = json.loads(path.read_text(encoding="utf-8"))
-          required_columns = {
-              "対象年月日", "時刻", "ブロックNo", "エリア名",
-              "広域ブロック需要(MW)", "広域ブロック供給力(MW)",
-              "広域ブロック予備力(MW)", "広域予備率(%)",
-              "広域使用率(%)", "エリア需要(MW)", "エリア供給力(MW)",
-              "エリア予備力(MW)",
-          }
-          if payload.get("dataType") != "02":
-              raise SystemExit("OCCTOデータ種別が翌日・当日(02)ではありません")
-          if not payload.get("sourcePageUrl", "").startswith("https://web-kohyo.occto.or.jp/"):
-              raise SystemExit("OCCTO公式ページのURLが不正です")
-          if required_columns - set(payload.get("csvColumns", [])):
-              raise SystemExit("OCCTO CSVの必要な列が不足しています")
-          if not payload.get("blocks"):
-              raise SystemExit("広域予備率ブロック情報がありません")
-          if len(payload.get("areas", [])) != 9:
-              raise SystemExit(f"OCCTOエリアが9件ではありません: {len(payload.get('areas', []))}")
-          if any("沖縄" in block.get("areas", []) for block in payload["blocks"]):
-              raise SystemExit("沖縄が除外されていません")
-          if any(row.get("area") == "沖縄" for row in payload.get("records", [])):
-              raise SystemExit("raw recordsに沖縄が残っています")
-          if not any(block.get("reserveRate") is not None for block in payload["blocks"]):
-              raise SystemExit("有効な広域予備率がありません")
-
-          # The dashboard's daily area table must contain 9 areas x 48 half-hour slots.
-          expected_areas = {"北海道", "東北", "東京", "中部", "北陸", "関西", "中国", "四国", "九州"}
-          # OCCTO's daily series starts at 00:30 and ends at 24:00.
-          expected_times = {
-              f"{hour:02d}:{minute:02d}"
-              for hour in range(24) for minute in (30, 0)
-          }
-          expected_times.add("24:00")
-          expected_times.discard("00:00")
-          records = payload.get("records", [])
-          # 当日・翌日を同時に保持するため、時刻だけでなく対象日も含めて検証する。
-          # 翌日データはOCCTO未公表の場合があるので、存在する日だけ完全性を確認する。
-          from collections import defaultdict
-          records_by_day_time = defaultdict(list)
-          for row in records:
-              target_date = row.get("targetDate")
-              time = row.get("time")
-              if not isinstance(target_date, str) or not target_date:
-                  raise SystemExit("OCCTOレコードに targetDate がありません")
-              records_by_day_time[(target_date, time)].append(row)
-
-          today = payload.get("selectedAt", "").split(" ")[0]
-          date_from = payload.get("queryDateFrom", "").replace("/", "-")
-          date_to = payload.get("queryDateTo", "").replace("/", "-")
-          if not today or not date_from or not date_to:
-              raise SystemExit("OCCTOの対象日・取得期間情報がありません")
-          from datetime import date, timedelta
-          expected_from = date.fromisoformat(today)
-          expected_to = expected_from + timedelta(days=1)
-          if date_from != expected_from.isoformat() or date_to != expected_to.isoformat():
-              raise SystemExit(
-                  f"当日・翌日(02)の取得期間が不正です: {date_from}〜{date_to} / "
-                  f"期待={expected_from.isoformat()}〜{expected_to.isoformat()}"
-              )
-          if (date_to_obj := __import__("datetime").date.fromisoformat(date_to)) < __import__("datetime").date.fromisoformat(date_from):
-              raise SystemExit("OCCTOの取得期間が逆転しています")
-          if (date_to_obj - __import__("datetime").date.fromisoformat(date_from)).days > 30:
-              raise SystemExit("OCCTOの取得期間が31日を超えています")
-          available_days = sorted({day for day, _ in records_by_day_time})
-          if today not in available_days:
-              raise SystemExit(f"当日 {today} のOCCTOデータがありません")
-          for day in available_days:
-              if not (date_from <= day <= date_to):
-                  raise SystemExit(f"取得期間外の対象日です: {day}")
-              day_times = {time for (record_day, time) in records_by_day_time if record_day == day}
-              if day_times != expected_times:
-                  missing = sorted(expected_times - day_times)
-                  extra = sorted(day_times - expected_times)
-                  raise SystemExit(f"{day}: OCCTOの48コマが揃っていません。欠落={missing} 余分={extra}")
-              for time in expected_times:
-                  rows = records_by_day_time[(day, time)]
-                  actual = {row.get("area") for row in rows}
-                  if actual != expected_areas or len(rows) != 9:
-                      raise SystemExit(f"{day} {time}: 9エリアのデータが揃っていません: {sorted(actual)}")
-                  for row in rows:
-                      if row.get("area_demand_mw") is None or row.get("area_reserve_mw") is None:
-                          raise SystemExit(f"{day} {time}/{row.get('area')}: エリア需要または予備力が欠損しています")
-
-
-          print(
-              f"OCCTO検証OK: {len(payload['blocks'])}ブロック / "
-              f"{len(payload['areas'])}エリア / {len(expected_times)}コマ / {payload['selectedAt']}"
-          )
-          print(f"CSV: {payload['downloadedFileName']}")
-          print("列: " + " | ".join(payload["csvColumns"]))
-          PY
-
-          if [[ -f "$previous_reserve" ]]; then
-            PREVIOUS_RESERVE="$previous_reserve" python - <<'PY'
-          import json
-          import os
-          import shutil
-          from pathlib import Path
-
-          old_path = Path(os.environ["PREVIOUS_RESERVE"])
-          new_path = Path("occto_reserve.json")
-          old = json.loads(old_path.read_text(encoding="utf-8"))
-          new = json.loads(new_path.read_text(encoding="utf-8"))
-          if (
-              old.get("records") == new.get("records")
-              and old.get("sourceDataUpdated") == new.get("sourceDataUpdated")
-              and old.get("selectedAt") == new.get("selectedAt")
-          ):
-              shutil.copy2(old_path, new_path)
-              print("OCCTOの公表データに変更がないため、既存ファイルを維持します。")
-          else:
-              print("OCCTOの公表データが更新されています。")
-          PY
-          fi
-
-      - name: Validate OCCTO daily history archive
-        run: |
-          python - <<'PY'
-          import json
-          from pathlib import Path
-
-          current = json.loads(Path("occto_reserve.json").read_text(encoding="utf-8"))
-          day = str(current.get("selectedAt", "")).split(" ")[0]
-          archive_path = Path("occto_reserve_history") / f"{day}.json"
-          index_path = Path("occto_reserve_history/index.json")
-          if not archive_path.is_file() or not index_path.is_file():
-              raise SystemExit(f"{day}: 日別OCCTOアーカイブまたはindexがありません")
-          archive = json.loads(archive_path.read_text(encoding="utf-8"))
-          index = json.loads(index_path.read_text(encoding="utf-8"))
-          source = archive.get("sources", {}).get("02", {})
-          rows = source.get("records", [])
-          if archive.get("date") != day or source.get("dataType") != "02":
-              raise SystemExit(f"{day}: 日別アーカイブの日付または種別が不正です")
-          if day not in index.get("dates", []):
-              raise SystemExit(f"{day}: 日別アーカイブindexに対象日がありません")
-
-          expected_areas = {"北海道", "東北", "東京", "中部", "北陸", "関西", "中国", "四国", "九州"}
-          expected_times = {
-              f"{hour:02d}:{minute:02d}"
-              for hour in range(24) for minute in (0, 30)
-          }
-          expected_times.discard("00:00")
-          expected_times.add("24:00")
-          by_time = {}
-          for row in rows:
-              if row.get("targetDate") != day:
-                  raise SystemExit("日別アーカイブに別の日付のレコードが混在しています")
-              by_time.setdefault(row.get("time"), set()).add(row.get("area"))
-          if set(by_time) != expected_times:
-              raise SystemExit(f"{day}: 48コマが揃っていません")
-          for slot, areas in by_time.items():
-              if not expected_areas.issubset(areas) or not areas.issubset(expected_areas | {"沖縄"}):
-                  raise SystemExit(f"{day} {slot}: エリア構成が不正です: {sorted(areas)}")
-          print(f"OCCTO日別アーカイブ検証OK: {day} / {len(by_time)}コマ / 最大10エリア / 累積{index.get('dateCount', 0)}日")
-          PY
-
       - name: Validate OCCTO flight recorder time alignment
         run: |
           python - <<'PY'
@@ -1141,84 +1285,6 @@ jobs:
               f"実績照合 {report.get('actualCoverage', {}).get('matchedSamples')}件"
           )
           PY
-
-      - name: Publish current power and wide-area reserve data early
-        shell: bash
-        run: |
-          set -Eeuo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          # Python imports create runner-local bytecode; remove it before staging and rebasing.
-          find . -type d -name "__pycache__" -prune -exec rm -rf {} +
-          # Stage every generated artifact before rebasing; otherwise history files can remain unstaged.
-          protected_changes="$(git status --short --untracked-files=all -- official_demand_history/ demand_forecast.json weather_history.json weather_history_archive/ weather_forecast_history/ demand_forecast_history/ demand_forecast_comparison/)"
-          if [[ -n "$protected_changes" ]]; then
-            echo "::error::5分更新側が専用ワークフロー管理の履歴・予測ファイルを変更しています。"
-            printf '%s\n' "$protected_changes"
-            exit 1
-          fi
-          git add -A -- . \
-            ':(exclude)official_demand_history/**' ':(exclude)official_demand_history' \
-            ':(exclude)demand_forecast.json' ':(exclude)weather_history.json' \
-            ':(exclude)weather_history_archive/**' ':(exclude)weather_history_archive' \
-            ':(exclude)weather_forecast_history/**' ':(exclude)weather_forecast_history' \
-            ':(exclude)demand_forecast_history/**' ':(exclude)demand_forecast_history' \
-            ':(exclude)demand_forecast_comparison/**' ':(exclude)demand_forecast_comparison'
-          echo "先行公開対象の変更:"
-          git status --short
-
-          if git diff --cached --quiet; then
-            echo "需給実績・当日翌日の広域予備率に変更がないため、先行公開をスキップします。"
-          else
-            git commit -m "chore: publish current power and wide-area reserve data $(date '+%Y-%m-%d %H:%M JST')"
-            pushed=0
-            for attempt in 1 2 3; do
-              git fetch origin "$GITHUB_REF_NAME"
-              if git rebase "origin/$GITHUB_REF_NAME"; then
-                :
-              else
-                conflict_files="$(git diff --name-only --diff-filter=U || true)"
-                unexpected_conflicts="$(printf '%s\n' "$conflict_files" | grep -Ev '^(data\.json|occto_reserve_history/index\.json)$' || true)"
-                if [[ -n "$conflict_files" && -z "$unexpected_conflicts" ]]; then
-                  if grep -qx 'data.json' <<< "$conflict_files"; then
-                    # Rebase --ours is the newest remote branch snapshot. Prefer it when a
-                    # concurrent repair and five-minute refresh both update the same JSON.
-                    echo "data.jsonの同時更新を検出。最新mainの公式9エリアJSONを保持します。"
-                    git checkout --ours -- data.json
-                    git add data.json
-                  fi
-                  if grep -qx 'occto_reserve_history/index.json' <<< "$conflict_files"; then
-                    echo "日別JSONを正としてOCCTO履歴索引の競合を再構築します。"
-                    git checkout --ours -- occto_reserve_history/index.json
-                    python rebuild_occto_reserve_history_index.py
-                    git add occto_reserve_history/index.json
-                  fi
-                  if ! GIT_EDITOR=true git rebase --continue; then
-                    git rebase --abort || true
-                    echo "競合解決後のrebaseに失敗しました。"
-                    sleep $((attempt * 5))
-                    continue
-                  fi
-                else
-                  echo "未対応のファイル競合があるため、この試行を中止します: $conflict_files"
-                  git rebase --abort || true
-                  sleep $((attempt * 5))
-                  continue
-                fi
-                fi
-              if git push origin "HEAD:$GITHUB_REF_NAME"; then
-                pushed=1
-                break
-              fi
-              echo "先行公開のPush競合。再試行 $attempt/3"
-              sleep $((attempt * 5))
-            done
-
-            if [[ "$pushed" -ne 1 ]]; then
-              echo "::error::需給実績・広域予備率の先行公開に失敗しました。"
-              exit 1
-            fi
-          fi
 
       - name: Fetch and validate OCCTO day-after reserve-rate CSV
         shell: bash
@@ -1350,63 +1416,6 @@ jobs:
 
       # Forecast fitting and validation run in demand-forecast-refresh.yml,
       # keeping the five-minute telemetry path independent of model training.
-
-      - name: Fetch official imbalance prices and basis data
-        run: python fetch_imbalance.py
-
-      - name: Validate official imbalance dataset
-        run: |
-          python - <<'PY'
-          import json
-          import math
-          from collections import defaultdict
-          from pathlib import Path
-
-          index_path = Path("imbalance_index.json")
-          if not index_path.is_file():
-              raise SystemExit("imbalance_index.json が生成されていません")
-          index = json.loads(index_path.read_text(encoding="utf-8"))
-          expected = {"北海道", "東北", "東京", "中部", "北陸", "関西", "中国", "四国", "九州"}
-          if set(index.get("areas", [])) != expected:
-              raise SystemExit("対象エリアが9エリアと一致しません")
-          months = index.get("months")
-          if not isinstance(months, dict) or not months:
-              raise SystemExit("収録月がありません")
-          total = 0
-          for ym, meta in months.items():
-              if len(ym) != 6 or not ym.isdigit():
-                  raise SystemExit(f"年月キーが不正です: {ym}")
-              month_path = Path("imbalance_data") / f"{ym}.json"
-              if not month_path.is_file():
-                  raise SystemExit(f"{ym}: 月別JSONがありません")
-              month = json.loads(month_path.read_text(encoding="utf-8"))
-              records = month.get("records")
-              if not isinstance(records, list) or len(records) != meta.get("count"):
-                  raise SystemExit(f"{ym}: レコード数がindexと一致しません")
-              seen_slots = defaultdict(set)
-              for i, row in enumerate(records):
-                  if row.get("area") not in expected:
-                      raise SystemExit(f"{ym}/{i}: 対象外エリアです")
-                  if row.get("date", "").replace("-", "")[:6] != ym:
-                      raise SystemExit(f"{ym}/{i}: 日付と年月キーが一致しません")
-                  if isinstance(row.get("period"), bool) or not isinstance(row.get("period"), int) or not 1 <= row["period"] <= 48:
-                      raise SystemExit(f"{ym}/{i}: コマ番号が1〜48の範囲外です")
-                  slot_key = (row["date"], row["period"])
-                  if row["area"] in seen_slots[slot_key]:
-                      raise SystemExit(f"{ym}/{i}: 同じ日時・エリアの重複データです")
-                  seen_slots[slot_key].add(row["area"])
-                  for key in ("surplus", "shortage", "volume"):
-                      value = row.get(key)
-                      if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value)):
-                          raise SystemExit(f"{ym}/{i}: {key} が数値ではありません")
-              for slot_key, areas in seen_slots.items():
-                  if areas != expected:
-                      raise SystemExit(f"{ym}/{slot_key}: 9エリアのデータが揃っていません")
-              total += len(records)
-          if total == 0:
-              raise SystemExit("インバランスデータが0件です")
-          print(f"インバランス検証OK: {len(months)}か月 / {total}レコード")
-          PY
 
       - name: Build compact browser runtime feeds
         run: python build_runtime_data.py
