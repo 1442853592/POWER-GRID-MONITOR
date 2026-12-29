@@ -446,8 +446,8 @@ jobs:
           if not page_responsive or not sw_responsive or page_responsive.group(1) != sw_responsive.group(1):
               raise SystemExit("統合レスポンシブCSSがHTML／Service Workerの双方で同じ版になっていません")
           retired_stylesheets = ("desktop-optimization.css", "responsive-layout.css", "mobile-experience.css", "device-finish.css", "site-control-bars.css", "site-polish.css")
-          if any(name in html or name in sw for name in retired_stylesheets):
-              raise SystemExit("旧レスポンシブCSSの参照がHTML／Service Workerに残っています")
+          if any(name in html or name in sw or Path(name).exists() for name in retired_stylesheets):
+              raise SystemExit("旧レスポンシブCSSの参照またはファイルが残っています")
           for name in ("balanceRangeSelect", "balanceDemandToggle", "balanceSupplyToggle", "balanceChartTooltip", "overviewFreshness", "installAppBtn", "connectivityPill", "weatherArea", "weatherAskAI"):
               if f'id="{name}"' not in html:
                   raise SystemExit(f"画面要素 {name} がありません")
