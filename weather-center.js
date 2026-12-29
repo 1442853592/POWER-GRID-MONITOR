@@ -4,9 +4,9 @@
 const $=id=>document.getElementById(id);
 const AREAS=['北海道','東北','東京','中部','北陸','関西','中国','四国','九州','沖縄'];
 const RAIN_MAP_LAYOUT={
- '北海道':[82,12],'東北':[74,34],'東京':[67,52],'中部':[54,54],
- '北陸':[52,45],'関西':[45,60],'中国':[30,62],'四国':[39,70],
- '九州':[18,73],'沖縄':[7,94]
+ '北海道':[82,13],'東北':[68,35],'東京':[68,48],'中部':[56,53],
+ '北陸':[50,46],'関西':[43,57],'中国':[32,58],'四国':[36,68],
+ '九州':[18,76],'沖縄':[14,90]
 };
 const MODEL_LABELS={jma_msm:'気象庁 MSM',ecmwf:'ECMWF IFS',gfs:'NOAA GFS',icon:'DWD ICON'};
 const MODEL_ORDER=['ecmwf','jma_msm','gfs','icon'];
@@ -320,16 +320,21 @@ function renderYahooNowcast(){
  node(footer,'span','','今後60分の予測ピーク '+(peak?rainText(peak.rainfall)+' · '+rainClock(peak):'—'));
 }
 function buildRainMapSilhouette(stage){
+ const shared=window.PGM_JAPAN_MAP;
+ if(!shared||!Array.isArray(shared.paths)||!shared.paths.length){
+  node(stage,'div','weather-rain-map-fallback','日本列島の共通地図データを読み込めません。ページを再読み込みしてください。');return;
+ }
  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
- svg.setAttribute('viewBox','0 0 600 480');svg.setAttribute('preserveAspectRatio','xMidYMid meet');svg.classList.add('weather-rain-map-silhouette');svg.setAttribute('aria-hidden','true');
- const paths=[
-  'M 474 27 L 503 36 L 527 60 L 514 88 L 491 105 L 468 96 L 451 73 Z',
-  'M 437 137 L 423 156 L 408 174 L 394 193 L 378 208 L 360 224 L 342 238 L 325 252 L 306 267 L 287 281 L 268 294 L 249 307 L 229 319 L 208 332 L 187 344 L 167 355 L 147 363 L 128 361 L 117 351 L 132 337 L 149 329 L 166 316 L 184 305 L 202 291 L 221 283 L 238 268 L 258 257 L 277 244 L 296 232 L 312 218 L 329 206 L 344 191 L 360 180 L 377 165 L 394 151 L 410 140 Z',
-  'M 230 329 L 250 324 L 271 331 L 280 344 L 268 355 L 247 357 L 230 347 Z',
-  'M 83 338 L 108 329 L 125 344 L 119 371 L 103 390 L 82 384 L 68 363 Z',
-  'M 24 435 L 39 431 L 45 440 L 36 450 L 22 448 Z M 43 462 L 54 459 L 58 466 L 48 472 L 38 468 Z'
- ];
- paths.forEach(d=>{const path=document.createElementNS(ns,'path');path.setAttribute('d',d);path.setAttribute('class','weather-rain-map-land');svg.appendChild(path);});stage.appendChild(svg);
+ svg.setAttribute('viewBox',shared.viewBox||'0 0 600 760');svg.setAttribute('preserveAspectRatio','xMidYMid meet');
+ svg.classList.add('weather-rain-map-silhouette');svg.setAttribute('aria-hidden','true');
+ shared.paths.forEach(d=>{const path=document.createElementNS(ns,'path');path.setAttribute('d',d);path.setAttribute('class','weather-rain-map-land');svg.appendChild(path);});
+ const labels=document.createElementNS(ns,'g');labels.setAttribute('class','weather-rain-map-water-labels');
+ [['日本海',82,385],['太平洋',455,604],['オホーツク海',494,205]].forEach(([label,x,y])=>{const t=document.createElementNS(ns,'text');t.setAttribute('x',x);t.setAttribute('y',y);t.textContent=label;labels.appendChild(t);});
+ svg.appendChild(labels);
+ const north=document.createElementNS(ns,'g');north.setAttribute('class','weather-rain-map-north-mark');north.setAttribute('transform','translate(560 55)');
+ const arrow=document.createElementNS(ns,'path');arrow.setAttribute('d','M0 26L0 0M0 0L-6 10M0 0L6 10');north.appendChild(arrow);
+ const n=document.createElementNS(ns,'text');n.setAttribute('x','0');n.setAttribute('y','-8');n.textContent='N';north.appendChild(n);svg.appendChild(north);
+ stage.appendChild(svg);
 }
 function renderRainIntelligence(){
  const alertHost=$('weatherRainAlerts'),mapHost=$('weatherRainMap'),rankingHost=$('weatherRainRankings'),trendHost=$('weatherRainTrend');
@@ -367,7 +372,7 @@ function renderRainIntelligence(){
  [['is-dry','0.0'],['is-drizzle','0.1〜0.9'],['is-light','1〜4.9'],['is-moderate','5〜9.9'],['is-heavy','10〜19.9'],['is-very-heavy','20以上'],['is-no-data','欠測']].forEach(([cls,label])=>{
   const item=node(legend,'span','weather-rain-legend-item');node(item,'i','weather-rain-swatch '+cls);node(item,'small','',label);
  });
- node(mapHost,'small','weather-rain-map-note','10地点の代表地点データです。地点間を補間した連続雨量分布ではありません。番号は下の一覧と対応します。');
+ node(mapHost,'small','weather-rain-map-note','需給マップと同じ日本列島SVGを使用しています。10地点の代表値であり、地点間を補間した連続雨量分布ではありません。番号は下の一覧と対応します。');
  const mapValues=node(mapHost,'div','weather-rain-map-values');
  rows.forEach(row=>{
   const button=node(mapValues,'button','weather-rain-map-row '+rainIntensityClass(row.summary.current),'');button.type='button';button.addEventListener('click',()=>selectRainArea(row.area));
