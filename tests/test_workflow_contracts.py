@@ -139,6 +139,21 @@ def main() -> int:
             "the five-minute updater must retain queued refreshes")
     require("github.event_name" not in str(updater_concurrency.get("group", "")),
             "schedule, push and manual refreshes must share one serialized writer queue")
+    priority_step_markers = [
+        "      - name: Fetch and validate data.json",
+        "      - name: Fetch and validate OCCTO reserve-rate CSV",
+        "      - name: Validate OCCTO daily history archive",
+        "      - name: Fetch and validate OCCTO day-after reserve-rate CSV",
+        "      - name: Fetch official imbalance prices and basis data",
+        "      - name: Validate official imbalance dataset",
+        "      - name: Publish priority feeds early (power, wide-area reserve and imbalance)",
+        "      - name: Fetch and validate nine-area generation mix",
+    ]
+    require(all(marker in updater for marker in priority_step_markers),
+            "the five-minute updater must contain the complete priority data sequence")
+    priority_positions = [updater.index(marker) for marker in priority_step_markers]
+    require(priority_positions == sorted(priority_positions),
+            "both OCCTO reserve feeds and ICS imbalance prices must be fetched, validated and published before secondary feeds")
 
     watchdog_path = WORKFLOW_DIR / "five-minute-refresh-watchdog.yml"
     require(watchdog_path.is_file(), "five-minute refresh watchdog is missing")
