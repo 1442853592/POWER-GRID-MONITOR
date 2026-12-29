@@ -4517,3 +4517,33 @@ body[data-pgm-theme] #weather .weather-day-desc {
 
 /* ==================== END site-polish.css ==================== */
 
+
+
+/* ==================== 07 / ALWAYS-PINNED PRIMARY NAVIGATION ====================
+   The site header scrolls with the document; the primary tabs remain at the
+   very top of the viewport on desktop, tablet and phone. */
+body[data-pgm-theme] header {
+  position:relative!important;
+  top:auto!important;
+}
+body[data-pgm-theme] #mainTabs.tabs {
+  position:sticky!important;
+  top:0!important;
+  z-index:60!important;
+  isolation:isolate;
+  scroll-margin-top:0!important;
+  background:color-mix(in srgb,var(--bg) 96%,transparent)!important;
+  -webkit-backdrop-filter:blur(14px);
+  backdrop-filter:blur(14px);
+  box-shadow:0 8px 20px rgba(0,0,0,.24);
+}
+@media(max-width:700px) {
+  body[data-pgm-theme] header {position:relative!important;top:auto!important}
+  body[data-pgm-theme] #mainTabs.tabs {
+    position:sticky!important;
+    top:0!important;
+    z-index:60!important;
+    margin-top:0!important;
+    scroll-margin-top:0!important;
+  }
+}
