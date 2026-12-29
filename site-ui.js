@@ -52,7 +52,7 @@ function mount(){
    '<button type="button" id="siteCommandClear" hidden aria-label="検索をクリア">×</button>'+
   '</div>'+
   '<div class="site-command-tools"><span id="siteCommandCount">10 MODULES</span></div>';
- mainTabs.before(bar);
+ mainTabs.after(bar);
  search=$('siteCommandInput');
  count=$('siteCommandCount');
  activeLabel=$('siteCommandActive');
