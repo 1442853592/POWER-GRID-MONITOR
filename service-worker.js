@@ -1,5 +1,5 @@
 'use strict';
-const VERSION='pgm-pwa-v191-forecast-compare-calibration3';
+const VERSION='pgm-pwa-v192-five-minute-client-retry1';
 const SHELL_CACHE=VERSION+'-shell';
 const DATA_CACHE=VERSION+'-data';
 const BASE=self.registration.scope;
@@ -69,14 +69,21 @@ self.addEventListener('activate',event=>{
   .then(keys=>Promise.all(keys.filter(key=>key.startsWith('pgm-pwa-')&&![SHELL_CACHE,DATA_CACHE].includes(key)).map(key=>caches.delete(key))))
   .then(()=>self.clients.claim()));
 });
+function normalizedCacheKey(request){
+ const url=new URL(request.url);
+ url.searchParams.delete('__pgm_retry');
+ return new Request(url.href,request);
+}
 async function networkFirst(request,cacheName,cacheable){
  const cache=await caches.open(cacheName);
+ const key=normalizedCacheKey(request);
  try{
-  const response=await fetch(request);
-  if(response&&response.ok&&cacheable(response))await cache.put(request,response.clone());
+  // Always bypass the browser HTTP cache. CacheStorage remains available for offline fallback.
+  const response=await fetch(request,{cache:'no-store'});
+  if(response&&response.ok&&cacheable(response))await cache.put(key,response.clone());
   return response;
  }catch(error){
-  const cached=await cache.match(request);
+  const cached=await cache.match(key);
   if(cached)return cached;
   throw error;
  }
