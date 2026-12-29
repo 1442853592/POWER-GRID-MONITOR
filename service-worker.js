@@ -15,7 +15,7 @@ const SHELL_FILES=[
  'manifest.webmanifest',
  'icon.svg',
  'advanced-monitor.css?v=20261224-pc-responsive1',
- 'tepcon-widget.css?v=20261224-pc-responsive1',
+ 'tepcon-widget.css?v=20261229-overview-only-front1',
  'manual-update.css?v=20261224-pc-responsive1',
  'site-theme.css?v=20261224-pc-responsive1',
  'site-intelligence.css?v=20261225-ai-actions3',
