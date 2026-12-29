@@ -1826,9 +1826,9 @@ def self_test() -> None:
     )
     chubu_area_source = MONTHLY_TEMPLATES["中部"].format(month="202504")
     chubu_area_csv = (
-        "Date and Time,Area Demand (MW)\\n"
-        "2025/04/01 00:00,25000\\n"
-        "2025/04/01 00:30,24800\\n"
+        "Date and Time,Area Demand (MW)\n"
+        "2025/04/01 00:00,25000\n"
+        "2025/04/01 00:30,24800\n"
     )
     chubu_area_rows = native_rows_from_csv(
         "中部", chubu_area_csv, chubu_area_source,
