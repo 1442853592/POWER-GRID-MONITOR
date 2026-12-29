@@ -626,6 +626,15 @@ def nearest_area(lon_lat: str) -> str | None:
     return min(AREAS, key=lambda item: (item["lat"] - lat) ** 2 + (item["lon"] - lon) ** 2)["area"]
 
 
+def yahoo_request_url(app_id: str) -> str:
+    """Build one batched Yahoo request for all ten reference points and two-hour history."""
+    coords = " ".join(f"{item['lon']},{item['lat']}" for item in AREAS)
+    return "https://map.yahooapis.jp/weather/V1/place?" + urllib.parse.urlencode({
+        "coordinates": coords, "appid": app_id, "output": "json",
+        "past": 2, "interval": 10,
+    })
+
+
 def fetch_yahoo(payload: dict, regions: dict[str, dict]):
     app_id = os.getenv("YAHOO_WEATHER_APP_ID", "").strip()
     provider = payload["providers"].get("yahoo", {})
@@ -633,14 +642,12 @@ def fetch_yahoo(payload: dict, regions: dict[str, dict]):
         if provider.get("status") != "not_configured":
             update_provider(payload, "yahoo", "not_configured", stamp(), error="GitHub Actions Secret YAHOO_WEATHER_APP_ID を設定すると接続します。")
         return
-    # Yahoo precipitation nowcast is polled every 10 minutes; the main workflow itself runs every 5 minutes.
+    # One request batches the ten reference points. Yahoo allows past=2 for two hours of observations.
+    # The source is refreshed every 10 minutes; the main weather workflow itself runs every 5 minutes.
     if not should_refresh(provider, 10):
         return
     checked = stamp()
-    coords = " ".join(f"{item['lon']},{item['lat']}" for item in AREAS)
-    url = "https://map.yahooapis.jp/weather/V1/place?" + urllib.parse.urlencode({
-        "coordinates": coords, "appid": app_id, "output": "json", "interval": 10
-    })
+    url = yahoo_request_url(app_id)
     try:
         parsed = parse_yahoo(request_json(url, timeout=25))
         matched = 0
@@ -751,6 +758,11 @@ def self_test():
     # A singleton Feature object must be normalized to a one-item list.
     yahoo_root_sample["Feature"] = yahoo_root_sample["Feature"][0]
     assert len(parse_yahoo(yahoo_root_sample)["locations"]) == 1
+    yahoo_url = urllib.parse.urlparse(yahoo_request_url("test-client-id"))
+    yahoo_params = urllib.parse.parse_qs(yahoo_url.query)
+    assert yahoo_params["past"] == ["2"]
+    assert yahoo_params["interval"] == ["10"]
+    assert len(yahoo_params["coordinates"][0].split()) == 10
     print("weather parser self-test: OK")
 
 
