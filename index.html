@@ -2199,6 +2199,15 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{
   </div>
  </section>
 
+ <section class="panel weather-quality-panel" id="weatherQualityPanel" aria-label="天気データの鮮度と予報モデルの差">
+  <div class="weather-forecast-section-head">
+   <div><span class="weather-kicker">DATA QUALITY / MODEL SPREAD</span><h3>データ鮮度・予報モデルのばらつき</h3><p>取得時刻の新しさと、選択日の予報モデル間の差を地点ごとに確認します。</p></div>
+   <span class="weather-source-badge" id="weatherQualitySummary">確認中</span>
+  </div>
+  <div id="weatherQualitySources" class="weather-quality-sources" aria-live="polite"><div class="weather-empty">情報源の更新時刻を確認しています。</div></div>
+  <div class="weather-model-spread" id="weatherModelSpread" aria-live="polite"><div class="weather-empty">予報モデルの差を比較しています。</div></div>
+ </section>
+
  <nav class="weather-section-nav" aria-label="天気タブ内のセクション">
   <a href="#weatherNationalPanel">全国概況</a>
   <a href="#weatherGoogleCard">現在の天気</a>
