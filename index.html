@@ -2189,8 +2189,20 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{
   <div><span>対象地点</span><b id="weatherSelectedPlace">東京</b></div>
  </div>
 
+ <section class="panel weather-national-panel" id="weatherNationalPanel" aria-label="全国10地点の天気概況">
+  <div class="weather-forecast-section-head">
+   <div><span class="weather-kicker">NATIONAL WEATHER SNAPSHOT</span><h3>全国10地点の天気概況</h3><p>地点を選ぶと、その地域の詳細予報へ切り替わります。気温は数値予報モデルの参考値です。</p></div>
+   <small>10地点</small>
+  </div>
+  <div id="weatherNationalOverview" class="weather-national-overview" aria-live="polite">
+   <div class="weather-empty">全国の気象データを取得しています。</div>
+  </div>
+ </section>
+
  <nav class="weather-section-nav" aria-label="天気タブ内のセクション">
+  <a href="#weatherNationalPanel">全国概況</a>
   <a href="#weatherGoogleCard">現在の天気</a>
+  <a href="#weatherYahooNowcastPanel">短時間降水</a>
   <a href="#weatherRain24Panel">24時間の降水</a>
   <a href="#weatherDailyPanel">週間予報</a>
   <a href="#weatherHourlyPanel">時間別予報</a>
@@ -2211,6 +2223,17 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{
   <div class="weather-selected-layout">
    <div id="weatherNow" class="weather-now-content" aria-live="polite"><div class="weather-empty">天気データを取得しています。</div></div>
   </div>
+ </section>
+
+ <section class="panel weather-yahoo-nowcast-panel" id="weatherYahooNowcastPanel" aria-label="Yahoo! JAPAN 降水ナウキャスト">
+  <div class="weather-forecast-section-head">
+   <div><span class="weather-kicker">10-MINUTE RAIN NOWCAST</span><h3>短時間の降水ナウキャスト</h3><p>Yahoo! JAPAN APIの実測値から60分先までの降水強度を確認します。</p></div>
+   <span class="weather-source-badge">Yahoo! JAPAN</span>
+  </div>
+  <div id="weatherYahooNowcast" class="weather-yahoo-nowcast" aria-live="polite">
+   <div class="weather-empty">Yahoo!降水ナウキャストを取得しています。</div>
+  </div>
+  <p class="weather-footnote">降水強度（mm/h）は気象レーダーから換算した強さで、実際にその時間に降った雨量（mm）とは異なります。10分刻みの参考情報です。</p>
  </section>
 
  <section class="weather-rain24-panel" id="weatherRain24Panel" aria-label="選択日の24時間降水見通し">
