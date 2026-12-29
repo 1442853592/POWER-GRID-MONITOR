@@ -488,7 +488,18 @@ class DashboardBrowserSmoke(unittest.TestCase):
         self.page.locator('#mainTabs .tab[data-view="weather"]').click()
         self.page.wait_for_selector("#weatherGoogleCard", timeout=20000)
         self.page.wait_for_selector("#weatherNow .weather-google-current", timeout=20000)
-
+        self.page.wait_for_function(
+            "() => document.querySelectorAll('#weatherNationalOverview .weather-national-card').length === 10",
+            timeout=20000,
+        )
+        national_cards = self.page.locator("#weatherNationalOverview .weather-national-card")
+        self.assertEqual(national_cards.count(), 10, "national weather snapshot should include all ten regions")
+        national_cards.filter(has=self.page.locator('[data-weather-area="北海道"]')).click()
+        self.assertEqual(self.page.locator("#weatherArea").input_value(), "北海道")
+        self.page.locator('#weatherNationalOverview [data-weather-area="東京"]').click()
+        self.assertEqual(self.page.locator("#weatherArea").input_value(), "東京")
+        self.assertTrue(self.page.locator("#weatherYahooNowcastPanel").is_visible())
+        
         desktop = self.page.locator("#weatherGoogleCard").evaluate("""card => {
             const main = card.querySelector(".weather-google-main");
             const metrics = card.querySelector(".weather-current-meta");
@@ -500,7 +511,7 @@ class DashboardBrowserSmoke(unittest.TestCase):
             };
         }""")
         self.assertEqual(desktop["mainColumns"], 1, "current weather hero should not reserve an empty illustration column")
-        self.assertEqual(desktop["metricColumns"], 4, "desktop weather metrics should remain in one readable row")
+        self.assertEqual(desktop["metricColumns"], 6, "desktop current weather metrics should fit in one readable row")
         self.assertIn(desktop["navOverflow"], ("auto", "scroll"), "weather section navigation should remain horizontally accessible")
 
         self.page.set_viewport_size({"width": 390, "height": 844})
