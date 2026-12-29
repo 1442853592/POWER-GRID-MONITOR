@@ -254,6 +254,28 @@ def main() -> int:
             and "top:0!important;" in pinned_navigation_css,
             "the site header must scroll away while the primary navigation stays pinned to viewport top")
 
+    # The main navigation is placed directly below the site masthead.
+    header_end = dashboard_html.index("</header>")
+    main_open = dashboard_html.index("<main>", header_end)
+    nav_open = dashboard_html.index('<nav class="tabs" id="mainTabs"')
+    require(header_end < nav_open < main_open,
+            "the primary navigation must sit between the system masthead and main content")
+    site_ui_js = (ROOT / "site-ui.js").read_text(encoding="utf-8")
+    require("mainTabs.after(bar)" in site_ui_js,
+            "the secondary search command bar must follow, not precede, the primary tabs")
+    require("background:#213b50!important" in pinned_navigation_css
+            and "background:#176e4b!important" in pinned_navigation_css
+            and "color:#f0f6fa!important" in pinned_navigation_css,
+            "inactive and active main tabs must use a readable high-contrast palette")
+    tepcon_js = (ROOT / "tepcon-widget.js").read_text(encoding="utf-8")
+    tepcon_css = (ROOT / "tepcon-widget.css").read_text(encoding="utf-8")
+    require("activeId==='overview'" in tepcon_js
+            and "is-tab-hidden" in tepcon_js
+            and "chatPanel.hidden=true" in tepcon_js
+            and ".tepcon-card.is-tab-hidden" in tepcon_css
+            and "z-index:12000!important" in tepcon_css,
+            "TEPCON must float above the dashboard on overview and hide on other tabs")
+
     # Add contracts for the phone table layout and archived same-hour comparison.
     advanced_js = (ROOT / "advanced-monitor.js").read_text(encoding="utf-8")
     device_css = (ROOT / "responsive-system.css").read_text(encoding="utf-8")
