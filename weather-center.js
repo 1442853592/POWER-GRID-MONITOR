@@ -3,6 +3,11 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const AREAS=['北海道','東北','東京','中部','北陸','関西','中国','四国','九州','沖縄'];
+const RAIN_MAP_LAYOUT={
+ '北海道':[82,12],'東北':[74,34],'東京':[67,52],'中部':[54,54],
+ '北陸':[52,45],'関西':[45,60],'中国':[30,62],'四国':[39,70],
+ '九州':[18,73],'沖縄':[7,94]
+};
 const MODEL_LABELS={jma_msm:'気象庁 MSM',ecmwf:'ECMWF IFS',gfs:'NOAA GFS',icon:'DWD ICON'};
 const MODEL_ORDER=['ecmwf','jma_msm','gfs','icon'];
 const PROVIDERS=[
@@ -206,38 +211,153 @@ function renderNationalOverview(){
   });
  });
 }
+function yahooTimeMs(value){
+ const match=String(value||'').match(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})$/);
+ if(!match)return null;
+ return Date.UTC(Number(match[1]),Number(match[2])-1,Number(match[3]),Number(match[4])-9,Number(match[5]));
+}
+function yahooRainItems(regionData){
+ const raw=regionData?.sources?.yahoo?.rainNowcast;
+ return (Array.isArray(raw)?raw:[]).map(item=>({...item,_time:yahooTimeMs(item?.time),rainfall:item?.rainfall===null||item?.rainfall===undefined||item?.rainfall===''?null:Number(item.rainfall)}))
+  .filter(item=>item._time!==null&&item.rainfall!==null&&Number.isFinite(item.rainfall)).sort((a,b)=>a._time-b._time);
+}
+function yahooRainSummary(regionData){
+ const items=yahooRainItems(regionData),observations=items.filter(item=>item.type==='observation'),forecasts=items.filter(item=>item.type==='forecast');
+ const latest=observations[observations.length-1]||null,ageMinutes=latest?(Date.now()-latest._time)/60000:Infinity;
+ const fresh=!!latest&&ageMinutes>=-5&&ageMinutes<=35,current=fresh?latest.rainfall:null;
+ const atMinute=minutes=>{
+  if(!fresh)return null;
+  const target=latest._time+minutes*60000;
+  const near=forecasts.filter(item=>item._time>latest._time).sort((a,b)=>Math.abs(a._time-target)-Math.abs(b._time-target))[0];
+  return near&&Math.abs(near._time-target)<=6*60000?near:null;
+ };
+ const at30=atMinute(30),at60=atMinute(60);
+ const nextHour=fresh?forecasts.filter(item=>{const offset=(item._time-latest._time)/60000;return offset>=10&&offset<=60;}):[];
+ const peak=nextHour.reduce((best,item)=>!best||item.rainfall>best.rainfall?item:best,null);
+ const increase=peak&&current!==null?peak.rainfall-current:null,approaching=!!peak&&current!==null&&peak.rainfall>=1&&increase>=1;
+ const historyStart=observations[0]||null,historySpan=latest&&historyStart?(latest._time-historyStart._time)/60000:0;
+ let trend='insufficient',trendDelta=null;
+ if(historyStart&&latest&&historySpan>=90){trendDelta=latest.rainfall-historyStart.rainfall;trend=trendDelta>=0.5?'rising':trendDelta<=-0.5?'falling':'steady';}
+ return {items,observations,forecasts,latest,fresh,current,at30:at30?.rainfall??null,at60:at60?.rainfall??null,peak,increase,approaching,historyStart,historySpan,trend,trendDelta,ageMinutes};
+}
+function rainIntensityClass(value){
+ if(value===null||value===undefined||!Number.isFinite(Number(value)))return 'is-no-data';
+ const v=Number(value);if(v<0.1)return 'is-dry';if(v<1)return 'is-drizzle';if(v<5)return 'is-light';if(v<10)return 'is-moderate';if(v<20)return 'is-heavy';return 'is-very-heavy';
+}
+function rainText(value){return value===null||value===undefined||!Number.isFinite(Number(value))?'—':n(value,2)+' mm/h';}
+function rainClock(item){const value=String(item?.time||'');return value.length>=12?value.slice(8,10)+':'+value.slice(10,12):'—';}
+function selectRainArea(areaName){
+ if(!AREAS.includes(areaName))return;
+ area=areaName;const select=$('weatherArea');if(select)select.value=area;selectedForecastDate=jstToday();selectedRainHour='';selectedRainSlot=null;render();
+}
 function renderYahooNowcast(){
- const host=$('weatherYahooNowcast');if(!host)return;
- host.replaceChildren();
- const source=region()?.sources?.yahoo||{},items=Array.isArray(source.rainNowcast)?source.rainNowcast.slice():[];
- const valid=items.map(item=>({...item,rainfall:item?.rainfall===null||item?.rainfall===undefined||item?.rainfall===''?null:Number(item.rainfall)}))
-  .filter(item=>item.time&&item.rainfall!==null&&Number.isFinite(item.rainfall))
-  .sort((a,b)=>String(a.time).localeCompare(String(b.time))).slice(-7);
- if(source.status!=='ok'||!valid.length){
-  node(host,'div','weather-empty',source.status==='error'?'Yahoo!降水ナウキャストを取得できません。':'Yahoo!降水ナウキャストのデータを待っています。');
-  return;
- }
+ const host=$('weatherYahooNowcast');if(!host)return;host.replaceChildren();
+ const source=region()?.sources?.yahoo||{},valid=yahooRainItems(region());
+ if(source.status!=='ok'||!valid.length){node(host,'div','weather-empty',source.status==='error'?'Yahoo!降水ナウキャストを取得できません。':'Yahoo!降水ナウキャストのデータを待っています。');return;}
  const max=Math.max(1,...valid.map(item=>Math.max(0,item.rainfall)));
- const first=valid[0].time,last=valid[valid.length-1].time;
  const header=node(host,'div','weather-yahoo-nowcast-summary');
- node(header,'b','','実測から60分先まで');
- node(header,'small','','最終取得 '+stamp(source.checkedAt)+' · '+String(first).slice(8,10)+':'+String(first).slice(10,12)+'〜'+String(last).slice(8,10)+':'+String(last).slice(10,12));
- const timeline=node(host,'div','weather-yahoo-nowcast-timeline');
+ node(header,'b','','過去2時間の実測〜60分先の予測');
+ node(header,'small','','最終取得 '+stamp(source.checkedAt)+' · '+rainClock(valid[0])+'〜'+rainClock(valid[valid.length-1]));
+ const timeline=node(host,'div','weather-yahoo-nowcast-timeline'),latestObservation=valid.filter(item=>item.type==='observation').slice(-1)[0];
  valid.forEach(item=>{
-  const time=String(item.time),hour=time.length>=12?time.slice(8,10)+':'+time.slice(10,12):'—';
-  const card=node(timeline,'div','weather-yahoo-nowcast-item'+(item.type==='observation'?' is-observation':''));
-  node(card,'span','weather-yahoo-nowcast-time',item.type==='observation'?'実測 '+hour:hour);
+  const hour=rainClock(item),isLatest=item===latestObservation;
+  const card=node(timeline,'div','weather-yahoo-nowcast-item'+(item.type==='observation'?' is-observation':'')+(isLatest?' is-latest':''));
+  node(card,'span','weather-yahoo-nowcast-time',(isLatest?'最新実測 ':item.type==='observation'?'実測 ':'予測 ')+hour);
   const track=node(card,'span','weather-yahoo-nowcast-track'),bar=node(track,'i','weather-yahoo-nowcast-bar');
   bar.style.height=Math.max(item.rainfall>0?5:2,item.rainfall/max*100)+'%';
   node(card,'b','weather-yahoo-nowcast-value',n(item.rainfall,2));
   node(card,'small','weather-yahoo-nowcast-type',item.type==='observation'?'観測':'予測');
   card.setAttribute('aria-label',hour+'、'+(item.type==='observation'?'実測':'予測')+'、降水強度 '+n(item.rainfall,2)+' ミリ毎時');
  });
- const maxRain=Math.max(...valid.map(item=>item.rainfall));
- const peak=valid.find(item=>item.rainfall===maxRain);
- const footer=node(host,'div','weather-yahoo-nowcast-footer');
- node(footer,'span','','最大降水強度 '+n(maxRain,2)+' mm/h'+(peak?' · '+String(peak.time).slice(8,10)+':'+String(peak.time).slice(10,12):''));
- node(footer,'span','','Yahoo! JAPAN 気象情報API');
+ const stats=yahooRainSummary(region()),footer=node(host,'div','weather-yahoo-nowcast-footer');
+ node(footer,'span','','最新実測 '+rainText(stats.current));
+ const future=stats.forecasts.filter(item=>stats.latest&&item._time>stats.latest._time);
+ const peak=future.reduce((best,item)=>!best||item.rainfall>best.rainfall?item:best,null);
+ node(footer,'span','','今後60分の予測ピーク '+(peak?rainText(peak.rainfall)+' · '+rainClock(peak):'—'));
+}
+function buildRainMapSilhouette(stage){
+ const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
+ svg.setAttribute('viewBox','0 0 600 480');svg.setAttribute('preserveAspectRatio','xMidYMid meet');svg.classList.add('weather-rain-map-silhouette');svg.setAttribute('aria-hidden','true');
+ const paths=[
+  'M 474 27 L 503 36 L 527 60 L 514 88 L 491 105 L 468 96 L 451 73 Z',
+  'M 437 137 L 423 156 L 408 174 L 394 193 L 378 208 L 360 224 L 342 238 L 325 252 L 306 267 L 287 281 L 268 294 L 249 307 L 229 319 L 208 332 L 187 344 L 167 355 L 147 363 L 128 361 L 117 351 L 132 337 L 149 329 L 166 316 L 184 305 L 202 291 L 221 283 L 238 268 L 258 257 L 277 244 L 296 232 L 312 218 L 329 206 L 344 191 L 360 180 L 377 165 L 394 151 L 410 140 Z',
+  'M 230 329 L 250 324 L 271 331 L 280 344 L 268 355 L 247 357 L 230 347 Z',
+  'M 83 338 L 108 329 L 125 344 L 119 371 L 103 390 L 82 384 L 68 363 Z',
+  'M 24 435 L 39 431 L 45 440 L 36 450 L 22 448 Z M 43 462 L 54 459 L 58 466 L 48 472 L 38 468 Z'
+ ];
+ paths.forEach(d=>{const path=document.createElementNS(ns,'path');path.setAttribute('d',d);path.setAttribute('class','weather-rain-map-land');svg.appendChild(path);});stage.appendChild(svg);
+}
+function renderRainIntelligence(){
+ const alertHost=$('weatherRainAlerts'),mapHost=$('weatherRainMap'),rankingHost=$('weatherRainRankings'),trendHost=$('weatherRainTrend');
+ if(!alertHost||!mapHost||!rankingHost||!trendHost)return;
+ [alertHost,mapHost,rankingHost,trendHost].forEach(host=>host.replaceChildren());
+ const regions=Array.isArray(data?.regions)?data.regions:[];
+ const rows=AREAS.map((areaName,index)=>{
+  const regionData=regions.find(item=>item.area===areaName)||null,summary=yahooRainSummary(regionData);
+  return {area:areaName,index:index+1,summary,position:RAIN_MAP_LAYOUT[areaName]||[50,50]};
+ });
+ const currentCoverage=rows.filter(row=>row.summary.current!==null).length,futureCoverage30=rows.filter(row=>row.summary.at30!==null).length,futureCoverage60=rows.filter(row=>row.summary.at60!==null).length;
+ const alerts=rows.filter(row=>row.summary.approaching).sort((a,b)=>(b.summary.increase||0)-(a.summary.increase||0));
+ if(alerts.length){
+  node(alertHost,'div','weather-rain-alert-heading','10〜60分以内に雨が強まる予測の地点');
+  const list=node(alertHost,'div','weather-rain-alert-list');
+  alerts.forEach(row=>{
+   const button=node(list,'button','weather-rain-alert-card','');button.type='button';button.addEventListener('click',()=>selectRainArea(row.area));
+   node(button,'b','',row.area);node(button,'strong','',rainText(row.summary.peak.rainfall));
+   node(button,'small','','現在 '+rainText(row.summary.current)+' → '+rainClock(row.summary.peak)+' に上昇');
+   node(button,'small','weather-rain-alert-delta','+'+n(row.summary.increase,2)+' mm/h');
+  });
+ }else{
+  const message=currentCoverage===10?'確認できる10地点では、10〜60分以内に大きく強まる予測はありません。':'現在値を確認できた地点は '+currentCoverage+'/10。取得済み地点に強まりの条件を満たす予測はありません。未取得地点は判定対象外です。';
+  node(alertHost,'div','weather-rain-no-alert',message);
+ }
+ node(alertHost,'small','weather-rain-rule','検出条件：予測ピークが現在より1.0 mm/h以上上昇し、ピークが1.0 mm/h以上。Yahoo!予測に基づく独自の目安で、気象庁の警報ではありません。');
+ const stage=node(mapHost,'div','weather-rain-map-stage');buildRainMapSilhouette(stage);
+ rows.forEach(row=>{
+  const marker=node(stage,'button','weather-rain-map-marker '+rainIntensityClass(row.summary.current),'');marker.type='button';
+  marker.style.left=row.position[0]+'%';marker.style.top=row.position[1]+'%';marker.title=row.area+'：'+rainText(row.summary.current);
+  marker.setAttribute('aria-label',row.index+'番 '+row.area+'、現在 '+rainText(row.summary.current)+'。地点詳細を表示');
+  node(marker,'span','weather-rain-map-number',String(row.index));marker.addEventListener('click',()=>selectRainArea(row.area));
+ });
+ const legend=node(mapHost,'div','weather-rain-legend');
+ [['is-dry','0.0'],['is-drizzle','0.1〜0.9'],['is-light','1〜4.9'],['is-moderate','5〜9.9'],['is-heavy','10〜19.9'],['is-very-heavy','20以上'],['is-no-data','欠測']].forEach(([cls,label])=>{
+  const item=node(legend,'span','weather-rain-legend-item');node(item,'i','weather-rain-swatch '+cls);node(item,'small','',label);
+ });
+ node(mapHost,'small','weather-rain-map-note','10地点の代表地点データです。地点間を補間した連続雨量分布ではありません。番号は下の一覧と対応します。');
+ const mapValues=node(mapHost,'div','weather-rain-map-values');
+ rows.forEach(row=>{
+  const button=node(mapValues,'button','weather-rain-map-row '+rainIntensityClass(row.summary.current),'');button.type='button';button.addEventListener('click',()=>selectRainArea(row.area));
+  node(button,'span','weather-rain-map-index',String(row.index));node(button,'b','',row.area);node(button,'strong','',rainText(row.summary.current));
+ });
+ [
+  {label:'現在',key:'current',coverage:currentCoverage},
+  {label:'30分後',key:'at30',coverage:futureCoverage30},
+  {label:'60分後',key:'at60',coverage:futureCoverage60}
+ ].forEach(set=>{
+  const panel=node(rankingHost,'section','weather-rain-rank-panel');node(panel,'h4','',set.label+'の降水強度ランキング');
+  node(panel,'small','weather-rain-rank-coverage','順位対象 '+set.coverage+'/10地点');
+  const list=node(panel,'ol','weather-rain-rank-list'),ranked=rows.filter(row=>row.summary[set.key]!==null).sort((a,b)=>b.summary[set.key]-a.summary[set.key]);
+  if(!ranked.length){node(list,'li','weather-empty','予測データなし');return;}
+  ranked.forEach((row,index)=>{
+   const item=node(list,'li','weather-rain-rank-row');node(item,'span','weather-rain-rank-number',String(index+1));
+   node(item,'b','',row.area);node(item,'strong','',rainText(row.summary[set.key]));item.setAttribute('aria-label',(index+1)+'位 '+row.area+' '+rainText(row.summary[set.key]));
+  });
+  if(ranked.length<10)node(panel,'small','weather-rain-rank-note','未取得地点は順位に含めていません。');
+ });
+ rows.forEach(row=>{
+  const card=node(trendHost,'button','weather-rain-trend-card '+(row.summary.trend==='rising'?'is-rising':row.summary.trend==='falling'?'is-falling':row.summary.trend==='steady'?'is-steady':'is-insufficient'),'');
+  card.type='button';card.addEventListener('click',()=>selectRainArea(row.area));
+  const label=row.summary.trend==='rising'?'強まっている':row.summary.trend==='falling'?'弱まっている':row.summary.trend==='steady'?'大きな変化なし':'比較データ不足';
+  node(card,'span','weather-rain-trend-area',row.area);node(card,'b','weather-rain-trend-label',label);
+  if(row.summary.historyStart&&row.summary.latest&&row.summary.historySpan>=90){
+   const delta=row.summary.trendDelta,sign=delta>0?'+':'';
+   node(card,'span','weather-rain-trend-values','約'+Math.round(row.summary.historySpan)+'分：'+rainText(row.summary.historyStart.rainfall)+' → '+rainText(row.summary.latest.rainfall));
+   node(card,'strong','weather-rain-trend-delta',sign+n(delta,2)+' mm/h');
+  }else{
+   node(card,'span','weather-rain-trend-values','過去2時間の実測点が90分以上そろっていません。');node(card,'strong','weather-rain-trend-delta','—');
+  }
+ });
+ node(trendHost,'small','weather-rain-trend-rule','過去2時間の最初と最新の実測値を比較。差が+0.5 mm/h以上なら強まり、−0.5 mm/h以下なら弱まり、その間は大きな変化なしと表示します。90分未満の履歴は判定しません。');
 }
 function status(v){return ({ok:['取得済み','good'],partial:['一部取得','warn'],stale:['前回値','warn'],error:['取得エラー','bad'],not_configured:['APIキー未設定','muted'],contract_required:['契約が必要','muted']})[v]||['状態確認中','muted']}
 function models(){
@@ -868,7 +988,7 @@ function renderSources(){
 }
 function render(){
  if(!region()){$('weatherLoadStatus').textContent='選択地点のデータなし';return}
- renderSummary();renderNationalOverview();renderAlerts();renderNow();renderYahooNowcast();renderHourly();renderDaily();renderRain24Hours();renderMetricGraph();renderModels();renderSources();
+ renderSummary();renderNationalOverview();renderAlerts();renderNow();renderYahooNowcast();renderRainIntelligence();renderHourly();renderDaily();renderRain24Hours();renderMetricGraph();renderModels();renderSources();
  window.PGM_WEATHER_SELECTED_AREA=area;
 }
 async function load(force=false){
