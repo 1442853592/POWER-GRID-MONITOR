@@ -219,6 +219,40 @@ def main() -> int:
             and "searchParams.delete('__pgm_retry')" in service_worker,
             "the service worker must bypass HTTP cache on refresh while keeping one normalized offline cache key")
 
+    # Primary tabs have a stable priority order and stay pinned to the top on every viewport.
+    main_nav_match = re.search(
+        r'<nav class="tabs" id="mainTabs"[^>]*>([\s\S]*?)</nav>',
+        dashboard_html,
+    )
+    require(main_nav_match is not None, "the primary navigation must exist")
+    main_tab_order = re.findall(r'data-view="([^"]+)"', main_nav_match.group(1))
+    expected_main_tab_order = [
+        "overview",
+        "wide-reserve",
+        "solar-sources",
+        "imbalance",
+        "weather",
+        "demand-forecast",
+        "area",
+        "renewable",
+        "alerts",
+        "advanced-monitor",
+    ]
+    require(main_tab_order == expected_main_tab_order,
+            "primary tabs must put the six requested destinations first in the requested order")
+    require("pgm_tab_order_revision_v1" in dashboard_html
+            and "20261229-priority-nav-v1" in dashboard_html
+            and "saved=defaultOrder.slice()" in dashboard_html,
+            "existing saved tab orders must migrate once to the new priority order")
+    require("const MAIN_TAB_DEFAULT_ORDER=['overview','wide-reserve','solar-sources','imbalance','weather','demand-forecast','area','renewable','alerts','advanced-monitor'];" in advanced_js,
+            "the site settings editor must use the same default tab order")
+    require("body[data-pgm-theme] header" in device_css
+            and "position:relative!important" in device_css
+            and "body[data-pgm-theme] #mainTabs.tabs" in device_css
+            and "position:sticky!important;" in device_css
+            and "top:0!important;" in device_css,
+            "the site header must scroll away while the primary navigation stays pinned to viewport top")
+
     # Add contracts for the phone table layout and archived same-hour comparison.
     advanced_js = (ROOT / "advanced-monitor.js").read_text(encoding="utf-8")
     device_css = (ROOT / "responsive-system.css").read_text(encoding="utf-8")
