@@ -31,6 +31,50 @@ const s=(v,otherwise='—')=>v===null||v===undefined||v===''?otherwise:String(v)
 const stamp=v=>{if(!v)return '—';const m=String(v).match(/(\d{2})-(\d{2})[T ](\d{2}):?(\d{2})?/);return m?m[1]+'/'+m[2]+' '+m[3]+(m[4]?':'+m[4]:''):String(v)};
 const region=()=>data?.regions?.find(x=>x.area===area)||null;
 const provider=id=>data?.providers?.[id]||{};
+const FRESHNESS_LIMIT_MINUTES={jma:90,open_meteo:90,met_no:240,yahoo:25,weathernews:60,jwa:1440};
+const PRIMARY_FORECAST_SOURCES=['jma','open_meteo','met_no'];
+const QUALITY_SOURCE_IDS=['jma','open_meteo','met_no','yahoo'];
+function providerFreshness(id){
+ const p=provider(id),statusCode=p.status;
+ if(statusCode==='not_configured')return {state:'unavailable',label:'未接続',ageMinutes:null};
+ if(statusCode==='contract_required')return {state:'unavailable',label:'契約が必要',ageMinutes:null};
+ if(statusCode==='error')return {state:'error',label:'取得失敗',ageMinutes:null};
+ if(statusCode==='stale')return {state:'stale',label:'前回値',ageMinutes:null};
+ const checked=Date.parse(p.checkedAt||'');
+ if(!Number.isFinite(checked))return {state:'unknown',label:'確認時刻不明',ageMinutes:null};
+ const ageMinutes=(Date.now()-checked)/60000,limit=FRESHNESS_LIMIT_MINUTES[id]||120;
+ if(ageMinutes< -5)return {state:'clock',label:'時刻異常',ageMinutes};
+ if(ageMinutes>limit*2)return {state:'stale',label:'古いデータ',ageMinutes};
+ if(ageMinutes>limit)return {state:'delayed',label:'更新遅れ',ageMinutes};
+ if(statusCode==='partial')return {state:'partial',label:'一部取得',ageMinutes};
+ return {state:'fresh',label:'更新正常',ageMinutes};
+}
+function ageLabel(minutes){
+ if(minutes===null||minutes===undefined||!Number.isFinite(minutes))return '確認時刻不明';
+ if(minutes<0)return '時刻が未来です';
+ if(minutes<1)return '1分未満前';
+ if(minutes<60)return '約'+Math.floor(minutes)+'分前';
+ return '約'+Math.floor(minutes/60)+'時間'+Math.floor(minutes%60)+'分前';
+}
+function modelRangeForDate(date){
+ const source=models(),rows=MODEL_ORDER.map(id=>({id,model:source[id],day:(source[id]?.daily||[]).find(item=>item.date===date)})).filter(item=>item.day);
+ const specs=[
+  {key:'temperature_2m_max',label:'最高気温',unit:'°C',digits:1},
+  {key:'temperature_2m_min',label:'最低気温',unit:'°C',digits:1},
+  {key:'precipitation_sum',label:'日雨量',unit:'mm',digits:1},
+  {key:'wind_speed_10m_max',label:'最大風速',unit:'m/s',digits:1}
+ ];
+ const ranges=specs.map(spec=>{
+  const values=rows.map(item=>item.day[spec.key]).filter(value=>value!==null&&value!==undefined&&value!==''&&Number.isFinite(Number(value))).map(Number);
+  return {label:spec.label,unit:spec.unit,digits:spec.digits,count:values.length,min:values.length?Math.min(...values):null,max:values.length?Math.max(...values):null,spread:values.length>1?Math.max(...values)-Math.min(...values):0};
+ });
+ const temperatureSpread=Math.max(ranges[0].spread,ranges[1].spread),windSpread=ranges[3].spread;
+ const enough=ranges.some(item=>item.count>=2);
+ const level=!enough?'insufficient':temperatureSpread>=4||windSpread>=8?'wide':temperatureSpread>=2||windSpread>=4?'mixed':'tight';
+ const labels={insufficient:'比較データ不足',wide:'モデル間の差が大きい',mixed:'モデル間に差がある',tight:'モデル間の差は比較的小さい'};
+ return {date,modelCount:rows.length,ranges,level,label:labels[level]};
+}
+
 function node(parent,tag,cls,text){const el=document.createElement(tag);if(cls)el.className=cls;if(text!==undefined)el.textContent=text;parent.appendChild(el);return el}
 function jstToday(){return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())}
 function rowDate(row){
