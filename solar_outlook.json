@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "updated": "2026-12-30 23:45:34 JST",
-  "today": "2026-12-30",
-  "tomorrow": "2026-12-31",
-  "dayAfterTomorrow": "2027-01-01",
+  "updated": "2026-12-31 00:22:47 JST",
+  "today": "2026-12-31",
+  "tomorrow": "2027-01-01",
+  "dayAfterTomorrow": "2027-01-02",
   "areas": [
     {
       "area": "北海道",
@@ -13,8 +13,8 @@
       "fetchStatus": "ok",
       "fetchState": "success",
       "error": null,
-      "fetchedAt": "2026-12-30T23:45:34+09:00",
-      "lastAttemptAt": "2026-12-30T23:45:34+09:00",
+      "fetchedAt": "2026-12-31T00:22:47+09:00",
+      "lastAttemptAt": "2026-12-31T00:22:47+09:00",
       "forecastByDate": {
         "2026-12-31": {
           "status": "－",
@@ -54,19 +54,14 @@
     {
       "area": "東北",
       "sourceUrl": "https://nw.tohoku-epco.co.jp/news/pdf/__icsFiles/afieldfile/2026/12/21/261221001.pdf",
-      "sourceUpdated": "2026-12-23",
+      "sourceUpdated": "再生可能エネルギー出力制御見通し(需給バランス制約)",
       "available": true,
-      "fetchStatus": "stale",
+      "fetchStatus": "ok",
       "fetchState": "success",
-      "error": "最新のお知らせが確認できず、前回公表PDFを表示しています",
-      "fetchedAt": "2026-12-30T23:45:34+09:00",
-      "lastAttemptAt": "2026-12-30T23:45:34+09:00",
+      "error": null,
+      "fetchedAt": "2026-12-31T00:22:47+09:00",
+      "lastAttemptAt": "2026-12-31T00:22:47+09:00",
       "forecastByDate": {
-        "2026-12-30": {
-          "status": "－",
-          "label": "抑制見込みなし",
-          "kind": "none"
-        },
         "2026-12-31": {
           "status": "－",
           "label": "抑制見込みなし",
@@ -80,19 +75,19 @@
         "label": "抑制見込みなし",
         "kind": "none"
       },
-      "todayDate": "2026-12-30",
+      "todayDate": "2026-12-31",
       "tomorrow": {
-        "status": "－",
-        "label": "抑制見込みなし",
-        "kind": "none"
+        "status": "",
+        "label": "未掲載",
+        "kind": "unknown"
       },
-      "tomorrowDate": "2026-12-31",
+      "tomorrowDate": "2027-01-01",
       "dayAfterTomorrow": {
         "status": "",
         "label": "未掲載",
         "kind": "unknown"
       },
-      "dayAfterTomorrowDate": "2027-01-01"
+      "dayAfterTomorrowDate": "2027-01-02"
     },
     {
       "area": "東京",
@@ -102,8 +97,8 @@
       "fetchStatus": "ok",
       "fetchState": "success",
       "error": null,
-      "fetchedAt": "2026-12-30T23:45:34+09:00",
-      "lastAttemptAt": "2026-12-30T23:45:34+09:00",
+      "fetchedAt": "2026-12-31T00:22:47+09:00",
+      "lastAttemptAt": "2026-12-31T00:22:47+09:00",
       "forecastByDate": {
         "2026-12-31": {
           "status": "－",
@@ -149,8 +144,8 @@
       "fetchStatus": "ok",
       "fetchState": "success",
       "error": null,
-      "fetchedAt": "2026-12-30T23:45:34+09:00",
-      "lastAttemptAt": "2026-12-30T23:45:34+09:00",
+      "fetchedAt": "2026-12-31T00:22:47+09:00",
+      "lastAttemptAt": "2026-12-31T00:22:47+09:00",
       "forecastByDate": {
         "2026-12-31": {
           "status": "－",
@@ -196,8 +191,8 @@
       "fetchStatus": "ok",
       "fetchState": "success",
       "error": null,
-      "fetchedAt": "2026-12-30T23:45:34+09:00",
-      "lastAttemptAt": "2026-12-30T23:45:34+09:00",
+      "fetchedAt": "2026-12-31T00:22:47+09:00",
+      "lastAttemptAt": "2026-12-31T00:22:47+09:00",
       "forecastByDate": {
         "2026-12-31": {
           "status": "－",
@@ -237,13 +232,13 @@
     {
       "area": "関西",
       "sourceUrl": "https://www.kansai-td.co.jp/yamasou/saiene_mitoshi.csv",
-      "sourceUpdated": "2026年12月30日 23:39",
+      "sourceUpdated": "2026年12月31日 00:19",
       "available": true,
       "fetchStatus": "ok",
       "fetchState": "success",
       "error": null,
-      "fetchedAt": "2026-12-30T23:45:34+09:00",
-      "lastAttemptAt": "2026-12-30T23:45:34+09:00",
+      "fetchedAt": "2026-12-31T00:22:47+09:00",
+      "lastAttemptAt": "2026-12-31T00:22:47+09:00",
       "forecastByDate": {
         "2026-12-31": {
           "status": "－",
@@ -289,8 +284,8 @@
       "fetchStatus": "ok",
       "fetchState": "success",
       "error": null,
-      "fetchedAt": "2026-12-30T23:45:34+09:00",
-      "lastAttemptAt": "2026-12-30T23:45:34+09:00",
+      "fetchedAt": "2026-12-31T00:22:47+09:00",
+      "lastAttemptAt": "2026-12-31T00:22:47+09:00",
       "forecastByDate": {
         "2026-12-31": {
           "status": "－",
@@ -330,13 +325,13 @@
     {
       "area": "四国",
       "sourceUrl": "https://www.yonden.co.jp/nw/renewable_energy/output_control/outlook/",
-      "sourceUpdated": "2026年12月30日 17時",
+      "sourceUpdated": "2026年12月31日 00時",
       "available": true,
       "fetchStatus": "ok",
       "fetchState": "success",
       "error": null,
-      "fetchedAt": "2026-12-30T23:45:34+09:00",
-      "lastAttemptAt": "2026-12-30T23:45:34+09:00",
+      "fetchedAt": "2026-12-31T00:22:47+09:00",
+      "lastAttemptAt": "2026-12-31T00:22:47+09:00",
       "forecastByDate": {
         "2026-12-31": {
           "status": "－",
@@ -376,13 +371,13 @@
     {
       "area": "九州",
       "sourceUrl": "https://www.kyuden.co.jp/td_power_usages/pc.html",
-      "sourceUpdated": "12月30日 23時0分",
+      "sourceUpdated": "12月31日 00時0分",
       "available": true,
       "fetchStatus": "ok",
       "fetchState": "success",
       "error": null,
-      "fetchedAt": "2026-12-30T23:45:34+09:00",
-      "lastAttemptAt": "2026-12-30T23:45:34+09:00",
+      "fetchedAt": "2026-12-31T00:22:47+09:00",
+      "lastAttemptAt": "2026-12-31T00:22:47+09:00",
       "forecastByDate": {
         "2026-12-31": {
           "status": "－",
@@ -429,7 +424,7 @@
       "fetchState": "error",
       "error": "RuntimeError: 沖縄電力の公式見通しページを取得できません: 公式ページCookie取得 https://www.okiden.co.jp/: HTTPError: HTTP Error 403: Forbidden / 公式ページCookie取得 https://www.okiden.co.jp/denki/: HTTPError: HTTP Error 403: Forbidden / 公式ページCookie取得 https://www.okiden.co.jp/business-support/purchase/control/: HTTPError: HTTP Error ",
       "fetchedAt": null,
-      "lastAttemptAt": "2026-12-30T23:45:34+09:00",
+      "lastAttemptAt": "2026-12-31T00:22:47+09:00",
       "forecastByDate": {},
       "today": {
         "status": "",
