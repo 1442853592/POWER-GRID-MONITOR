@@ -1,5 +1,5 @@
 {
-  "updated": "2027-01-01T02:06:57+09:00",
+  "updated": "2027-01-01T02:09:13+09:00",
   "source": "official-per-area",
   "sourceNote": "9エリアの一般送配電事業者が公開する公式CSVをエリア別に取得しています。各社の実績間隔は5分・30分・1時間など異なるため、元の対象時刻と間隔を保持します。本日分(records)と48時間以内の直近実績(lastAvailableRecords)は分離し、前日値を当日実績へ混ぜません。発電実績・太陽光等がCSVに含まれないエリアではnullのまま表示し、推定で補いません。公表供給力(publishedSupply)は発電実績やOCCTO広域予備率の代用にしません。",
   "unit": "万kW",
@@ -24,16 +24,16 @@
       "officialSource": "https://denkiyoho.hepco.co.jp/area_forecast.html",
       "measurementInterval": "標準5分値",
       "latestMeasurementInterval": "5分値",
-      "latest": "2027-01-01 01:55",
-      "records": 24,
+      "latest": "2027-01-01 02:00",
+      "records": 25,
       "status": "ok",
-      "warning": "公式CSVの当日実績です。対象間隔は5分値。CSVの公表更新時刻は2027-01-01 02:00。エリア間で観測時刻・間隔は一致しない場合があります。",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
-      "lastAttemptAt": "2027-01-01T02:06:53+09:00",
+      "warning": "公式CSVの当日実績です。対象間隔は5分値。CSVの公表更新時刻は2027-01-01 02:05。エリア間で観測時刻・間隔は一致しない場合があります。",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
+      "lastAttemptAt": "2027-01-01T02:09:10+09:00",
       "fetchState": "success",
       "fetchError": null,
-      "sourceDataUpdated": "2027-01-01 02:00",
-      "latestAvailable": "2027-01-01 01:55",
+      "sourceDataUpdated": "2027-01-01 02:05",
+      "latestAvailable": "2027-01-01 02:00",
       "latestAvailableSource": "北海道電力ネットワーク・電力使用状況"
     },
     {
@@ -45,16 +45,16 @@
       "officialSource": "https://setsuden.nw.tohoku-epco.co.jp/graph.html",
       "measurementInterval": "標準5分値",
       "latestMeasurementInterval": "5分値",
-      "latest": "2027-01-01 02:00",
-      "records": 25,
+      "latest": "2027-01-01 02:05",
+      "records": 26,
       "status": "ok",
-      "warning": "公式CSVの当日実績です。対象間隔は5分値。CSVの公表更新時刻は2027-01-01 02:02。エリア間で観測時刻・間隔は一致しない場合があります。",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
-      "lastAttemptAt": "2027-01-01T02:06:53+09:00",
+      "warning": "公式CSVの当日実績です。対象間隔は5分値。CSVの公表更新時刻は2027-01-01 02:07。エリア間で観測時刻・間隔は一致しない場合があります。",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
+      "lastAttemptAt": "2027-01-01T02:09:10+09:00",
       "fetchState": "success",
       "fetchError": null,
-      "sourceDataUpdated": "2027-01-01 02:02",
-      "latestAvailable": "2027-01-01 02:00",
+      "sourceDataUpdated": "2027-01-01 02:07",
+      "latestAvailable": "2027-01-01 02:05",
       "latestAvailableSource": "東北電力ネットワーク・電力使用状況"
     },
     {
@@ -70,8 +70,8 @@
       "records": 3,
       "status": "ok",
       "warning": "公式CSVの当日実績です。対象間隔は30分値。CSVの公表更新時刻は記載なし。エリア間で観測時刻・間隔は一致しない場合があります。",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
-      "lastAttemptAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
+      "lastAttemptAt": "2027-01-01T02:09:10+09:00",
       "fetchState": "success",
       "fetchError": null,
       "sourceDataUpdated": null,
@@ -91,8 +91,8 @@
       "records": 25,
       "status": "ok",
       "warning": "公式CSVの当日実績です。対象間隔は5分値。CSVの公表更新時刻は2027-01-01 02:05。エリア間で観測時刻・間隔は一致しない場合があります。",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
-      "lastAttemptAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
+      "lastAttemptAt": "2027-01-01T02:09:10+09:00",
       "fetchState": "success",
       "fetchError": null,
       "sourceDataUpdated": "2027-01-01 02:05",
@@ -112,8 +112,8 @@
       "records": 24,
       "status": "ok",
       "warning": "公式CSVの当日実績です。対象間隔は5分値。CSVの公表更新時刻は2027-01-01 02:01。エリア間で観測時刻・間隔は一致しない場合があります。",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
-      "lastAttemptAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
+      "lastAttemptAt": "2027-01-01T02:09:10+09:00",
       "fetchState": "success",
       "fetchError": null,
       "sourceDataUpdated": "2027-01-01 02:01",
@@ -133,8 +133,8 @@
       "records": 3,
       "status": "ok",
       "warning": "公式CSVの当日実績です。対象間隔は30分値。CSVの公表更新時刻は記載なし。エリア間で観測時刻・間隔は一致しない場合があります。",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
-      "lastAttemptAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
+      "lastAttemptAt": "2027-01-01T02:09:10+09:00",
       "fetchState": "success",
       "fetchError": null,
       "sourceDataUpdated": null,
@@ -154,8 +154,8 @@
       "records": 3,
       "status": "ok",
       "warning": "公式CSVの当日実績です。対象間隔は30分値。CSVの公表更新時刻は記載なし。エリア間で観測時刻・間隔は一致しない場合があります。",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
-      "lastAttemptAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
+      "lastAttemptAt": "2027-01-01T02:09:10+09:00",
       "fetchState": "success",
       "fetchError": null,
       "sourceDataUpdated": null,
@@ -175,8 +175,8 @@
       "records": 26,
       "status": "ok",
       "warning": "公式CSVの当日実績です。対象間隔は5分値。CSVの公表更新時刻は2027-01-01 02:05。エリア間で観測時刻・間隔は一致しない場合があります。",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
-      "lastAttemptAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
+      "lastAttemptAt": "2027-01-01T02:09:10+09:00",
       "fetchState": "success",
       "fetchError": null,
       "sourceDataUpdated": "2027-01-01 02:05",
@@ -196,8 +196,8 @@
       "records": 25,
       "status": "ok",
       "warning": "公式CSVの当日実績です。対象間隔は1時間値。CSVの公表更新時刻は2027-01-01 02:05。エリア間で観測時刻・間隔は一致しない場合があります。",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
-      "lastAttemptAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
+      "lastAttemptAt": "2027-01-01T02:09:10+09:00",
       "fetchState": "success",
       "fetchError": null,
       "sourceDataUpdated": "2027-01-01 02:05",
@@ -229,7 +229,7 @@
       "sourceName": "中国電力ネットワーク・供給区域の需給実績",
       "defaultSourceUnit": "MW",
       "sourceUpdated": null,
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual",
       "unitNormalization": "列単位を個別判定して万kWへ換算（×0.1）"
     },
@@ -256,7 +256,7 @@
       "sourceName": "中部電力パワーグリッド・電力使用状況",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -282,7 +282,7 @@
       "sourceName": "九州電力送配電・当日実績1時間値",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -307,8 +307,8 @@
       "source": "https://denkiyoho.hepco.co.jp/area/data/juyo_01_20270101.csv",
       "sourceName": "北海道電力ネットワーク・電力使用状況",
       "defaultSourceUnit": "万kW",
-      "sourceUpdated": "2027-01-01 02:00",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "sourceUpdated": "2027-01-01 02:05",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -334,7 +334,7 @@
       "sourceName": "北陸電力送配電・エリア需給実績",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:01",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -360,7 +360,7 @@
       "sourceName": "四国電力送配電・電力使用状況",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -386,7 +386,7 @@
       "sourceName": "東京電力・エリア需給実績",
       "defaultSourceUnit": "MW",
       "sourceUpdated": null,
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual",
       "unitNormalization": "列単位を個別判定して万kWへ換算（×0.1）"
     },
@@ -412,8 +412,8 @@
       "source": "https://setsuden.nw.tohoku-epco.co.jp/common/demand/juyo_02_20270101.csv",
       "sourceName": "東北電力ネットワーク・電力使用状況",
       "defaultSourceUnit": "万kW",
-      "sourceUpdated": "2027-01-01 02:02",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "sourceUpdated": "2027-01-01 02:07",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -439,7 +439,7 @@
       "sourceName": "関西電力送配電・エリア需給実績",
       "defaultSourceUnit": "MW",
       "sourceUpdated": null,
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual",
       "unitNormalization": "列単位を個別判定して万kWへ換算（×0.1）"
     },
@@ -466,7 +466,7 @@
       "sourceName": "中部電力パワーグリッド・電力使用状況",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -492,7 +492,7 @@
       "sourceName": "九州電力送配電・当日実績1時間値",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -517,8 +517,8 @@
       "source": "https://denkiyoho.hepco.co.jp/area/data/juyo_01_20270101.csv",
       "sourceName": "北海道電力ネットワーク・電力使用状況",
       "defaultSourceUnit": "万kW",
-      "sourceUpdated": "2027-01-01 02:00",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "sourceUpdated": "2027-01-01 02:05",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -544,7 +544,7 @@
       "sourceName": "北陸電力送配電・エリア需給実績",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:01",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -570,7 +570,7 @@
       "sourceName": "四国電力送配電・電力使用状況",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -595,8 +595,8 @@
       "source": "https://setsuden.nw.tohoku-epco.co.jp/common/demand/juyo_02_20270101.csv",
       "sourceName": "東北電力ネットワーク・電力使用状況",
       "defaultSourceUnit": "万kW",
-      "sourceUpdated": "2027-01-01 02:02",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "sourceUpdated": "2027-01-01 02:07",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -622,7 +622,7 @@
       "sourceName": "中部電力パワーグリッド・電力使用状況",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -648,7 +648,7 @@
       "sourceName": "九州電力送配電・当日実績1時間値",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -673,8 +673,8 @@
       "source": "https://denkiyoho.hepco.co.jp/area/data/juyo_01_20270101.csv",
       "sourceName": "北海道電力ネットワーク・電力使用状況",
       "defaultSourceUnit": "万kW",
-      "sourceUpdated": "2027-01-01 02:00",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "sourceUpdated": "2027-01-01 02:05",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -700,7 +700,7 @@
       "sourceName": "北陸電力送配電・エリア需給実績",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:01",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -726,7 +726,7 @@
       "sourceName": "四国電力送配電・電力使用状況",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -751,8 +751,8 @@
       "source": "https://setsuden.nw.tohoku-epco.co.jp/common/demand/juyo_02_20270101.csv",
       "sourceName": "東北電力ネットワーク・電力使用状況",
       "defaultSourceUnit": "万kW",
-      "sourceUpdated": "2027-01-01 02:02",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "sourceUpdated": "2027-01-01 02:07",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -778,7 +778,7 @@
       "sourceName": "中部電力パワーグリッド・電力使用状況",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -804,7 +804,7 @@
       "sourceName": "九州電力送配電・当日実績1時間値",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -829,8 +829,8 @@
       "source": "https://denkiyoho.hepco.co.jp/area/data/juyo_01_20270101.csv",
       "sourceName": "北海道電力ネットワーク・電力使用状況",
       "defaultSourceUnit": "万kW",
-      "sourceUpdated": "2027-01-01 02:00",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "sourceUpdated": "2027-01-01 02:05",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -856,7 +856,7 @@
       "sourceName": "北陸電力送配電・エリア需給実績",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:01",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -882,7 +882,7 @@
       "sourceName": "四国電力送配電・電力使用状況",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -907,8 +907,8 @@
       "source": "https://setsuden.nw.tohoku-epco.co.jp/common/demand/juyo_02_20270101.csv",
       "sourceName": "東北電力ネットワーク・電力使用状況",
       "defaultSourceUnit": "万kW",
-      "sourceUpdated": "2027-01-01 02:02",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "sourceUpdated": "2027-01-01 02:07",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -934,7 +934,7 @@
       "sourceName": "中部電力パワーグリッド・電力使用状況",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -960,7 +960,7 @@
       "sourceName": "九州電力送配電・当日実績1時間値",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -985,8 +985,8 @@
       "source": "https://denkiyoho.hepco.co.jp/area/data/juyo_01_20270101.csv",
       "sourceName": "北海道電力ネットワーク・電力使用状況",
       "defaultSourceUnit": "万kW",
-      "sourceUpdated": "2027-01-01 02:00",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "sourceUpdated": "2027-01-01 02:05",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -1012,7 +1012,7 @@
       "sourceName": "北陸電力送配電・エリア需給実績",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:01",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -1038,7 +1038,7 @@
       "sourceName": "四国電力送配電・電力使用状況",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -1063,8 +1063,8 @@
       "source": "https://setsuden.nw.tohoku-epco.co.jp/common/demand/juyo_02_20270101.csv",
       "sourceName": "東北電力ネットワーク・電力使用状況",
       "defaultSourceUnit": "万kW",
-      "sourceUpdated": "2027-01-01 02:02",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "sourceUpdated": "2027-01-01 02:07",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -1090,7 +1090,7 @@
       "sourceName": "中部電力パワーグリッド・電力使用状況",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -1116,7 +1116,7 @@
       "sourceName": "九州電力送配電・当日実績1時間値",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -1141,8 +1141,8 @@
       "source": "https://denkiyoho.hepco.co.jp/area/data/juyo_01_20270101.csv",
       "sourceName": "北海道電力ネットワーク・電力使用状況",
       "defaultSourceUnit": "万kW",
-      "sourceUpdated": "2027-01-01 02:00",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "sourceUpdated": "2027-01-01 02:05",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -1168,7 +1168,7 @@
       "sourceName": "北陸電力送配電・エリア需給実績",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:01",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -1194,7 +1194,7 @@
       "sourceName": "四国電力送配電・電力使用状況",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -1219,8 +1219,8 @@
       "source": "https://setsuden.nw.tohoku-epco.co.jp/common/demand/juyo_02_20270101.csv",
       "sourceName": "東北電力ネットワーク・電力使用状況",
       "defaultSourceUnit": "万kW",
-      "sourceUpdated": "2027-01-01 02:02",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "sourceUpdated": "2027-01-01 02:07",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -1246,7 +1246,7 @@
       "sourceName": "中国電力ネットワーク・供給区域の需給実績",
       "defaultSourceUnit": "MW",
       "sourceUpdated": null,
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual",
       "unitNormalization": "列単位を個別判定して万kWへ換算（×0.1）"
     },
@@ -1273,7 +1273,7 @@
       "sourceName": "中部電力パワーグリッド・電力使用状況",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -1299,7 +1299,7 @@
       "sourceName": "九州電力送配電・当日実績1時間値",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -1324,8 +1324,8 @@
       "source": "https://denkiyoho.hepco.co.jp/area/data/juyo_01_20270101.csv",
       "sourceName": "北海道電力ネットワーク・電力使用状況",
       "defaultSourceUnit": "万kW",
-      "sourceUpdated": "2027-01-01 02:00",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "sourceUpdated": "2027-01-01 02:05",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -1351,7 +1351,7 @@
       "sourceName": "北陸電力送配電・エリア需給実績",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:01",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -1377,7 +1377,7 @@
       "sourceName": "四国電力送配電・電力使用状況",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -1403,7 +1403,7 @@
       "sourceName": "東京電力・エリア需給実績",
       "defaultSourceUnit": "MW",
       "sourceUpdated": null,
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual",
       "unitNormalization": "列単位を個別判定して万kWへ換算（×0.1）"
     },
@@ -1429,8 +1429,8 @@
       "source": "https://setsuden.nw.tohoku-epco.co.jp/common/demand/juyo_02_20270101.csv",
       "sourceName": "東北電力ネットワーク・電力使用状況",
       "defaultSourceUnit": "万kW",
-      "sourceUpdated": "2027-01-01 02:02",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "sourceUpdated": "2027-01-01 02:07",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -1456,7 +1456,7 @@
       "sourceName": "関西電力送配電・エリア需給実績",
       "defaultSourceUnit": "MW",
       "sourceUpdated": null,
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual",
       "unitNormalization": "列単位を個別判定して万kWへ換算（×0.1）"
     },
@@ -1483,7 +1483,7 @@
       "sourceName": "中部電力パワーグリッド・電力使用状況",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -1509,7 +1509,7 @@
       "sourceName": "九州電力送配電・当日実績1時間値",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -1534,8 +1534,8 @@
       "source": "https://denkiyoho.hepco.co.jp/area/data/juyo_01_20270101.csv",
       "sourceName": "北海道電力ネットワーク・電力使用状況",
       "defaultSourceUnit": "万kW",
-      "sourceUpdated": "2027-01-01 02:00",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "sourceUpdated": "2027-01-01 02:05",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -1561,7 +1561,7 @@
       "sourceName": "北陸電力送配電・エリア需給実績",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:01",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -1587,7 +1587,7 @@
       "sourceName": "四国電力送配電・電力使用状況",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -1612,8 +1612,8 @@
       "source": "https://setsuden.nw.tohoku-epco.co.jp/common/demand/juyo_02_20270101.csv",
       "sourceName": "東北電力ネットワーク・電力使用状況",
       "defaultSourceUnit": "万kW",
-      "sourceUpdated": "2027-01-01 02:02",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "sourceUpdated": "2027-01-01 02:07",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -1639,7 +1639,7 @@
       "sourceName": "中部電力パワーグリッド・電力使用状況",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -1665,7 +1665,7 @@
       "sourceName": "九州電力送配電・当日実績1時間値",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -1690,8 +1690,8 @@
       "source": "https://denkiyoho.hepco.co.jp/area/data/juyo_01_20270101.csv",
       "sourceName": "北海道電力ネットワーク・電力使用状況",
       "defaultSourceUnit": "万kW",
-      "sourceUpdated": "2027-01-01 02:00",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "sourceUpdated": "2027-01-01 02:05",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -1717,7 +1717,7 @@
       "sourceName": "北陸電力送配電・エリア需給実績",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:01",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -1743,7 +1743,7 @@
       "sourceName": "四国電力送配電・電力使用状況",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -1768,8 +1768,8 @@
       "source": "https://setsuden.nw.tohoku-epco.co.jp/common/demand/juyo_02_20270101.csv",
       "sourceName": "東北電力ネットワーク・電力使用状況",
       "defaultSourceUnit": "万kW",
-      "sourceUpdated": "2027-01-01 02:02",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "sourceUpdated": "2027-01-01 02:07",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -1795,7 +1795,7 @@
       "sourceName": "中部電力パワーグリッド・電力使用状況",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -1821,7 +1821,7 @@
       "sourceName": "九州電力送配電・当日実績1時間値",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -1846,8 +1846,8 @@
       "source": "https://denkiyoho.hepco.co.jp/area/data/juyo_01_20270101.csv",
       "sourceName": "北海道電力ネットワーク・電力使用状況",
       "defaultSourceUnit": "万kW",
-      "sourceUpdated": "2027-01-01 02:00",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "sourceUpdated": "2027-01-01 02:05",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -1873,7 +1873,7 @@
       "sourceName": "北陸電力送配電・エリア需給実績",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:01",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -1899,7 +1899,7 @@
       "sourceName": "四国電力送配電・電力使用状況",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -1924,8 +1924,8 @@
       "source": "https://setsuden.nw.tohoku-epco.co.jp/common/demand/juyo_02_20270101.csv",
       "sourceName": "東北電力ネットワーク・電力使用状況",
       "defaultSourceUnit": "万kW",
-      "sourceUpdated": "2027-01-01 02:02",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "sourceUpdated": "2027-01-01 02:07",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -1951,7 +1951,7 @@
       "sourceName": "中部電力パワーグリッド・電力使用状況",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -1977,7 +1977,7 @@
       "sourceName": "九州電力送配電・当日実績1時間値",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -2002,8 +2002,8 @@
       "source": "https://denkiyoho.hepco.co.jp/area/data/juyo_01_20270101.csv",
       "sourceName": "北海道電力ネットワーク・電力使用状況",
       "defaultSourceUnit": "万kW",
-      "sourceUpdated": "2027-01-01 02:00",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "sourceUpdated": "2027-01-01 02:05",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -2029,7 +2029,7 @@
       "sourceName": "北陸電力送配電・エリア需給実績",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:01",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -2055,7 +2055,7 @@
       "sourceName": "四国電力送配電・電力使用状況",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -2080,8 +2080,8 @@
       "source": "https://setsuden.nw.tohoku-epco.co.jp/common/demand/juyo_02_20270101.csv",
       "sourceName": "東北電力ネットワーク・電力使用状況",
       "defaultSourceUnit": "万kW",
-      "sourceUpdated": "2027-01-01 02:02",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "sourceUpdated": "2027-01-01 02:07",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -2107,7 +2107,7 @@
       "sourceName": "中部電力パワーグリッド・電力使用状況",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -2133,7 +2133,7 @@
       "sourceName": "九州電力送配電・当日実績1時間値",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -2158,8 +2158,8 @@
       "source": "https://denkiyoho.hepco.co.jp/area/data/juyo_01_20270101.csv",
       "sourceName": "北海道電力ネットワーク・電力使用状況",
       "defaultSourceUnit": "万kW",
-      "sourceUpdated": "2027-01-01 02:00",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "sourceUpdated": "2027-01-01 02:05",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -2185,7 +2185,7 @@
       "sourceName": "北陸電力送配電・エリア需給実績",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:01",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -2211,7 +2211,7 @@
       "sourceName": "四国電力送配電・電力使用状況",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -2236,8 +2236,8 @@
       "source": "https://setsuden.nw.tohoku-epco.co.jp/common/demand/juyo_02_20270101.csv",
       "sourceName": "東北電力ネットワーク・電力使用状況",
       "defaultSourceUnit": "万kW",
-      "sourceUpdated": "2027-01-01 02:02",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "sourceUpdated": "2027-01-01 02:07",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -2263,7 +2263,7 @@
       "sourceName": "中国電力ネットワーク・供給区域の需給実績",
       "defaultSourceUnit": "MW",
       "sourceUpdated": null,
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual",
       "unitNormalization": "列単位を個別判定して万kWへ換算（×0.1）"
     },
@@ -2290,7 +2290,7 @@
       "sourceName": "中部電力パワーグリッド・電力使用状況",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -2316,7 +2316,7 @@
       "sourceName": "九州電力送配電・当日実績1時間値",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -2324,7 +2324,7 @@
       "area": "北海道",
       "demand": 399.0,
       "supply": null,
-      "publishedSupply": null,
+      "publishedSupply": 458.0,
       "generation": 0.0,
       "solar": 0.0,
       "wind": null,
@@ -2341,8 +2341,8 @@
       "source": "https://denkiyoho.hepco.co.jp/area/data/juyo_01_20270101.csv",
       "sourceName": "北海道電力ネットワーク・電力使用状況",
       "defaultSourceUnit": "万kW",
-      "sourceUpdated": "2027-01-01 02:00",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "sourceUpdated": "2027-01-01 02:05",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -2368,7 +2368,7 @@
       "sourceName": "北陸電力送配電・エリア需給実績",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:01",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -2394,7 +2394,7 @@
       "sourceName": "四国電力送配電・電力使用状況",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -2420,7 +2420,7 @@
       "sourceName": "東京電力・エリア需給実績",
       "defaultSourceUnit": "MW",
       "sourceUpdated": null,
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual",
       "unitNormalization": "列単位を個別判定して万kWへ換算（×0.1）"
     },
@@ -2446,8 +2446,8 @@
       "source": "https://setsuden.nw.tohoku-epco.co.jp/common/demand/juyo_02_20270101.csv",
       "sourceName": "東北電力ネットワーク・電力使用状況",
       "defaultSourceUnit": "万kW",
-      "sourceUpdated": "2027-01-01 02:02",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "sourceUpdated": "2027-01-01 02:07",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -2473,7 +2473,7 @@
       "sourceName": "関西電力送配電・エリア需給実績",
       "defaultSourceUnit": "MW",
       "sourceUpdated": null,
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual",
       "unitNormalization": "列単位を個別判定して万kWへ換算（×0.1）"
     },
@@ -2500,7 +2500,7 @@
       "sourceName": "中部電力パワーグリッド・電力使用状況",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -2526,7 +2526,7 @@
       "sourceName": "九州電力送配電・当日実績1時間値",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -2551,8 +2551,8 @@
       "source": "https://denkiyoho.hepco.co.jp/area/data/juyo_01_20270101.csv",
       "sourceName": "北海道電力ネットワーク・電力使用状況",
       "defaultSourceUnit": "万kW",
-      "sourceUpdated": "2027-01-01 02:00",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "sourceUpdated": "2027-01-01 02:05",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -2578,7 +2578,7 @@
       "sourceName": "北陸電力送配電・エリア需給実績",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:01",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -2604,7 +2604,7 @@
       "sourceName": "四国電力送配電・電力使用状況",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -2629,8 +2629,8 @@
       "source": "https://setsuden.nw.tohoku-epco.co.jp/common/demand/juyo_02_20270101.csv",
       "sourceName": "東北電力ネットワーク・電力使用状況",
       "defaultSourceUnit": "万kW",
-      "sourceUpdated": "2027-01-01 02:02",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "sourceUpdated": "2027-01-01 02:07",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -2656,7 +2656,7 @@
       "sourceName": "中部電力パワーグリッド・電力使用状況",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -2682,7 +2682,7 @@
       "sourceName": "九州電力送配電・当日実績1時間値",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -2707,8 +2707,8 @@
       "source": "https://denkiyoho.hepco.co.jp/area/data/juyo_01_20270101.csv",
       "sourceName": "北海道電力ネットワーク・電力使用状況",
       "defaultSourceUnit": "万kW",
-      "sourceUpdated": "2027-01-01 02:00",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "sourceUpdated": "2027-01-01 02:05",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -2734,7 +2734,7 @@
       "sourceName": "北陸電力送配電・エリア需給実績",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:01",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -2760,7 +2760,7 @@
       "sourceName": "四国電力送配電・電力使用状況",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -2785,8 +2785,8 @@
       "source": "https://setsuden.nw.tohoku-epco.co.jp/common/demand/juyo_02_20270101.csv",
       "sourceName": "東北電力ネットワーク・電力使用状況",
       "defaultSourceUnit": "万kW",
-      "sourceUpdated": "2027-01-01 02:02",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "sourceUpdated": "2027-01-01 02:07",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -2812,7 +2812,7 @@
       "sourceName": "中部電力パワーグリッド・電力使用状況",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -2838,7 +2838,7 @@
       "sourceName": "九州電力送配電・当日実績1時間値",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -2863,8 +2863,8 @@
       "source": "https://denkiyoho.hepco.co.jp/area/data/juyo_01_20270101.csv",
       "sourceName": "北海道電力ネットワーク・電力使用状況",
       "defaultSourceUnit": "万kW",
-      "sourceUpdated": "2027-01-01 02:00",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "sourceUpdated": "2027-01-01 02:05",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -2890,7 +2890,7 @@
       "sourceName": "北陸電力送配電・エリア需給実績",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:01",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -2916,7 +2916,7 @@
       "sourceName": "四国電力送配電・電力使用状況",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -2941,8 +2941,8 @@
       "source": "https://setsuden.nw.tohoku-epco.co.jp/common/demand/juyo_02_20270101.csv",
       "sourceName": "東北電力ネットワーク・電力使用状況",
       "defaultSourceUnit": "万kW",
-      "sourceUpdated": "2027-01-01 02:02",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "sourceUpdated": "2027-01-01 02:07",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -2968,7 +2968,7 @@
       "sourceName": "中部電力パワーグリッド・電力使用状況",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -2994,7 +2994,7 @@
       "sourceName": "九州電力送配電・当日実績1時間値",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -3019,8 +3019,8 @@
       "source": "https://denkiyoho.hepco.co.jp/area/data/juyo_01_20270101.csv",
       "sourceName": "北海道電力ネットワーク・電力使用状況",
       "defaultSourceUnit": "万kW",
-      "sourceUpdated": "2027-01-01 02:00",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "sourceUpdated": "2027-01-01 02:05",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -3046,7 +3046,7 @@
       "sourceName": "北陸電力送配電・エリア需給実績",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:01",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -3072,7 +3072,7 @@
       "sourceName": "四国電力送配電・電力使用状況",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -3097,8 +3097,8 @@
       "source": "https://setsuden.nw.tohoku-epco.co.jp/common/demand/juyo_02_20270101.csv",
       "sourceName": "東北電力ネットワーク・電力使用状況",
       "defaultSourceUnit": "万kW",
-      "sourceUpdated": "2027-01-01 02:02",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "sourceUpdated": "2027-01-01 02:07",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -3124,7 +3124,7 @@
       "sourceName": "中部電力パワーグリッド・電力使用状況",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -3150,7 +3150,7 @@
       "sourceName": "九州電力送配電・当日実績1時間値",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -3175,8 +3175,8 @@
       "source": "https://denkiyoho.hepco.co.jp/area/data/juyo_01_20270101.csv",
       "sourceName": "北海道電力ネットワーク・電力使用状況",
       "defaultSourceUnit": "万kW",
-      "sourceUpdated": "2027-01-01 02:00",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "sourceUpdated": "2027-01-01 02:05",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -3202,7 +3202,7 @@
       "sourceName": "北陸電力送配電・エリア需給実績",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:01",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -3228,7 +3228,7 @@
       "sourceName": "四国電力送配電・電力使用状況",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -3253,8 +3253,8 @@
       "source": "https://setsuden.nw.tohoku-epco.co.jp/common/demand/juyo_02_20270101.csv",
       "sourceName": "東北電力ネットワーク・電力使用状況",
       "defaultSourceUnit": "万kW",
-      "sourceUpdated": "2027-01-01 02:02",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "sourceUpdated": "2027-01-01 02:07",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -3280,7 +3280,7 @@
       "sourceName": "中部電力パワーグリッド・電力使用状況",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -3306,7 +3306,7 @@
       "sourceName": "九州電力送配電・当日実績1時間値",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -3331,8 +3331,8 @@
       "source": "https://denkiyoho.hepco.co.jp/area/data/juyo_01_20270101.csv",
       "sourceName": "北海道電力ネットワーク・電力使用状況",
       "defaultSourceUnit": "万kW",
-      "sourceUpdated": "2027-01-01 02:00",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "sourceUpdated": "2027-01-01 02:05",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -3358,7 +3358,7 @@
       "sourceName": "北陸電力送配電・エリア需給実績",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:01",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -3384,7 +3384,7 @@
       "sourceName": "四国電力送配電・電力使用状況",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -3409,8 +3409,8 @@
       "source": "https://setsuden.nw.tohoku-epco.co.jp/common/demand/juyo_02_20270101.csv",
       "sourceName": "東北電力ネットワーク・電力使用状況",
       "defaultSourceUnit": "万kW",
-      "sourceUpdated": "2027-01-01 02:02",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "sourceUpdated": "2027-01-01 02:07",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -3436,7 +3436,7 @@
       "sourceName": "中部電力パワーグリッド・電力使用状況",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -3462,7 +3462,7 @@
       "sourceName": "九州電力送配電・当日実績1時間値",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -3487,8 +3487,8 @@
       "source": "https://denkiyoho.hepco.co.jp/area/data/juyo_01_20270101.csv",
       "sourceName": "北海道電力ネットワーク・電力使用状況",
       "defaultSourceUnit": "万kW",
-      "sourceUpdated": "2027-01-01 02:00",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "sourceUpdated": "2027-01-01 02:05",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -3514,7 +3514,7 @@
       "sourceName": "北陸電力送配電・エリア需給実績",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:01",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -3540,7 +3540,7 @@
       "sourceName": "四国電力送配電・電力使用状況",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -3565,8 +3565,8 @@
       "source": "https://setsuden.nw.tohoku-epco.co.jp/common/demand/juyo_02_20270101.csv",
       "sourceName": "東北電力ネットワーク・電力使用状況",
       "defaultSourceUnit": "万kW",
-      "sourceUpdated": "2027-01-01 02:02",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "sourceUpdated": "2027-01-01 02:07",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -3592,7 +3592,7 @@
       "sourceName": "中部電力パワーグリッド・電力使用状況",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -3618,7 +3618,7 @@
       "sourceName": "九州電力送配電・当日実績1時間値",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -3643,8 +3643,8 @@
       "source": "https://denkiyoho.hepco.co.jp/area/data/juyo_01_20270101.csv",
       "sourceName": "北海道電力ネットワーク・電力使用状況",
       "defaultSourceUnit": "万kW",
-      "sourceUpdated": "2027-01-01 02:00",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "sourceUpdated": "2027-01-01 02:05",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -3670,7 +3670,7 @@
       "sourceName": "北陸電力送配電・エリア需給実績",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:01",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -3696,7 +3696,7 @@
       "sourceName": "四国電力送配電・電力使用状況",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -3721,8 +3721,8 @@
       "source": "https://setsuden.nw.tohoku-epco.co.jp/common/demand/juyo_02_20270101.csv",
       "sourceName": "東北電力ネットワーク・電力使用状況",
       "defaultSourceUnit": "万kW",
-      "sourceUpdated": "2027-01-01 02:02",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "sourceUpdated": "2027-01-01 02:07",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -3748,7 +3748,7 @@
       "sourceName": "中部電力パワーグリッド・電力使用状況",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -3774,7 +3774,7 @@
       "sourceName": "九州電力送配電・当日実績1時間値",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -3799,8 +3799,8 @@
       "source": "https://denkiyoho.hepco.co.jp/area/data/juyo_01_20270101.csv",
       "sourceName": "北海道電力ネットワーク・電力使用状況",
       "defaultSourceUnit": "万kW",
-      "sourceUpdated": "2027-01-01 02:00",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "sourceUpdated": "2027-01-01 02:05",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -3826,7 +3826,7 @@
       "sourceName": "北陸電力送配電・エリア需給実績",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:01",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -3852,7 +3852,7 @@
       "sourceName": "四国電力送配電・電力使用状況",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -3877,8 +3877,8 @@
       "source": "https://setsuden.nw.tohoku-epco.co.jp/common/demand/juyo_02_20270101.csv",
       "sourceName": "東北電力ネットワーク・電力使用状況",
       "defaultSourceUnit": "万kW",
-      "sourceUpdated": "2027-01-01 02:02",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "sourceUpdated": "2027-01-01 02:07",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -3904,7 +3904,7 @@
       "sourceName": "中部電力パワーグリッド・電力使用状況",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -3930,7 +3930,7 @@
       "sourceName": "九州電力送配電・当日実績1時間値",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -3955,8 +3955,8 @@
       "source": "https://denkiyoho.hepco.co.jp/area/data/juyo_01_20270101.csv",
       "sourceName": "北海道電力ネットワーク・電力使用状況",
       "defaultSourceUnit": "万kW",
-      "sourceUpdated": "2027-01-01 02:00",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "sourceUpdated": "2027-01-01 02:05",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -3982,7 +3982,7 @@
       "sourceName": "北陸電力送配電・エリア需給実績",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:01",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -4008,7 +4008,7 @@
       "sourceName": "四国電力送配電・電力使用状況",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -4033,8 +4033,8 @@
       "source": "https://setsuden.nw.tohoku-epco.co.jp/common/demand/juyo_02_20270101.csv",
       "sourceName": "東北電力ネットワーク・電力使用状況",
       "defaultSourceUnit": "万kW",
-      "sourceUpdated": "2027-01-01 02:02",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "sourceUpdated": "2027-01-01 02:07",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -4060,7 +4060,7 @@
       "sourceName": "中部電力パワーグリッド・電力使用状況",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -4086,7 +4086,7 @@
       "sourceName": "九州電力送配電・当日実績1時間値",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -4111,8 +4111,8 @@
       "source": "https://denkiyoho.hepco.co.jp/area/data/juyo_01_20270101.csv",
       "sourceName": "北海道電力ネットワーク・電力使用状況",
       "defaultSourceUnit": "万kW",
-      "sourceUpdated": "2027-01-01 02:00",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "sourceUpdated": "2027-01-01 02:05",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -4138,7 +4138,7 @@
       "sourceName": "北陸電力送配電・エリア需給実績",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:01",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -4164,7 +4164,7 @@
       "sourceName": "四国電力送配電・電力使用状況",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -4189,8 +4189,8 @@
       "source": "https://setsuden.nw.tohoku-epco.co.jp/common/demand/juyo_02_20270101.csv",
       "sourceName": "東北電力ネットワーク・電力使用状況",
       "defaultSourceUnit": "万kW",
-      "sourceUpdated": "2027-01-01 02:02",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "sourceUpdated": "2027-01-01 02:07",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -4216,7 +4216,7 @@
       "sourceName": "中部電力パワーグリッド・電力使用状況",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -4242,7 +4242,33 @@
       "sourceName": "九州電力送配電・当日実績1時間値",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
+      "recordKind": "actual"
+    },
+    {
+      "ts": "2027-01-01 02:00",
+      "area": "北海道",
+      "demand": 411.0,
+      "supply": null,
+      "publishedSupply": null,
+      "generation": 0.0,
+      "solar": 0.0,
+      "wind": null,
+      "hydro": null,
+      "thermal": null,
+      "nuclear": null,
+      "geothermal": null,
+      "biomass": null,
+      "other": null,
+      "tie": null,
+      "solarCut": null,
+      "windCut": null,
+      "measurementInterval": "5分値",
+      "source": "https://denkiyoho.hepco.co.jp/area/data/juyo_01_20270101.csv",
+      "sourceName": "北海道電力ネットワーク・電力使用状況",
+      "defaultSourceUnit": "万kW",
+      "sourceUpdated": "2027-01-01 02:05",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -4268,7 +4294,7 @@
       "sourceName": "四国電力送配電・電力使用状況",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -4293,8 +4319,8 @@
       "source": "https://setsuden.nw.tohoku-epco.co.jp/common/demand/juyo_02_20270101.csv",
       "sourceName": "東北電力ネットワーク・電力使用状況",
       "defaultSourceUnit": "万kW",
-      "sourceUpdated": "2027-01-01 02:02",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "sourceUpdated": "2027-01-01 02:07",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -4320,7 +4346,33 @@
       "sourceName": "四国電力送配電・電力使用状況",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
+      "recordKind": "actual"
+    },
+    {
+      "ts": "2027-01-01 02:05",
+      "area": "東北",
+      "demand": 848.0,
+      "supply": null,
+      "publishedSupply": null,
+      "generation": 35.0,
+      "solar": 0.0,
+      "wind": 35.0,
+      "hydro": null,
+      "thermal": null,
+      "nuclear": null,
+      "geothermal": null,
+      "biomass": null,
+      "other": null,
+      "tie": null,
+      "solarCut": null,
+      "windCut": null,
+      "measurementInterval": "5分値",
+      "source": "https://setsuden.nw.tohoku-epco.co.jp/common/demand/juyo_02_20270101.csv",
+      "sourceName": "東北電力ネットワーク・電力使用状況",
+      "defaultSourceUnit": "万kW",
+      "sourceUpdated": "2027-01-01 02:07",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     }
   ],
@@ -4348,7 +4400,7 @@
       "sourceName": "中国電力ネットワーク・供給区域の需給実績",
       "defaultSourceUnit": "MW",
       "sourceUpdated": null,
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual",
       "unitNormalization": "列単位を個別判定して万kWへ換算（×0.1）"
     },
@@ -4375,7 +4427,7 @@
       "sourceName": "東京電力・エリア需給実績",
       "defaultSourceUnit": "MW",
       "sourceUpdated": null,
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual",
       "unitNormalization": "列単位を個別判定して万kWへ換算（×0.1）"
     },
@@ -4402,35 +4454,9 @@
       "sourceName": "関西電力送配電・エリア需給実績",
       "defaultSourceUnit": "MW",
       "sourceUpdated": null,
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual",
       "unitNormalization": "列単位を個別判定して万kWへ換算（×0.1）"
-    },
-    {
-      "ts": "2027-01-01 01:55",
-      "area": "北海道",
-      "demand": 410.0,
-      "supply": null,
-      "publishedSupply": null,
-      "generation": 0.0,
-      "solar": 0.0,
-      "wind": null,
-      "hydro": null,
-      "thermal": null,
-      "nuclear": null,
-      "geothermal": null,
-      "biomass": null,
-      "other": null,
-      "tie": null,
-      "solarCut": null,
-      "windCut": null,
-      "measurementInterval": "5分値",
-      "source": "https://denkiyoho.hepco.co.jp/area/data/juyo_01_20270101.csv",
-      "sourceName": "北海道電力ネットワーク・電力使用状況",
-      "defaultSourceUnit": "万kW",
-      "sourceUpdated": "2027-01-01 02:00",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
-      "recordKind": "actual"
     },
     {
       "ts": "2027-01-01 01:55",
@@ -4455,7 +4481,7 @@
       "sourceName": "北陸電力送配電・エリア需給実績",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:01",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -4481,7 +4507,7 @@
       "sourceName": "中部電力パワーグリッド・電力使用状況",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -4507,18 +4533,18 @@
       "sourceName": "九州電力送配電・当日実績1時間値",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
       "ts": "2027-01-01 02:00",
-      "area": "東北",
-      "demand": 846.0,
+      "area": "北海道",
+      "demand": 411.0,
       "supply": null,
       "publishedSupply": null,
-      "generation": 36.0,
+      "generation": 0.0,
       "solar": 0.0,
-      "wind": 36.0,
+      "wind": null,
       "hydro": null,
       "thermal": null,
       "nuclear": null,
@@ -4529,11 +4555,11 @@
       "solarCut": null,
       "windCut": null,
       "measurementInterval": "5分値",
-      "source": "https://setsuden.nw.tohoku-epco.co.jp/common/demand/juyo_02_20270101.csv",
-      "sourceName": "東北電力ネットワーク・電力使用状況",
+      "source": "https://denkiyoho.hepco.co.jp/area/data/juyo_01_20270101.csv",
+      "sourceName": "北海道電力ネットワーク・電力使用状況",
       "defaultSourceUnit": "万kW",
-      "sourceUpdated": "2027-01-01 02:02",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "sourceUpdated": "2027-01-01 02:05",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     },
     {
@@ -4559,7 +4585,33 @@
       "sourceName": "四国電力送配電・電力使用状況",
       "defaultSourceUnit": "万kW",
       "sourceUpdated": "2027-01-01 02:05",
-      "fetchedAt": "2027-01-01T02:06:53+09:00",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
+      "recordKind": "actual"
+    },
+    {
+      "ts": "2027-01-01 02:05",
+      "area": "東北",
+      "demand": 848.0,
+      "supply": null,
+      "publishedSupply": null,
+      "generation": 35.0,
+      "solar": 0.0,
+      "wind": 35.0,
+      "hydro": null,
+      "thermal": null,
+      "nuclear": null,
+      "geothermal": null,
+      "biomass": null,
+      "other": null,
+      "tie": null,
+      "solarCut": null,
+      "windCut": null,
+      "measurementInterval": "5分値",
+      "source": "https://setsuden.nw.tohoku-epco.co.jp/common/demand/juyo_02_20270101.csv",
+      "sourceName": "東北電力ネットワーク・電力使用状況",
+      "defaultSourceUnit": "万kW",
+      "sourceUpdated": "2027-01-01 02:07",
+      "fetchedAt": "2027-01-01T02:09:10+09:00",
       "recordKind": "actual"
     }
   ]
