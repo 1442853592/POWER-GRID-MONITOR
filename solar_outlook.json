@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updated": "2027-01-01 14:26:36 JST",
+  "updated": "2027-01-01 14:55:49 JST",
   "today": "2027-01-01",
   "tomorrow": "2027-01-02",
   "dayAfterTomorrow": "2027-01-03",
@@ -13,8 +13,8 @@
       "fetchStatus": "ok",
       "fetchState": "success",
       "error": null,
-      "fetchedAt": "2027-01-01T14:26:36+09:00",
-      "lastAttemptAt": "2027-01-01T14:26:36+09:00",
+      "fetchedAt": "2027-01-01T14:55:49+09:00",
+      "lastAttemptAt": "2027-01-01T14:55:49+09:00",
       "forecastByDate": {
         "2027-01-01": {
           "status": "－",
@@ -60,7 +60,7 @@
       "fetchState": "error",
       "error": "RuntimeError: PDFから対象日と出力制御ステータスを抽出できません: dates=[], statuses=['-', '-', '-', '-', '-', '-']",
       "fetchedAt": null,
-      "lastAttemptAt": "2027-01-01T14:26:36+09:00",
+      "lastAttemptAt": "2027-01-01T14:55:49+09:00",
       "forecastByDate": {},
       "today": {
         "status": "",
@@ -89,8 +89,8 @@
       "fetchStatus": "ok",
       "fetchState": "success",
       "error": null,
-      "fetchedAt": "2027-01-01T14:26:36+09:00",
-      "lastAttemptAt": "2027-01-01T14:26:36+09:00",
+      "fetchedAt": "2027-01-01T14:55:49+09:00",
+      "lastAttemptAt": "2027-01-01T14:55:49+09:00",
       "forecastByDate": {
         "2027-01-01": {
           "status": "－",
@@ -136,8 +136,8 @@
       "fetchStatus": "ok",
       "fetchState": "success",
       "error": null,
-      "fetchedAt": "2027-01-01T14:26:36+09:00",
-      "lastAttemptAt": "2027-01-01T14:26:36+09:00",
+      "fetchedAt": "2027-01-01T14:55:49+09:00",
+      "lastAttemptAt": "2027-01-01T14:55:49+09:00",
       "forecastByDate": {
         "2027-01-01": {
           "status": "－",
@@ -178,13 +178,13 @@
     {
       "area": "北陸",
       "sourceUrl": "https://www.rikuden.co.jp/nw/denki-yoho/",
-      "sourceUpdated": "1月1日14時26分",
+      "sourceUpdated": "1月1日14時46分",
       "available": true,
       "fetchStatus": "ok",
       "fetchState": "success",
       "error": null,
-      "fetchedAt": "2027-01-01T14:26:36+09:00",
-      "lastAttemptAt": "2027-01-01T14:26:36+09:00",
+      "fetchedAt": "2027-01-01T14:55:49+09:00",
+      "lastAttemptAt": "2027-01-01T14:55:49+09:00",
       "forecastByDate": {
         "2027-01-01": {
           "status": "－",
@@ -229,8 +229,8 @@
       "fetchStatus": "ok",
       "fetchState": "success",
       "error": null,
-      "fetchedAt": "2027-01-01T14:26:36+09:00",
-      "lastAttemptAt": "2027-01-01T14:26:36+09:00",
+      "fetchedAt": "2027-01-01T14:55:49+09:00",
+      "lastAttemptAt": "2027-01-01T14:55:49+09:00",
       "forecastByDate": {
         "2027-01-01": {
           "status": "当日指示予定",
@@ -276,8 +276,8 @@
       "fetchStatus": "ok",
       "fetchState": "success",
       "error": null,
-      "fetchedAt": "2027-01-01T14:26:36+09:00",
-      "lastAttemptAt": "2027-01-01T14:26:36+09:00",
+      "fetchedAt": "2027-01-01T14:55:49+09:00",
+      "lastAttemptAt": "2027-01-01T14:55:49+09:00",
       "forecastByDate": {
         "2027-01-01": {
           "status": "－",
@@ -322,8 +322,8 @@
       "fetchStatus": "ok",
       "fetchState": "success",
       "error": null,
-      "fetchedAt": "2027-01-01T14:26:36+09:00",
-      "lastAttemptAt": "2027-01-01T14:26:36+09:00",
+      "fetchedAt": "2027-01-01T14:55:49+09:00",
+      "lastAttemptAt": "2027-01-01T14:55:49+09:00",
       "forecastByDate": {
         "2027-01-01": {
           "status": "当日指示予定",
@@ -368,8 +368,8 @@
       "fetchStatus": "ok",
       "fetchState": "success",
       "error": null,
-      "fetchedAt": "2027-01-01T14:26:36+09:00",
-      "lastAttemptAt": "2027-01-01T14:26:36+09:00",
+      "fetchedAt": "2027-01-01T14:55:49+09:00",
+      "lastAttemptAt": "2027-01-01T14:55:49+09:00",
       "forecastByDate": {
         "2027-01-01": {
           "status": "当日指示予定",
@@ -416,7 +416,7 @@
       "fetchState": "error",
       "error": "RuntimeError: 沖縄電力の公式見通しページを取得できません: 公式ページCookie取得 https://www.okiden.co.jp/: HTTPError: HTTP Error 403: Forbidden / 公式ページCookie取得 https://www.okiden.co.jp/denki/: HTTPError: HTTP Error 403: Forbidden / 公式ページCookie取得 https://www.okiden.co.jp/business-support/purchase/control/: HTTPError: HTTP Error ",
       "fetchedAt": null,
-      "lastAttemptAt": "2027-01-01T14:26:36+09:00",
+      "lastAttemptAt": "2027-01-01T14:55:49+09:00",
       "forecastByDate": {},
       "today": {
         "status": "",
