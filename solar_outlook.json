@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updated": "2027-01-01 16:58:19 JST",
+  "updated": "2027-01-01 17:35:45 JST",
   "today": "2027-01-01",
   "tomorrow": "2027-01-02",
   "dayAfterTomorrow": "2027-01-03",
@@ -8,25 +8,25 @@
     {
       "area": "北海道",
       "sourceUrl": "https://denkiyoho.hepco.co.jp/renewable_energy_output_control_forecast.html",
-      "sourceUpdated": "12月31日 17時12分",
+      "sourceUpdated": "1月1日 17時05分",
       "available": true,
       "fetchStatus": "ok",
       "fetchState": "success",
       "error": null,
-      "fetchedAt": "2027-01-01T16:58:19+09:00",
-      "lastAttemptAt": "2027-01-01T16:58:19+09:00",
+      "fetchedAt": "2027-01-01T17:35:45+09:00",
+      "lastAttemptAt": "2027-01-01T17:35:45+09:00",
       "forecastByDate": {
-        "2027-01-01": {
-          "status": "－",
-          "label": "抑制見込みなし",
-          "kind": "none"
-        },
         "2027-01-02": {
           "status": "－",
           "label": "抑制見込みなし",
           "kind": "none"
         },
         "2027-01-03": {
+          "status": "－",
+          "label": "抑制見込みなし",
+          "kind": "none"
+        },
+        "2027-01-04": {
           "status": "－",
           "label": "抑制見込みなし",
           "kind": "none"
@@ -37,19 +37,19 @@
         "label": "抑制見込みなし",
         "kind": "none"
       },
-      "todayDate": "2027-01-01",
+      "todayDate": "2027-01-02",
       "tomorrow": {
         "status": "－",
         "label": "抑制見込みなし",
         "kind": "none"
       },
-      "tomorrowDate": "2027-01-02",
+      "tomorrowDate": "2027-01-03",
       "dayAfterTomorrow": {
         "status": "－",
         "label": "抑制見込みなし",
         "kind": "none"
       },
-      "dayAfterTomorrowDate": "2027-01-03"
+      "dayAfterTomorrowDate": "2027-01-04"
     },
     {
       "area": "東北",
@@ -60,26 +60,26 @@
       "fetchState": "error",
       "error": "RuntimeError: PDFから対象日と出力制御ステータスを抽出できません: dates=[], statuses=['-', '-', '-', '-', '-', '-']",
       "fetchedAt": null,
-      "lastAttemptAt": "2027-01-01T16:58:19+09:00",
+      "lastAttemptAt": "2027-01-01T17:35:45+09:00",
       "forecastByDate": {},
       "today": {
         "status": "",
         "label": "未取得",
         "kind": "unknown"
       },
-      "todayDate": "2027-01-01",
+      "todayDate": "2027-01-02",
       "tomorrow": {
         "status": "",
         "label": "未取得",
         "kind": "unknown"
       },
-      "tomorrowDate": "2027-01-02",
+      "tomorrowDate": "2027-01-03",
       "dayAfterTomorrow": {
         "status": "",
         "label": "未取得",
         "kind": "unknown"
       },
-      "dayAfterTomorrowDate": "2027-01-03"
+      "dayAfterTomorrowDate": "2027-01-04"
     },
     {
       "area": "東京",
@@ -89,8 +89,8 @@
       "fetchStatus": "ok",
       "fetchState": "success",
       "error": null,
-      "fetchedAt": "2027-01-01T16:58:19+09:00",
-      "lastAttemptAt": "2027-01-01T16:58:19+09:00",
+      "fetchedAt": "2027-01-01T17:35:45+09:00",
+      "lastAttemptAt": "2027-01-01T17:35:45+09:00",
       "forecastByDate": {
         "2027-01-02": {
           "status": "－",
@@ -131,25 +131,25 @@
     {
       "area": "中部",
       "sourceUrl": "https://powergrid.chuden.co.jp/denkiyoho/resource/php/getCsv.php?file=saiene_shutsuryoku_seigyo.csv",
-      "sourceUpdated": "2026-12-31 17:00",
+      "sourceUpdated": "2027-01-01 17:00",
       "available": true,
       "fetchStatus": "ok",
       "fetchState": "success",
       "error": null,
-      "fetchedAt": "2027-01-01T16:58:19+09:00",
-      "lastAttemptAt": "2027-01-01T16:58:19+09:00",
+      "fetchedAt": "2027-01-01T17:35:45+09:00",
+      "lastAttemptAt": "2027-01-01T17:35:45+09:00",
       "forecastByDate": {
-        "2027-01-01": {
-          "status": "－",
-          "label": "抑制見込みなし",
-          "kind": "none"
-        },
         "2027-01-02": {
           "status": "－",
           "label": "抑制見込みなし",
           "kind": "none"
         },
         "2027-01-03": {
+          "status": "－",
+          "label": "抑制見込みなし",
+          "kind": "none"
+        },
+        "2027-01-04": {
           "status": "－",
           "label": "抑制見込みなし",
           "kind": "none"
@@ -161,42 +161,42 @@
         "label": "抑制見込みなし",
         "kind": "none"
       },
-      "todayDate": "2027-01-01",
+      "todayDate": "2027-01-02",
       "tomorrow": {
         "status": "－",
         "label": "抑制見込みなし",
         "kind": "none"
       },
-      "tomorrowDate": "2027-01-02",
+      "tomorrowDate": "2027-01-03",
       "dayAfterTomorrow": {
         "status": "－",
         "label": "抑制見込みなし",
         "kind": "none"
       },
-      "dayAfterTomorrowDate": "2027-01-03"
+      "dayAfterTomorrowDate": "2027-01-04"
     },
     {
       "area": "北陸",
       "sourceUrl": "https://www.rikuden.co.jp/nw/denki-yoho/",
-      "sourceUpdated": "1月1日16時56分",
+      "sourceUpdated": "1月1日17時26分",
       "available": true,
       "fetchStatus": "ok",
       "fetchState": "success",
       "error": null,
-      "fetchedAt": "2027-01-01T16:58:19+09:00",
-      "lastAttemptAt": "2027-01-01T16:58:19+09:00",
+      "fetchedAt": "2027-01-01T17:35:45+09:00",
+      "lastAttemptAt": "2027-01-01T17:35:45+09:00",
       "forecastByDate": {
-        "2027-01-01": {
-          "status": "－",
-          "label": "抑制見込みなし",
-          "kind": "none"
-        },
         "2027-01-02": {
           "status": "－",
           "label": "抑制見込みなし",
           "kind": "none"
         },
         "2027-01-03": {
+          "status": "－",
+          "label": "抑制見込みなし",
+          "kind": "none"
+        },
+        "2027-01-04": {
           "status": "－",
           "label": "抑制見込みなし",
           "kind": "none"
@@ -207,30 +207,30 @@
         "label": "抑制見込みなし",
         "kind": "none"
       },
-      "todayDate": "2027-01-01",
+      "todayDate": "2027-01-02",
       "tomorrow": {
         "status": "－",
         "label": "抑制見込みなし",
         "kind": "none"
       },
-      "tomorrowDate": "2027-01-02",
+      "tomorrowDate": "2027-01-03",
       "dayAfterTomorrow": {
         "status": "－",
         "label": "抑制見込みなし",
         "kind": "none"
       },
-      "dayAfterTomorrowDate": "2027-01-03"
+      "dayAfterTomorrowDate": "2027-01-04"
     },
     {
       "area": "関西",
       "sourceUrl": "https://www.kansai-td.co.jp/yamasou/saiene_mitoshi.csv",
-      "sourceUpdated": "2027年1月1日 16:54",
+      "sourceUpdated": "2027年1月1日 17:29",
       "available": true,
       "fetchStatus": "ok",
       "fetchState": "success",
       "error": null,
-      "fetchedAt": "2027-01-01T16:58:19+09:00",
-      "lastAttemptAt": "2027-01-01T16:58:19+09:00",
+      "fetchedAt": "2027-01-01T17:35:45+09:00",
+      "lastAttemptAt": "2027-01-01T17:35:45+09:00",
       "forecastByDate": {
         "2027-01-02": {
           "status": "－",
@@ -276,8 +276,8 @@
       "fetchStatus": "ok",
       "fetchState": "success",
       "error": null,
-      "fetchedAt": "2027-01-01T16:58:19+09:00",
-      "lastAttemptAt": "2027-01-01T16:58:19+09:00",
+      "fetchedAt": "2027-01-01T17:35:45+09:00",
+      "lastAttemptAt": "2027-01-01T17:35:45+09:00",
       "forecastByDate": {
         "2027-01-02": {
           "status": "－",
@@ -317,59 +317,59 @@
     {
       "area": "四国",
       "sourceUrl": "https://www.yonden.co.jp/nw/renewable_energy/output_control/outlook/",
-      "sourceUpdated": "2027年1月1日 00時",
+      "sourceUpdated": "2027年1月1日 17時",
       "available": true,
       "fetchStatus": "ok",
       "fetchState": "success",
       "error": null,
-      "fetchedAt": "2027-01-01T16:58:19+09:00",
-      "lastAttemptAt": "2027-01-01T16:58:19+09:00",
+      "fetchedAt": "2027-01-01T17:35:45+09:00",
+      "lastAttemptAt": "2027-01-01T17:35:45+09:00",
       "forecastByDate": {
-        "2027-01-01": {
-          "status": "当日指示予定",
-          "label": "当日指示予定",
-          "kind": "instruction"
-        },
         "2027-01-02": {
-          "status": "可能性あり",
-          "label": "可能性あり",
-          "kind": "possible"
+          "status": "－",
+          "label": "抑制見込みなし",
+          "kind": "none"
         },
         "2027-01-03": {
           "status": "可能性あり",
           "label": "可能性あり",
           "kind": "possible"
+        },
+        "2027-01-04": {
+          "status": "－",
+          "label": "抑制見込みなし",
+          "kind": "none"
         }
       },
       "today": {
-        "status": "当日指示予定",
-        "label": "当日指示予定",
-        "kind": "instruction"
+        "status": "－",
+        "label": "抑制見込みなし",
+        "kind": "none"
       },
-      "todayDate": "2027-01-01",
+      "todayDate": "2027-01-02",
       "tomorrow": {
         "status": "可能性あり",
         "label": "可能性あり",
         "kind": "possible"
       },
-      "tomorrowDate": "2027-01-02",
+      "tomorrowDate": "2027-01-03",
       "dayAfterTomorrow": {
-        "status": "可能性あり",
-        "label": "可能性あり",
-        "kind": "possible"
+        "status": "－",
+        "label": "抑制見込みなし",
+        "kind": "none"
       },
-      "dayAfterTomorrowDate": "2027-01-03"
+      "dayAfterTomorrowDate": "2027-01-04"
     },
     {
       "area": "九州",
       "sourceUrl": "https://www.kyuden.co.jp/td_power_usages/pc.html",
-      "sourceUpdated": "1月1日 16時0分",
+      "sourceUpdated": "1月1日 17時0分",
       "available": true,
       "fetchStatus": "ok",
       "fetchState": "success",
       "error": null,
-      "fetchedAt": "2027-01-01T16:58:19+09:00",
-      "lastAttemptAt": "2027-01-01T16:58:19+09:00",
+      "fetchedAt": "2027-01-01T17:35:45+09:00",
+      "lastAttemptAt": "2027-01-01T17:35:45+09:00",
       "forecastByDate": {
         "2027-01-02": {
           "status": "当日指示予定",
@@ -416,26 +416,26 @@
       "fetchState": "error",
       "error": "RuntimeError: 沖縄電力の公式見通しページを取得できません: 公式ページCookie取得 https://www.okiden.co.jp/: HTTPError: HTTP Error 403: Forbidden / 公式ページCookie取得 https://www.okiden.co.jp/denki/: HTTPError: HTTP Error 403: Forbidden / 公式ページCookie取得 https://www.okiden.co.jp/business-support/purchase/control/: HTTPError: HTTP Error ",
       "fetchedAt": null,
-      "lastAttemptAt": "2027-01-01T16:58:19+09:00",
+      "lastAttemptAt": "2027-01-01T17:35:45+09:00",
       "forecastByDate": {},
       "today": {
         "status": "",
         "label": "未取得",
         "kind": "unknown"
       },
-      "todayDate": "2027-01-01",
+      "todayDate": "2027-01-02",
       "tomorrow": {
         "status": "",
         "label": "未取得",
         "kind": "unknown"
       },
-      "tomorrowDate": "2027-01-02",
+      "tomorrowDate": "2027-01-03",
       "dayAfterTomorrow": {
         "status": "",
         "label": "未取得",
         "kind": "unknown"
       },
-      "dayAfterTomorrowDate": "2027-01-03"
+      "dayAfterTomorrowDate": "2027-01-04"
     }
   ],
   "note": "各社公式の出力制御見通し。公表されるステータスを表示し、万kWの数値予測ではありません。"
