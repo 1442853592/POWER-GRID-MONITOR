@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updated": "2027-01-01 19:24:05 JST",
+  "updated": "2027-01-01 20:06:06 JST",
   "today": "2027-01-01",
   "tomorrow": "2027-01-02",
   "dayAfterTomorrow": "2027-01-03",
@@ -13,8 +13,8 @@
       "fetchStatus": "ok",
       "fetchState": "success",
       "error": null,
-      "fetchedAt": "2027-01-01T19:24:05+09:00",
-      "lastAttemptAt": "2027-01-01T19:24:05+09:00",
+      "fetchedAt": "2027-01-01T20:06:06+09:00",
+      "lastAttemptAt": "2027-01-01T20:06:06+09:00",
       "forecastByDate": {
         "2027-01-02": {
           "status": "－",
@@ -60,7 +60,7 @@
       "fetchState": "error",
       "error": "RuntimeError: PDFから対象日と出力制御ステータスを抽出できません: dates=[], statuses=['-', '-', '-', '-', '-', '-']",
       "fetchedAt": null,
-      "lastAttemptAt": "2027-01-01T19:24:05+09:00",
+      "lastAttemptAt": "2027-01-01T20:06:06+09:00",
       "forecastByDate": {},
       "today": {
         "status": "",
@@ -89,8 +89,8 @@
       "fetchStatus": "ok",
       "fetchState": "success",
       "error": null,
-      "fetchedAt": "2027-01-01T19:24:05+09:00",
-      "lastAttemptAt": "2027-01-01T19:24:05+09:00",
+      "fetchedAt": "2027-01-01T20:06:06+09:00",
+      "lastAttemptAt": "2027-01-01T20:06:06+09:00",
       "forecastByDate": {
         "2027-01-02": {
           "status": "－",
@@ -136,8 +136,8 @@
       "fetchStatus": "ok",
       "fetchState": "success",
       "error": null,
-      "fetchedAt": "2027-01-01T19:24:05+09:00",
-      "lastAttemptAt": "2027-01-01T19:24:05+09:00",
+      "fetchedAt": "2027-01-01T20:06:06+09:00",
+      "lastAttemptAt": "2027-01-01T20:06:06+09:00",
       "forecastByDate": {
         "2027-01-02": {
           "status": "－",
@@ -178,13 +178,13 @@
     {
       "area": "北陸",
       "sourceUrl": "https://www.rikuden.co.jp/nw/denki-yoho/",
-      "sourceUpdated": "1月1日19時16分",
+      "sourceUpdated": "1月1日19時55分",
       "available": true,
       "fetchStatus": "ok",
       "fetchState": "success",
       "error": null,
-      "fetchedAt": "2027-01-01T19:24:05+09:00",
-      "lastAttemptAt": "2027-01-01T19:24:05+09:00",
+      "fetchedAt": "2027-01-01T20:06:06+09:00",
+      "lastAttemptAt": "2027-01-01T20:06:06+09:00",
       "forecastByDate": {
         "2027-01-02": {
           "status": "－",
@@ -224,13 +224,13 @@
     {
       "area": "関西",
       "sourceUrl": "https://www.kansai-td.co.jp/yamasou/saiene_mitoshi.csv",
-      "sourceUpdated": "2027年1月1日 19:19",
+      "sourceUpdated": "2027年1月1日 20:04",
       "available": true,
       "fetchStatus": "ok",
       "fetchState": "success",
       "error": null,
-      "fetchedAt": "2027-01-01T19:24:05+09:00",
-      "lastAttemptAt": "2027-01-01T19:24:05+09:00",
+      "fetchedAt": "2027-01-01T20:06:06+09:00",
+      "lastAttemptAt": "2027-01-01T20:06:06+09:00",
       "forecastByDate": {
         "2027-01-02": {
           "status": "－",
@@ -276,8 +276,8 @@
       "fetchStatus": "ok",
       "fetchState": "success",
       "error": null,
-      "fetchedAt": "2027-01-01T19:24:05+09:00",
-      "lastAttemptAt": "2027-01-01T19:24:05+09:00",
+      "fetchedAt": "2027-01-01T20:06:06+09:00",
+      "lastAttemptAt": "2027-01-01T20:06:06+09:00",
       "forecastByDate": {
         "2027-01-02": {
           "status": "－",
@@ -322,8 +322,8 @@
       "fetchStatus": "ok",
       "fetchState": "success",
       "error": null,
-      "fetchedAt": "2027-01-01T19:24:05+09:00",
-      "lastAttemptAt": "2027-01-01T19:24:05+09:00",
+      "fetchedAt": "2027-01-01T20:06:06+09:00",
+      "lastAttemptAt": "2027-01-01T20:06:06+09:00",
       "forecastByDate": {
         "2027-01-02": {
           "status": "－",
@@ -368,8 +368,8 @@
       "fetchStatus": "ok",
       "fetchState": "success",
       "error": null,
-      "fetchedAt": "2027-01-01T19:24:05+09:00",
-      "lastAttemptAt": "2027-01-01T19:24:05+09:00",
+      "fetchedAt": "2027-01-01T20:06:06+09:00",
+      "lastAttemptAt": "2027-01-01T20:06:06+09:00",
       "forecastByDate": {
         "2027-01-02": {
           "status": "当日指示予定",
@@ -416,7 +416,7 @@
       "fetchState": "error",
       "error": "RuntimeError: 沖縄電力の公式見通しページを取得できません: 公式ページCookie取得 https://www.okiden.co.jp/: HTTPError: HTTP Error 403: Forbidden / 公式ページCookie取得 https://www.okiden.co.jp/denki/: HTTPError: HTTP Error 403: Forbidden / 公式ページCookie取得 https://www.okiden.co.jp/business-support/purchase/control/: HTTPError: HTTP Error ",
       "fetchedAt": null,
-      "lastAttemptAt": "2027-01-01T19:24:05+09:00",
+      "lastAttemptAt": "2027-01-01T20:06:06+09:00",
       "forecastByDate": {},
       "today": {
         "status": "",
